@@ -28,6 +28,10 @@ internal static class OfflineSmoke
             await Wait($"document.querySelector('{page.Item2}')");
             Console.WriteLine($"OFFLINE {page.Item1}: {watch.ElapsedMilliseconds} ms");
         }
+        await Wait("document.querySelector('.play-home-companion')?.getAttribute('aria-label')==='Cue Chat'");
+        await core.ExecuteScriptAsync("document.querySelector('.play-home-companion').click()");
+        await Wait("window.__windowsCueChatHostOpened");
+        Console.WriteLine("OFFLINE Cue Chat Play launcher reaches Windows host: passed");
         await core.ExecuteScriptAsync("localStorage.setItem('offline-smoke-save','kept');window.__offlineErrors=[];document.addEventListener('billiards-audio-error',e=>window.__offlineErrors.push(e.detail));window.BilliardsAudio.speak(['player-2','turn-1'],()=>document.body.dataset.offlineAudio='done');");
         await Wait("document.body.dataset.offlineAudio==='done'");
         if (await core.ExecuteScriptAsync("window.__offlineErrors.length") != "0") throw new Exception("Chase playback failed");
@@ -45,6 +49,14 @@ internal static class OfflineSmoke
             await core.AddScriptToExecuteOnDocumentCreatedAsync(await reader.ReadToEndAsync());
         core.Navigate("https://lovemyfreetime.github.io/billiards-trainer/?train=1&lessonSmoke=1");
         await Wait("window.runLessonSequence && window.billiardsGetStartedTour", 25);
+        await Wait("document.querySelector('#cue-chat-launch') && document.querySelector('#cue-trainer-picker')");
+        await core.ExecuteScriptAsync("document.querySelector('#cue-chat-launch').click()");
+        await Wait("window.__windowsCueChatHostOpened");
+        if (CueChatAddress.Normalize("https://coach.example.ts.net:9443/") == null ||
+            CueChatAddress.Normalize("https://coach.example.ts.net.evil.example/") != null ||
+            CueChatAddress.Normalize("https://user@coach.example.ts.net/") != null)
+            throw new Exception("Cue Chat address handling failed");
+        Console.WriteLine("OFFLINE Cue Chat Trainer launcher, picker and address handling: passed");
         await core.ExecuteScriptAsync("void runLessonSequence()");
         await Wait("['passed','failed'].includes(window.__lessonSequence?.status)", 300);
         var lessonResult = await core.ExecuteScriptAsync("JSON.stringify(window.__lessonSequence)");

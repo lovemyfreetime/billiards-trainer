@@ -8,6 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
   await context.addInitScript(()=>{
    Element.prototype.requestFullscreen=()=>Promise.resolve();
    window.BilliardsBundledAndroid=true;window.BilliardsContentUpdateProtocol=1;
+   window.BilliardsSharedCueChat=true;window.TrainerChasePreview={postMessage(){}};
    window.BilliardsAndroid={
     forced:0,brokenStatus:true,brokenCheck:false,
     contentUpdateStatus(){if(this.brokenStatus)throw Error('status temporarily unavailable');return JSON.stringify({state:'current'});},
@@ -23,6 +24,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
   await page.route('**/guide/pool-audio-map.json*',async r=>{await gate;await r.continue();});
   await page.goto('http://127.0.0.1:8921/?train=1',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.billiardsMenuReady&&window.BilliardsAppUpdates);
+  await page.locator('#cue-trainer-picker > summary').waitFor();
   const tap=id=>page.locator(id).tap({timeout:10000});
   const open=async()=>{if(!await page.evaluate(()=>document.body.classList.contains('phone-controls-open')))await tap('#phoneControls');};
   const close=async()=>{if(await page.evaluate(()=>document.body.classList.contains('phone-controls-open')))await tap('#phoneControls');};

@@ -42,6 +42,7 @@ jobs:
           node tests/pocket-feedback.browser.cjs
           node --test tests/trainer-shot-follow.test.cjs
           node tests/trainer-practice-workspace.browser.cjs
+          node tests/native-cue-chat-parity.browser.cjs
       - name: Check extended 3D gestures, ball tray and racks
         if: inputs.full_suite
         env:

@@ -458,7 +458,7 @@ body.trainer-workspace #panel .sectionToggle:focus-visible,body.trainer-workspac
 
 /* Compact circular controls and a single four-way table-tool picker. */
 body.trainer-workspace:not(.zen-mode) { --top-circle:46px; --workspace-top:64px; }
-body.trainer-workspace #workspaceTools { z-index:67; left:10px; right:60px; max-width:none; flex-wrap:nowrap; gap:6px; height:var(--top-circle); }
+body.trainer-workspace #workspaceTools { pointer-events:none; z-index:67; left:10px; right:60px; max-width:none; flex-wrap:nowrap; gap:6px; height:var(--top-circle); }
 body.trainer-workspace #workspaceTools > #table3DToggle,
 body.trainer-workspace:not(.zen-mode) #workspaceTools > #btZenLauncher,
 body.trainer-workspace:not(.zen-mode) #workspaceTools > #btZenLauncher .experience-toggle,
@@ -725,3 +725,7 @@ body.trainer-workspace.phone-focus:not(.zen-mode) #phoneSpeedRail .phoneSpeedFee
  body.trainer-workspace.phone-focus:not(.zen-mode) #phoneSpeedRail .phoneSpeedFeel {top:calc(23px + var(--phone-speed-label-size));line-height:11px;}
  body.trainer-workspace.phone-focus:not(.zen-mode) #phoneSpeedRail .speedTickScale {top:56px;}
 }
+
+/* An invisible stretch of the header must not swallow sidebar clicks. */
+body.trainer-workspace #workspaceTools > :is(#btZenLauncher,#table3DToggle,#workspace-picker,#cue-trainer-picker,#phoneAimChoice),
+body.trainer-workspace #workspaceTools #workspaceTopActions > button { pointer-events:auto; }

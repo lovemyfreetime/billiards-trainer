@@ -6,7 +6,7 @@
  const supported=native||'serviceWorker' in navigator&&!(window.BilliardsBundledWindows||window.BilliardsBundledAndroid||window.BilliardsOfflinePlay);
  const nativeMessage=(type,extra={})=>{if(window.BilliardsBundledAndroid){if(type==='status')receiveNative(JSON.parse(BilliardsAndroid.contentUpdateStatus()));else if(type==='check')BilliardsAndroid.checkContentUpdates(!!extra.force);else BilliardsAndroid.applyContentUpdate();}else window.chrome.webview.postMessage({type:'content-update-'+type,...extra});};
  let registration,starting,checking=false,lastCheck=0,manual=false,ready=false,dismissed=false,reloading=false,previous=supported&&!native?navigator.serviceWorker.controller:null;
- let bar,status,reload,close;
+ let bar,status,reload,close,nativeVersion;
  function render(message,canReload=false){
   if(!navigator.onLine&&!message.toLowerCase().includes('offline'))message='You’re offline. '+message;
   if(!document.body||dismissed||document.body.classList.contains('welcome-screen')||new URLSearchParams(location.search).get('zen')==='1'||document.body.classList.contains('zen-mode'))return;
@@ -25,6 +25,7 @@
  function available(){ready=true;render(native?'Update ready. Restart when you’re ready.':'Update ready. Reload when you’re ready.',true);}
  function receiveNative(detail){
   if(!detail||typeof detail.state!=='string')return;
+  if(typeof detail.version==='string')nativeVersion=detail.version;
   checking=['checking','downloading'].includes(detail.state);
   if(detail.state==='ready'){reloading=false;available();return;}
   if(detail.state==='native-required'){render('This update needs a newer installed app. Download the latest installer.');return;}
@@ -83,7 +84,7 @@
    if(!supported&&button.id!=='trainerUpdateCheck')return;
    button.hidden=false;button.onclick=()=>check(true);
   });
-  if(supported)bindAppInfo();
+  if(supported||window.BilliardsWindowsAppVersion)bindAppInfo();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
  if(!supported)return;
@@ -103,9 +104,17 @@
   const within=event=>{const r=dialog.getBoundingClientRect();return event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;};
   dialog.addEventListener('pointerdown',event=>{outside=!within(event);});
   dialog.addEventListener('click',event=>{if(outside&&!within(event))dialog.close();outside=false;});
-  if(!window.BilliardsBundledAndroid)return;
+  const android=!!window.BilliardsBundledAndroid,windows=window.BilliardsWindowsAppVersion;
+  if(!android&&!windows)return;
   button.hidden=false;
   button.onclick=async()=>{
+   if(!android){
+    report.value=['Billiards Trainer for Windows','Installed app version: '+windows,
+     'Content ID: '+(nativeVersion?.slice(0,16)||'Unavailable')].join('\n');
+    message.textContent='';
+    dialog.showModal();
+    return;
+   }
    let installedVersion='',contentVersion='';
    try { installedVersion=window.BilliardsAndroid?.installedAppVersion?.()||''; } catch {}
    try { contentVersion=JSON.parse(window.BilliardsAndroid?.contentUpdateStatus?.()||'{}').version||''; } catch {}

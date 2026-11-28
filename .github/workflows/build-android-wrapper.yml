@@ -9,6 +9,8 @@ on:
     paths:
       - 'android-wrapper/**'
       - 'index.html'
+      - 'cue-chat-entry.js'
+      - 'tests/native-cue-chat-parity.browser.cjs'
       - '.github/workflows/build-android-wrapper.yml'
       - '.github/workflows/verify-guide-parity.yml'
       - 'trainer-video-narration.js'

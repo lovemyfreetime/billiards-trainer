@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
             && chasePreview.attach(webView);
         if(bundledApp!=null){
             if(!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))throw new IllegalStateException("Update Android System WebView or Chrome to open this version of Billiards Trainer.");
-            String migration="window.BilliardsBundledAndroid=true;window.BilliardsContentUpdateProtocol="+(bundledApp.updates==null?0:ContentUpdates.PROTOCOL)+";(()=>{if(location.pathname!=="+org.json.JSONObject.quote(BOOTSTRAP_PATH)+")return;"+
+            String migration="window.BilliardsBundledAndroid=true;window.BilliardsContentUpdateProtocol="+(bundledApp.updates==null?0:ContentUpdates.PROTOCOL)+";window.BilliardsSharedCueChat="+chasePreviewAttached+";(()=>{if(location.pathname!=="+org.json.JSONObject.quote(BOOTSTRAP_PATH)+")return;"+
                 "(async()=>{try{if('serviceWorker' in navigator){const sw=navigator.serviceWorker;sw.register=()=>Promise.reject(new Error('App files are installed locally'));const registrations=await sw.getRegistrations();await Promise.all(registrations.map(r=>r.unregister()));}BilliardsAndroid.finishBundledStartup();}catch(e){const report=()=>document.body.textContent='Please close and reopen Billiards Trainer. '+String(e);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',report,{once:true});else report();console.error(e);}})();})();";
             WebViewCompat.addDocumentStartJavaScript(webView,migration,Collections.singleton(BundledApp.ORIGIN));
         }
@@ -141,8 +141,6 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if (chasePreviewAttached && ChasePreview.isTrainerPage(url))
-                    view.evaluateJavascript(ChasePreview.TRAINER_PICKER_SCRIPT + ChasePreview.ENTRY_SCRIPT, null);
                 scheduleImmersiveMode();
             }
 

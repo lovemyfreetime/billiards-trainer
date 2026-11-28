@@ -6,6 +6,7 @@ on:
     branches:
       - main
     paths:
+      - 'windows-wrapper/**'
       - '.github/workflows/build-windows-wrapper.yml'
       - 'local-host/browser.cjs'
       - 'tests/play-viewport.browser.cjs'
@@ -18,6 +19,8 @@ on:
       - 'shot-clock-reference.css'
       - '.github/workflows/verify-guide-parity.yml'
       - 'index.html'
+      - 'cue-chat-entry.js'
+      - 'tests/native-cue-chat-parity.browser.cjs'
       - 'trainer-camera-recorder.js'
       - 'trainer-camera-recorder.css'
       - 'trainer-shot-recorder.js'

@@ -3,6 +3,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const java = fs.readFileSync(process.argv[2], 'utf8');
 function source(name) {
+    if (name !== 'DICTATION_SCRIPT') {
+        const ui = fs.readFileSync('cue-chat-entry.js', 'utf8');
+        return ui.split('/* '+name+' */')[1].split(/\/\* (?:ENTRY_SCRIPT|END_SHARED_ENTRY) \*\//)[0];
+    }
     const literal = java.match(new RegExp(name + ' =\\s*([\\s\\S]*?)\\n\\n'))[1];
     return Array.from(literal.matchAll(/"(?:\\.|[^"\\])*"/g), m => JSON.parse(m[0])).join('');
 }
@@ -23,6 +27,7 @@ class Element {
         if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(x=>x!==this);
         this.parentNode = null;
     }
+    querySelector() { return null; }
     get lastElementChild() { return this.label ||= new Element(); }
     getBoundingClientRect() { return this.rect; }
     setAttribute(key, value) { this[key] = value; }
@@ -104,7 +109,7 @@ ids.zenModeBtn.setAttribute('aria-expanded','true');
 ids.zenModeBtn.click = () => ids.zenModeBtn.setAttribute('aria-expanded','false');
 frame.resize();
 assert.equal(button.parentNode, ids.zenModeMenu);
-assert.equal(ids.zenModeMenu.style.width, '222px');
+assert.equal(button.style.display, 'grid');
 assert.equal(button.style.width, '48px');
 assert.equal(button.lastElementChild.hidden, true);
 assert.equal(wordmark.style.display,'none');

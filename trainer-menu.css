@@ -140,3 +140,7 @@ body.trainer-workspace #panel #menuHeaderActions #trainerUpdateCheck {
 body.trainer-workspace #panel #menuHeaderActions #btg-pool-launchers .btg-launcher { width:44px; }
 #trainerLearningStatus { flex-basis:100%; order:3; margin:0; color:#cbe9ff; font:600 12px/1.4 system-ui; }
 #trainerLearningStatus[hidden] { display:none; }
+
+/* Native Cue Chat can move the wordmark out of the sidebar. Keep its
+   space so the learning and update actions stay below the top toolbar. */
+body.trainer-workspace #panel .btg-pool-title h1[hidden] { display:block!important; visibility:hidden; }

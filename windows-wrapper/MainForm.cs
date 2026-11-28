@@ -20,6 +20,7 @@ public sealed class MainForm : Form
     private Process? localHost;
     private Uri? localHostUri;
     private bool startingLocal;
+    private bool cueChatOpen;
 
     public MainForm(bool hostLocal = false, bool smoke = false)
     {
@@ -98,7 +99,8 @@ public sealed class MainForm : Form
             core.Settings.AreBrowserAcceleratorKeysEnabled = true;
             core.Settings.IsZoomControlEnabled = true;
 
-            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://lovemyfreetime.github.io'){window.BilliardsBundledWindows=true;window.BilliardsContentUpdateProtocol=" + (updates == null ? 0 : ContentUpdates.Protocol) + ";window.BilliardsWindowsHostAvailable=true;window.BilliardsWindowsCanMinimize=true;window.BilliardsWindowsFullscreen=true;}");
+            var version = typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "";
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://lovemyfreetime.github.io'&&location.pathname.startsWith('/billiards-trainer/')){window.BilliardsBundledWindows=true;window.BilliardsContentUpdateProtocol=" + (updates == null ? 0 : ContentUpdates.Protocol) + ";window.BilliardsWindowsHostAvailable=true;window.BilliardsWindowsCanMinimize=true;window.BilliardsWindowsFullscreen=true;window.BilliardsWindowsAppVersion=" + JsonSerializer.Serialize(version) + ";if(window.top===window.self&&['/billiards-trainer/','/billiards-trainer/index.html','/billiards-trainer/play.html'].includes(location.pathname)){window.BilliardsSharedCueChat=true;window.TrainerChasePreview={postMessage(action){if(action==='open')window.chrome.webview.postMessage({type:'cue-chat-open'});}};}}");
             core.NavigationCompleted += async (_, _) =>
             {
                 await core.ExecuteScriptAsync("window.BilliardsWindowsHostAvailable=true;window.BilliardsWindowsFullscreen=" +
@@ -124,6 +126,20 @@ public sealed class MainForm : Form
                         }
                         else if (publicApp && updates != null && type.GetString() == "content-update-apply" && updates.Status.State == "ready")
                         { updates.Apply(); core.Reload(); }
+                        else if (publicApp && type.GetString() == "cue-chat-open" &&
+                            (source.AbsolutePath is "/billiards-trainer/" or "/billiards-trainer/index.html" or "/billiards-trainer/play.html"))
+                        {
+                            if (offlineSmoke) await core.ExecuteScriptAsync("window.__windowsCueChatHostOpened=true");
+                            else if (!cueChatOpen)
+                            {
+                                cueChatOpen = true;
+                                BeginInvoke((Action)(() => {
+                                    try { CueChatWindow.Open(this); }
+                                    catch { MessageBox.Show(this, "Could not open Cue Chat. Check the server address and try again.", "Cue Chat"); }
+                                    finally { cueChatOpen = false; }
+                                }));
+                            }
+                        }
                         else if (publicApp && type.GetString() == "start-local-play") await StartLocalHostAsync();
                         else if (type.GetString() == "close-app") Close();
                         else if (publicApp && type.GetString() == "minimize-app") WindowState = FormWindowState.Minimized;

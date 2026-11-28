@@ -4,7 +4,7 @@
 [Setup]
 AppId={{E0932BE2-51CE-4DD2-8F90-3EB4C27FA412}
 AppName={#MyAppName}
-AppVersion=4.12.1
+AppVersion=4.12.2
 AppPublisher=Billiards Trainer
 DefaultDirName={localappdata}\Programs\Billiards Trainer AI
 DefaultGroupName=Billiards Trainer AI
