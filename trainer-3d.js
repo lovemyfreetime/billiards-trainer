@@ -236,7 +236,14 @@
  function stopTransition(){if(cameraTransition&&visualCamera)Object.assign(cameraState,visualCamera,{target:{...visualCamera.target}});cameraTransition=null;cueApproachProgress=1;cueRoutineProgress=1;}
  function blendCamera(a,b,t){
   const u=t*t*t*(t*(t*6-15)+10),turn=Math.atan2(Math.sin(b.azimuth-a.azimuth),Math.cos(b.azimuth-a.azimuth)),ta=a.target||{x:0,y:0,z:0},tb=b.target||{x:0,y:0,z:0};
-  return {...b,azimuth:a.azimuth+turn*u,elevation:a.elevation+(b.elevation-a.elevation)*u,radius:a.radius+(b.radius-a.radius)*u,target:Object.fromEntries(['x','y','z'].map(k=>[k,ta[k]+(tb[k]-ta[k])*u]))};
+  const target=Object.fromEntries(['x','y','z'].map(k=>{
+   // On first entry an unset target can be copied as {}. The transition may
+   // be interrupted by Shoot or camera input before the final pose takes over.
+   const start=Number.isFinite(ta[k])?ta[k]:Number.isFinite(tb[k])?tb[k]:0;
+   const end=Number.isFinite(tb[k])?tb[k]:start;
+   return [k,start+(end-start)*u];
+  }));
+  return {...b,azimuth:a.azimuth+turn*u,elevation:a.elevation+(b.elevation-a.elevation)*u,radius:a.radius+(b.radius-a.radius)*u,target};
  }
  function renderedCamera(){
   if(!cameraTransition){visualCamera={...cameraState,target:{...cameraState.target}};return cameraState;}
@@ -468,6 +475,29 @@
   // Teaching text stays flat on its original cloth location; only its heading follows the view.
   const cameraLabels=new Map(),labelGeometry=new T.PlaneGeometry(1,1),clothNormal=new T.Vector3(0,1,0),clothRotation=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
   const labelAxis=new T.Vector3(1,0,0),railRotation=new T.Quaternion().setFromAxisAngle(labelAxis,-Math.PI/2+.56),cameraDirection=new T.Vector3();
+  // A transparent cloth-level plane shares the exact 2D world coordinates.
+  // It is independent of the aiming preview texture and spans the pocket mouths.
+  let shotMapSurface=null,shotMapData=null,shotMapSize='';
+  function updateShotMap(f){
+   const data=f.shotMap;
+   if(!data){if(shotMapSurface)shotMapSurface.visible=false;return;}
+   if(!shotMapSurface){
+    const image=document.createElement('canvas'),texture=new T.CanvasTexture(image);
+    texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    const material=new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false});
+    shotMapSurface=new T.Mesh(new T.PlaneGeometry(1,1),material);
+    shotMapSurface.rotation.x=-Math.PI/2;shotMapSurface.position.y=.004;shotMapSurface.renderOrder=4;
+    scene.add(shotMapSurface);
+   }
+   shotMapSurface.visible=true;
+   const pad=.11,l=f.L+2*pad,w=f.W+2*pad,size=l+':'+w;
+   if(data===shotMapData&&size===shotMapSize)return;
+   const tex=shotMapSurface.material.map,img=tex.image,pixels=1800,scale=pixels/l,rows=Math.round(w*scale);
+   if(img.width!==pixels||img.height!==rows){tex.dispose();img.width=pixels;img.height=rows;}
+   const ctx=img.getContext('2d');ctx.clearRect(0,0,img.width,img.height);
+   window.BilliardsShotMap.paint(ctx,(x,y)=>({x:(pad+x)*scale,y:(pad+y)*rows/w}),data.routes,f.L*scale/900);
+   shotMapSurface.scale.set(l,w,1);tex.needsUpdate=true;shotMapData=data;shotMapSize=size;
+  }
   function updateCameraLabels(f){
    const visible=new Set();
    const lowCamera=Math.asin(-camera.getWorldDirection(cameraDirection).y)<.38;
@@ -931,7 +961,7 @@
    for(const [id,group]of ballMeshes)if(!visible.has(id)){group.visible=false;contacts.get(id).visible=false;}
 
    for(const child of table.children){const m=child.material;if(!m?.userData?.pocketGlow)continue;const p=pocketSpecs.find(p=>p.id===m.userData.pocketGlow);const point={x:p.center[0]+f.L/2,y:p.center[2]+f.W/2};const glow=(f.pocketFeedback||[]).find(q=>Math.hypot(q.center.x-point.x,q.center.y-point.y)<.16);m.emissive.setHex(0xa7ffe0);m.emissiveIntensity=(glow?.strength||0)*.10;}
-   updateTipMarkers(f);updateGhosts(f);if(realCue?.update({...f,cueApproachProgress,cueRoutineProgress}))requestRender();updateElastic(f);updateCameraLabels(f);renderer.render(scene,camera);
+   updateTipMarkers(f);updateGhosts(f);if(realCue?.update({...f,cueApproachProgress,cueRoutineProgress}))requestRender();updateElastic(f);updateCameraLabels(f);updateShotMap(f);renderer.render(scene,camera);
   }};
  }
 })();

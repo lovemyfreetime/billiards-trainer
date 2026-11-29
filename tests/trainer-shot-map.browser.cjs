@@ -1,16 +1,28 @@
 const {chromium}=require('playwright');
-const assert=require('node:assert/strict'),{spawn}=require('node:child_process');
+const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{readFile}=require('node:fs/promises');
 (async()=>{
  const server=spawn(process.execPath,['tests/range-server.cjs','8961']);let browser;
  try{
   await new Promise((resolve,reject)=>{server.stdout.once('data',resolve);server.once('error',reject);});
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
   const page=await browser.newPage({viewport:{width:1280,height:800},serviceWorkers:'block'});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
+  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
   await page.goto('http://127.0.0.1:8961/?train=1');
   await page.waitForFunction(()=>window.billiardsMenuReady&&window.billiardsTourBridge);
+  const overlayStats=()=>page.evaluate(()=>{
+   const three=Billiards3D.active;
+   if(three)Billiards3D.renderSnapshot();
+   const canvas=document.getElementById(three?'table3DCanvas':'canvas'),scratch=document.createElement('canvas');
+   scratch.width=canvas.width;scratch.height=canvas.height;
+   const ctx=scratch.getContext('2d');ctx.drawImage(canvas,0,0);const p=ctx.getImageData(0,0,scratch.width,scratch.height).data;
+   function count(r,g,b){let n=0;for(let i=0;i<p.length;i+=4){if(Math.abs(r-p[i])<4&&Math.abs(g-p[i+1])<4&&Math.abs(b-p[i+2])<4)n++;}return n;}
+   return {cue:count(83,240,128),six:count(25,137,82),white:count(248,247,240),alpha:p[3],width:canvas.width,height:canvas.height};
+  });
+  const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+
   const pick=page.locator('#cue-trainer-picker > summary');
-  const map=page.getByRole('dialog',{name:'Shot Map'});
+  const map=page.getByRole('complementary',{name:'Shot Map'});
   const scope=page.locator('#shotMapShot'),balls=page.locator('#shotMapBall');
   const setup=state=>page.evaluate(state=>{
    const saved=billiardsTourBridge.capture();
@@ -19,7 +31,7 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const active=(id,x,y)=>({id,n:id?String(id):'CB',x,y,active:true});
   await setup({tableType:'pool',ballSet:'classic',poolBallSet:'classic',tableL:2.54,tableW:1.27,ballR:.028575,
     setupMode:'custom',guidanceMode:'off',speed:1.85,sideSpin:0,follow:-.18,freeAim:{x:1.27,y:0},
-    balls:[active(0,1.27,.76),active(6,1.27,.26),active(14,1.27,1.01)]});
+    balls:[active(0,1.27,.76),active(6,1.27,.26),active(14,1.27,1.01),active(8,1.95,.67)]});
   const open=async()=>{await pick.click();await page.locator('#cue-trainer-fan button').nth(1).click();await map.waitFor();};
   const close=()=>map.getByRole('button',{name:'Close Shot Map'}).click();
   const read=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('billiards.trainer.shotMap.v1')||'null'));
@@ -34,6 +46,15 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const [cue,six]=[0,6].map(id=>data.shots[0].routes.find(r=>r.id===id));
   assert.deepEqual(six.points[0],[1.27,.26]);assert.equal(six.pocket,'TM');assert(six.points.at(-1)[1]<0);
   assert(cue.distance>0);assert(!data.shots[0].routes.some(r=>r.id===14));
+  assert.deepEqual(data.shots[0].layouts.start.layout.balls.map(b=>[b.id,b.x,b.y]),[[0,1.27,.76],[6,1.27,.26],[14,1.27,1.01],[8,1.95,.67]]);
+  await open();await frames();
+  const visible2d=await overlayStats();
+  await page.locator('#shotMapObjectOnly').check();await frames();
+  const objectOnly2d=await overlayStats();
+  assert(visible2d.cue>objectOnly2d.cue+5&&objectOnly2d.six>5,JSON.stringify({visible2d,objectOnly2d}));
+  assert.equal(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.some(b=>b.id===0)),true);
+  await page.locator('#shotMapObjectOnly').uncheck();
+  await close();
   await page.evaluate(()=>document.getElementById('undoShot').click());
   assert.equal((await read()).shots[0].undone,true);
   await page.evaluate(()=>document.getElementById('redoShot').click());
@@ -43,6 +64,7 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
    balls:current.map(b=>b.id===0?{...b,x:1.27,y:.44}:b)});
   await page.locator('#table3DToggle').click();await page.waitForFunction(()=>Billiards3D.active);
   await shoot();
+  assert(await page.evaluate(()=>Object.values(Billiards3D.camera().target).every(Number.isFinite)));
   data=await read();assert.equal(data.shots.length,2);
   const stripe=data.shots[1].routes.find(r=>r.id===14);
   assert.deepEqual(stripe.points[0],[1.27,1.01]);assert.equal(stripe.pocket,'BM');assert(stripe.points.at(-1)[1]>1.27);
@@ -51,13 +73,26 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.match(await page.locator('#shotMapStatus').innerText(),/Recording · 2 shots · 2 pocketed/);
   const stored=data.shots.flatMap(s=>s.routes).reduce((a,r)=>a+r.distance,0);
   assert.equal(await page.locator('#shotMapTotal').innerText(),(stored/.3048).toFixed(1)+' ft / '+stored.toFixed(2)+' m');
-  assert.deepEqual(await map.locator('g[data-ball="14"] polyline').evaluateAll(els=>els.map(x=>x.getAttribute('stroke'))),['#09202a','#f8f7f0','#198952']);
-  assert.equal(await map.locator('g[data-ball="6"] polyline').last().getAttribute('stroke'),'#198952');
-  assert.equal(await map.locator('g[data-ball="0"] polyline').last().getAttribute('stroke'),'#53f080');
-  await scope.selectOption('1');assert.equal(await map.locator('[data-pocket="TM"]').count(),0);
-  await balls.selectOption('classic:14');assert.equal(await map.locator('g[data-ball="0"]').count(),0);
+  assert.equal(await page.locator('#shotMapTable').count(),0);
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  const bounds=await map.boundingBox();
+  assert(bounds.width<400&&bounds.y>0);
+  await frames();
+  const visible3d=await overlayStats();
+  await page.locator('#shotMapObjectOnly').check();await frames();
+  const nonCue3d=await overlayStats();
+  assert(visible3d.cue>nonCue3d.cue+5&&nonCue3d.six>5,JSON.stringify({visible3d,nonCue3d}));
+  assert.equal(await page.evaluate(()=>Billiards3D.renderedBalls().some(b=>b.id===0)),true);
+  await scope.selectOption('1');
+  await balls.selectOption('classic:14');await frames();
+  const stripeOnly=await overlayStats();
+  await page.locator('#shotMapVisible').uncheck();await frames();
+  const hidden=await overlayStats();
+  assert(stripeOnly.six>hidden.six+5&&stripeOnly.white>hidden.white,JSON.stringify({stripeOnly,hidden}));
+  await page.locator('#shotMapVisible').check();
   await scope.selectOption('all');await balls.selectOption('');
-  if(process.env.SHOT_MAP_SCREENSHOT)await map.screenshot({path:process.env.SHOT_MAP_SCREENSHOT});
+  if(process.env.SHOT_MAP_SCREENSHOT)await page.screenshot({path:process.env.SHOT_MAP_SCREENSHOT});
+  console.log('Verified live cue and object trace pixels in both table engines.');
   await map.getByRole('button',{name:'Runout Report',exact:true}).click();
   const lines=await map.locator('#shotMapReportLines li').allTextContents();
   assert.equal(lines.length,data.shots.reduce((n,s)=>n+s.pockets.length,0),JSON.stringify(lines));
@@ -65,14 +100,42 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.equal(pots.length,2,JSON.stringify(lines));
   assert.match(pots[0],/Shot 1Ball 6 → Top middle1.85 m\/s · Draw 18% · Side spin 0%/);
   assert.match(pots[1],/Shot 2Ball 14 → Bottom middle1.92 m\/s · Follow 12% · Side spin 0%/);
-  await map.getByRole('button',{name:'Map',exact:true}).click();
+  await map.getByRole('button',{name:'Runout Report',exact:true}).click();
   await map.getByRole('button',{name:'Stop session',exact:true}).click();
   assert.equal((await read()).active,false);
+  await page.locator('#shotMapName').fill('Lesson 08 Position Play');
+  const downloading=page.waitForEvent('download');
+  await page.locator('#shotMapSave').click();
+  const download=await downloading;
+  console.log('Downloaded the named package.');
+  assert.equal(download.suggestedFilename(),'Lesson 08 Position Play.shot-map.billiards.json');
+  const packagePath=await download.path(),text=await readFile(packagePath,'utf8'),saved=JSON.parse(text);
+  assert.equal(saved.name,'Lesson 08 Position Play');assert.equal(saved.objectOnly,true);
+  assert.deepEqual(saved.shots[0].layouts.start.layout.balls.map(b=>b.id),[0,6,14,8]);
+  assert.equal(saved.shots[1].layouts.start.state.speed,1.92);
+  assert.deepEqual(saved.report.filter(row=>row.result.toLowerCase().includes('ball 6')).map(row=>row.shot),[1]);
+  await page.waitForFunction(()=>document.getElementById('shotMapNote').textContent.includes('Available under saved maps'));
+  await page.locator('#shotMapStartLayout').click();
+  const positions=()=>page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>[b.id,b.x,b.y]));
+  const coords=d=>d.layout.balls.map(b=>[b.id,b.x,b.y]);
+  assert.deepEqual(await positions(),coords(saved.shots[0].layouts.start));
+  await page.locator('#shotMapEndLayout').click();
+  assert.deepEqual(await positions(),coords(saved.shots[1].layouts.end));
   await close();
   await setup({speed:1.5,freeAim:{x:2.5,y:.6}});await shoot();
   assert.equal((await read()).shots.length,2);
   await page.reload();await page.waitForFunction(()=>window.billiardsMenuReady);await open();
   assert.match(await page.locator('#shotMapStatus').innerText(),/Review · 2 shots/);
+  await page.locator('#shotMapSaved').selectOption('lesson 08 position play');
+  await page.locator('#shotMapOpenSaved').click();
+  assert.deepEqual(await positions(),coords(saved.shots[0].layouts.start));
+  assert(await page.locator('#shotMapObjectOnly').isChecked());
+  await scope.selectOption('1');
+  await page.locator('#shotMapStartLayout').click();
+  assert.deepEqual(await positions(),coords(saved.shots[1].layouts.start));
+  await page.locator('#shotMapFile').setInputFiles({name:download.suggestedFilename(),mimeType:'application/json',buffer:Buffer.from(text)});
+  await page.waitForFunction(()=>document.getElementById('shotMapNote').textContent.includes('with its starting layout'));
+  assert.deepEqual(await positions(),coords(saved.shots[0].layouts.start));
   await close();
   await page.locator('#phoneControls').click();
   await page.locator('#captureSection > .sectionToggle').click();
@@ -84,14 +147,14 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   await mobile.goto('http://127.0.0.1:8961/?train=1');
   await mobile.locator('#cue-trainer-picker > summary').tap();
   await mobile.locator('#cue-trainer-fan button').nth(1).tap();
-  const mobileMap=mobile.getByRole('dialog',{name:'Shot Map'});
+  const mobileMap=mobile.getByRole('complementary',{name:'Shot Map'});
   await mobileMap.waitFor();
   const size=await mobileMap.evaluate(e=>[e.clientWidth,e.scrollWidth,e.clientHeight,e.scrollHeight]);
-  assert(size[0]===size[1]&&size[2]===size[3],JSON.stringify(size));
+  assert(size[0]===size[1]&&size[2]<=325,JSON.stringify(size));
   assert(await mobileMap.getByRole('button',{name:'Start session',exact:true}).isVisible());
   await mobile.close();
   await open();
-  await map.getByRole('button',{name:'Start new session',exact:true}).click();
+  await map.getByRole('button',{name:'New session',exact:true}).click();
   await setup({speed:2.8,follow:0,sideSpin:0,freeAim:{x:0,y:.64},balls:[active(0,.48,.64)]});
   await shoot();
   const railShot=(await read()).shots[0],path=railShot.routes[0];
@@ -99,6 +162,6 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert(path.points.slice(1,-1).some(([x])=>Math.abs(x-.02858)<.000011),'the traced ball must meet the exact cushion plane');
   assert(path.distance>Math.abs(path.points.at(-1)[0]-path.points[0][0])+.2,'distance must include both sides of the rebound');
   assert.deepEqual(errors,[]);
-  console.log('PASS 2D and 3D picker, Capture, 6 and 14 clean pocket routes, exact starting points, green cue and stripe layers, distance totals, cushion points, Runout Report, undo/redo, stop, reload and landscape phone-size panel');
+  console.log('PASS live 2D/3D pixels, cue-only filtering, stripe stroke, picker/Capture, mobile panel, exact layouts, report, undo/redo, save, restore, reload and portable import');
  }finally{await browser?.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

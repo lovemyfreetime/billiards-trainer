@@ -27,3 +27,23 @@ assert.deepEqual(lines.map(r=>[r.shot,r.result,r.settings]),[
  [3,'Cue ball scratch → Top right','0.85 m/s · Draw / follow 0% · Side spin 0%']
 ]);
 console.log('PASS chronological report for multiple pots, a miss, a scratch and both spin directions');
+
+const packages=require('../trainer-shot-map-package.js'),layoutFiles=require('../trainer-layout-files.js');
+const tableSpec={L:2.54,W:1.27,R:.028575,type:'pool'};
+const tableLayout=layoutFiles.create({tableL:tableSpec.L,tableW:tableSpec.W,ballR:tableSpec.R,tableType:'pool',ballSet:'classic',
+ balls:[{id:0,x:.44,y:.52,active:true},{id:6,x:.016,y:.51,active:true},{id:14,x:1.40231,y:.83735,active:true}]},{speed:1.2,follow:-.23,sideSpin:.42});
+const shot={table:tableSpec,set:'classic',stroke:{speed:1.2,follow:-.23,sideSpin:.42},
+ routes:[{id:6,distance:.51,pocket:'TL',points:[[.016,.51],[.01,.04],[.005,.01]]}],
+ pockets:[{id:6,pocket:'TL'}],layouts:{start:tableLayout,end:null}};
+const file=packages.create('  Lesson 08 – Position Play  ',[shot],report([shot]),true),encoded=JSON.stringify(file);
+assert.equal(file.report[0].settings,'1.20 m/s · Draw 23% · Right spin 42%');
+const loaded=packages.parse(encoded);
+assert.equal(loaded.name,'Lesson 08 – Position Play');assert.equal(loaded.objectOnly,true);
+assert.deepEqual(loaded.shots[0].routes,shot.routes);
+const restored=packages.readLayout(loaded.shots[0].layouts.start);
+assert.deepEqual(restored.layout.balls.map(b=>[b.id,b.x,b.y]),[[0,.44,.52],[6,.016,.51],[14,1.40231,.83735]]);
+assert.equal(restored.state.speed,1.2);
+assert.equal(packages.filename('Lesson 08'), 'Lesson 08.shot-map.billiards.json');
+assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...shot,table:{...tableSpec,W:1.5}}]})),/layout does not match/);
+assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...shot,routes:[{...shot.routes[0],points:[[55,0]]}]}]})),/Invalid shot-map position/);
+console.log('PASS portable package, original pocket-path and near-jaw coordinates, stationary-ball position, replay settings, report and validation');
