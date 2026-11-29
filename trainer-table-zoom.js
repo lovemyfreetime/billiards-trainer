@@ -15,6 +15,10 @@
   function consume(e){e.preventDefault();e.stopImmediatePropagation();}
   window.BilliardsTableZoom={
     snapshot(){const {w,h}=size();return {enabled,scale,x:x/w,y:y/h};},
+    withoutZoom(draw){
+      const prior=enabled;enabled=false;
+      try{return draw();}finally{enabled=prior;}
+    },
     restore(saved){
       if(!saved||![saved.scale,saved.x,saved.y].every(Number.isFinite))return;
       const {w,h}=size();enabled=!!saved.enabled;scale=clamp(saved.scale,1,6);x=saved.x*w;y=saved.y*h;

@@ -341,12 +341,8 @@
   if(restore)transitionFrom(from);
   requestRender();
  }
- function standing(heading=cameraState.azimuth) {
-  if(!lastFrame)return;
-  if(viewLocked)setViewLocked(false);
-  const from={...cameraState,target:{...cameraState.target}};
-  leaveCueView(false);
-  cameraState.followCue=false;
+ let stillCamera=null;
+ function standingPose(heading=cameraState.azimuth) {
   const rect=(active?document.getElementById('table3DCanvas'):stage).getBoundingClientRect();
   const aspect=rect.width/Math.max(1,rect.height),tan=viewTangent(aspect);
   // At an end-on tie either long rail is equally near. Use the head-left view.
@@ -361,7 +357,15 @@
     radius=Math.max(radius,depthOffset+halfLength/(tan*aspect*.96),depthOffset+Math.abs(up)/(tan*.88));
    }
   }
-  Object.assign(cameraState,{target:{x:0,y:0,z:0},azimuth,radius,elevation});transitionFrom(from);
+  return {target:{x:0,y:0,z:0},azimuth,radius,elevation};
+ }
+ function standing(heading=cameraState.azimuth) {
+  if(!lastFrame)return;
+  if(viewLocked)setViewLocked(false);
+  const from={...cameraState,target:{...cameraState.target}};
+  leaveCueView(false);
+  cameraState.followCue=false;
+  Object.assign(cameraState,standingPose(heading));transitionFrom(from);
   requestRender();
  }
  // Follow the direction of travel without moving any ball or the simulation clock.
@@ -448,7 +452,11 @@
    const from={...cameraState,target:{...cameraState.target}};
    Object.assign(cameraState,{playerView:!!saved.playerView,playerViewLock:!!saved.playerViewLock,playerEyeHeight:window.BilliardsCue3D.clampEyeHeight(saved.playerEyeHeight),playerDistance:saved.playerDistance||.75,playerInShot:false,azimuth:saved.azimuth,elevation:saved.elevation,radius:saved.radius,target:{...saved.target},followCue:!!saved.followCue,followTrack:saved.followTrack==='shot'?'shot':'cue',followBallId:saved.followBallId??null,followPocket:saved.followPocket??null,followSide:['front','behind','left','right'].includes(saved.followSide)?saved.followSide:'behind',followDistance:saved.followDistance==='wide'?'wide':'close',followHeading:saved.followHeading,followHasMotion:!!saved.followHasMotion,followAnimating:false});
    transitionFrom(from);requestRender();window.BilliardsSpinLabUI?.sync();return true;
-  },prepareSnapshot(){standing(0);},renderSnapshot(){engine?.render();},tablePlanePoint(event){return engine?.tablePlanePoint(event)||null;},tablePoint(event){return engine?.tablePoint(event)||null;},renderedBalls(){return engine?.ballViews()||[];},ghostGuides(){return engine?.ghostViews()||[];},pocketGeometry(){return engine?.pocketViews()||[];},railGeometry(){return engine?.railViews()||[];},contactMarkers(){return engine?.contactViews()||[];},cueModel(){return engine?.cueView()||null;},overlayLabels(){return engine?.labelViews()||[];}};
+  },prepareSnapshot(){standing(0);},withStillView(full,draw){
+   const previous=stillCamera;
+   stillCamera=full?standingPose(0):visualCamera||cameraState;
+   try{return draw();}finally{stillCamera=previous;}
+  },renderSnapshot(){engine?.render();},tablePlanePoint(event){return engine?.tablePlanePoint(event)||null;},tablePoint(event){return engine?.tablePoint(event)||null;},renderedBalls(){return engine?.ballViews()||[];},ghostGuides(){return engine?.ghostViews()||[];},pocketGeometry(){return engine?.pocketViews()||[];},railGeometry(){return engine?.railViews()||[];},contactMarkers(){return engine?.contactViews()||[];},cueModel(){return engine?.cueView()||null;},overlayLabels(){return engine?.labelViews()||[];}};
  window.addEventListener('resize',()=>{dock();positionToggle();requestRender();});new MutationObserver(positionToggle).observe(document.getElementById('tableZoom'),{attributes:true,attributeFilter:['style']});document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisibleScene();});
  function createEngine(T){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setClearColor(0x080d13);renderer.outputColorSpace=T.SRGBColorSpace;
@@ -923,13 +931,13 @@
    }textureCtx.clearRect(0,0,w,h);textureCtx.drawImage(source,a.x*ratio,a.y*ratio,w,h,0,0,w,h);texture.needsUpdate=true;dirty=false;}
    // The finger is located on the cloth using this camera. Keep its projection
    // steady through the edit, then align with the completed shot on release.
-   if(cameraState.playerView&&f.cuePose&&!edit){
+   if(!stillCamera&&cameraState.playerView&&f.cuePose&&!edit){
     if(cameraState.playerInShot&&!f.animating&&!cameraState.playerViewLock)leaveCueView(true);
     else if(!f.animating||!cameraState.playerInShot){const p=window.BilliardsCue3D.playerCamera(f.cuePose,{height:cameraState.playerEyeHeight,distance:cameraState.playerDistance});Object.assign(cameraState,{azimuth:p.azimuth,elevation:p.elevation,radius:p.radius,target:{x:p.target[0]-f.L/2,y:p.target[1],z:p.target[2]-f.W/2}});}
     cameraState.playerInShot=!!f.animating;
    }
-   if(cameraState.followCue)updateCueFollow(cameraState,f);
-   window.BilliardsTableOrbit.updateCamera(camera,renderedCamera(),camera.aspect);
+   if(!stillCamera&&cameraState.followCue)updateCueFollow(cameraState,f);
+   window.BilliardsTableOrbit.updateCamera(camera,stillCamera||renderedCamera(),camera.aspect);
    const viewKey=[camera.position.x,camera.position.y,camera.position.z].join(':');
    const visible=new Set();
    for(const b of f.balls){

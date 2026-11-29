@@ -324,9 +324,11 @@
   const w=right-left,h=bottom-top;
   return w>=2&&h>=2?{source,polygon,rect,visible,left,top,w,h}:null;
  }
- function drawCapture(c,{source,polygon,rect,visible,left,top,w,h}){
-  paint(undefined,false);
-  if(is3d())window.BilliardsAimZones?.redraw3D(true);
+ function drawCapture(c,{source,polygon,rect,visible,left,top,w,h},extras=true){
+  if(extras){
+   paint(undefined,false);
+   if(is3d())window.BilliardsAimZones?.redraw3D(true);
+  }
   c.save();
   c.beginPath();
   if(polygon){
@@ -336,11 +338,11 @@
   c.clip();
   c.drawImage(source,visible.left-rect.left-left,visible.top-rect.top-top,visible.width,visible.height);
   // The aim-to-position guides live above WebGL; composite it into snapshots and recordings.
-  if(is3d()){
+  if(extras&&is3d()){
    const zones=document.getElementById('aimZone3DOverlay');
    if(zones&&getComputedStyle(zones).display!=='none')c.drawImage(zones,visible.left-rect.left-left,visible.top-rect.top-top,visible.width,visible.height);
   }
-  c.drawImage(layer,-left,-top,rect.width,rect.height);
+  if(extras)c.drawImage(layer,-left,-top,rect.width,rect.height);
   c.restore();
  }
  function clipFraming(){
@@ -367,6 +369,27 @@
    else window.BilliardsTableZoom?.restore(saved.zoom);
   },
   prepare:prepareCapture,
+  // Compose a still with the same framing and Shot Info as the video saver.
+  // The caller supplies a synchronous draw of its archived pre-shot layout.
+  shotMapStill(mode,draw,stroke){
+   const full=mode==='full'||mode==='stroke';
+   const render=()=>{
+    if(is3d())window.Billiards3D.renderSnapshot();
+    const area=captureArea(mode);
+    if(!area)throw Error('The table is outside the current view. Try Full table.');
+    const scale=Math.max(1,Math.min(2,devicePixelRatio||1)),table=document.createElement('canvas');
+    table.width=Math.round(area.w*scale);table.height=Math.round(area.h*scale);
+    const ctx=table.getContext('2d');ctx.scale(scale,scale);
+    drawCapture(ctx,area,false);
+    return stroke?withStroke(area.w,area.h,stroke,scale,table):table;
+   };
+   if(is3d()){
+    draw();
+    return window.Billiards3D.withStillView(full,render);
+   }
+   const grab=()=>{draw();return render();};
+   return full&&window.BilliardsTableZoom?window.BilliardsTableZoom.withoutZoom(grab):grab();
+  },
   create(mode,width,height){
    if(is3d()&&window.Billiards3D.camera().followCue&&(mode==='current'||mode==='stroke-current'))return this.createLive(mode,width,height);
    if(is3d())window.Billiards3D.renderSnapshot();

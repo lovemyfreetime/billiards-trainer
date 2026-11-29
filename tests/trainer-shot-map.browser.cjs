@@ -23,6 +23,11 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
 
   const pick=page.locator('#cue-trainer-picker > summary');
   const map=page.getByRole('complementary',{name:'Shot Map'});
+  const savedDownload=async filename=>readFile(await (await page.waitForEvent('download',{predicate:d=>d.suggestedFilename()===filename})).path());
+  const pngSize=buffer=>{
+   assert.equal(buffer.subarray(1,4).toString(),'PNG');
+   return [buffer.readUInt32BE(16),buffer.readUInt32BE(20)];
+  };
   const scope=page.locator('#shotMapShot'),balls=page.locator('#shotMapBall');
   const setup=state=>page.evaluate(state=>{
    const saved=billiardsTourBridge.capture();
@@ -40,6 +45,16 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
    await page.waitForFunction(()=>!billiardsPlayback.state().running,null,{timeout:25000});};
   await open();
   assert.deepEqual(await page.locator('#cue-trainer-fan button').allTextContents(),['Layout','Shot Map','Video frame','Record shot']);
+  assert((await map.boundingBox()).x>640,'panel should dock at right');
+  assert.equal(await page.locator('#shotMapImageSource').innerText(),'Current ball positions');
+  assert(await page.locator('#shotMapSave').isDisabled());
+  await page.locator('#shotMapName').fill('Opening reference');
+  const referenceDownload=savedDownload('Opening reference.png');
+  await page.locator('#shotMapSaveImage').click();
+  const openingPNG=await referenceDownload;
+  const plainSize=pngSize(openingPNG);
+  assert(plainSize[0]>450&&plainSize[1]>220);
+
   await map.getByRole('button',{name:'Start session',exact:true}).click();await map.waitFor({state:'hidden'});
   await shoot();
   let data=await read();assert.equal(data.shots.length,1);
@@ -54,6 +69,12 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert(visible2d.cue>objectOnly2d.cue+5&&objectOnly2d.six>5,JSON.stringify({visible2d,objectOnly2d}));
   assert.equal(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.some(b=>b.id===0)),true);
   await page.locator('#shotMapObjectOnly').uncheck();
+  assert.equal(await page.locator('#shotMapImageSource').innerText(),'Opening layout before shot 1');
+  await page.locator('#shotMapName').fill('Before shot restored');
+  const beforeDownload=savedDownload('Before shot restored.png');
+  await page.locator('#shotMapSaveImage').click();
+  const beforePNG=await beforeDownload;
+  assert(beforePNG.equals(openingPNG),'the image of the completed session must restore the exact pre-shot 2D picture');
   await close();
   await page.evaluate(()=>document.getElementById('undoShot').click());
   assert.equal((await read()).shots[0].undone,true);
@@ -103,13 +124,34 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   await map.getByRole('button',{name:'Runout Report',exact:true}).click();
   await map.getByRole('button',{name:'Stop session',exact:true}).click();
   assert.equal((await read()).active,false);
+  await scope.selectOption('1');
+  assert.equal(await page.locator('#shotMapImageSource').innerText(),'Before shot 2');
+  await page.locator('#shotMapFraming').selectOption('stroke-current');
+  await page.locator('#shotMapImagePaths').check();
   await page.locator('#shotMapName').fill('Lesson 08 Position Play');
-  const downloading=page.waitForEvent('download');
+  const dataName='Lesson 08 Position Play.shot-map.billiards.json';
+  const beforeSave=await page.evaluate(()=>({balls:billiardsTourBridge.capture().state.balls,view:BilliardsClipView.captureView()}));
+  const dataDownload=savedDownload(dataName),imageDownload=savedDownload('Lesson 08 Position Play - Shot 2.png');
   await page.locator('#shotMapSave').click();
-  const download=await downloading;
-  console.log('Downloaded the named package.');
-  assert.equal(download.suggestedFilename(),'Lesson 08 Position Play.shot-map.billiards.json');
-  const packagePath=await download.path(),text=await readFile(packagePath,'utf8'),saved=JSON.parse(text);
+  const [dataBuffer,strokePNG]=await Promise.all([dataDownload,imageDownload]);
+  const infoSize=pngSize(strokePNG);
+  const colors=await page.evaluate(async encoded=>{
+   const bytes=Uint8Array.from(atob(encoded),ch=>ch.charCodeAt(0)),bmp=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+   const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
+   const c=canvas.getContext('2d');c.drawImage(bmp,0,0);
+   const pixels=c.getImageData(0,0,bmp.width,bmp.height).data;
+   let stripe=0,opaque=0;
+   for(let i=0;i<pixels.length;i+=4){
+    if(Math.abs(pixels[i]-25)<4&&Math.abs(pixels[i+1]-137)<4&&Math.abs(pixels[i+2]-82)<4)stripe++;
+    if(pixels[i+3]===255)opaque++;
+   }
+   return {stripe,opaque};
+  },strokePNG.toString('base64'));
+  assert(infoSize[0]>plainSize[0]&&colors.stripe>5&&colors.opaque>10000,JSON.stringify({infoSize,plainSize,colors}));
+  assert.deepEqual(await page.evaluate(()=>({balls:billiardsTourBridge.capture().state.balls,view:BilliardsClipView.captureView()})),beforeSave);
+  console.log('Downloaded image-only and the paired 3D PNG/data exports, with exact starting positions.');
+  await scope.selectOption('all');
+  const text=dataBuffer.toString('utf8'),saved=JSON.parse(text);
   assert.equal(saved.name,'Lesson 08 Position Play');assert.equal(saved.objectOnly,true);
   assert.deepEqual(saved.shots[0].layouts.start.layout.balls.map(b=>b.id),[0,6,14,8]);
   assert.equal(saved.shots[1].layouts.start.state.speed,1.92);
@@ -126,6 +168,7 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.equal((await read()).shots.length,2);
   await page.reload();await page.waitForFunction(()=>window.billiardsMenuReady);await open();
   assert.match(await page.locator('#shotMapStatus').innerText(),/Review · 2 shots/);
+  await page.locator('#shotMapFiles > summary').click();
   await page.locator('#shotMapSaved').selectOption('lesson 08 position play');
   await page.locator('#shotMapOpenSaved').click();
   assert.deepEqual(await positions(),coords(saved.shots[0].layouts.start));
@@ -133,7 +176,7 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   await scope.selectOption('1');
   await page.locator('#shotMapStartLayout').click();
   assert.deepEqual(await positions(),coords(saved.shots[1].layouts.start));
-  await page.locator('#shotMapFile').setInputFiles({name:download.suggestedFilename(),mimeType:'application/json',buffer:Buffer.from(text)});
+  await page.locator('#shotMapFile').setInputFiles({name:dataName,mimeType:'application/json',buffer:Buffer.from(text)});
   await page.waitForFunction(()=>document.getElementById('shotMapNote').textContent.includes('with its starting layout'));
   assert.deepEqual(await positions(),coords(saved.shots[0].layouts.start));
   await close();
@@ -144,6 +187,10 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.equal(await page.locator('#menuPhoto').count(),1);
   await close();await page.locator('#phoneControls').click();
   const mobile=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  await mobile.addInitScript(()=>{
+   window.__snapshots=[];
+   window.BilliardsAndroid={saveTrainerExport(name,content){window.__snapshots.push({name,header:content.slice(0,30)});return name;}};
+  });
   await mobile.goto('http://127.0.0.1:8961/?train=1');
   await mobile.locator('#cue-trainer-picker > summary').tap();
   await mobile.locator('#cue-trainer-fan button').nth(1).tap();
@@ -152,6 +199,9 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const size=await mobileMap.evaluate(e=>[e.clientWidth,e.scrollWidth,e.clientHeight,e.scrollHeight]);
   assert(size[0]===size[1]&&size[2]<=325,JSON.stringify(size));
   assert(await mobileMap.getByRole('button',{name:'Start session',exact:true}).isVisible());
+  assert((await mobileMap.boundingBox()).x>400,'mobile landscape also docks right');
+  await mobile.locator('#shotMapSaveImage').tap();
+  assert.deepEqual(await mobile.evaluate(()=>window.__snapshots.map(x=>[x.name,x.header.startsWith('data:image/png;base64,')])),[['Runout.png',true]]);
   await mobile.close();
   await open();
   await map.getByRole('button',{name:'New session',exact:true}).click();

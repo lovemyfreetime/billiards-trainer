@@ -2158,12 +2158,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./photo-cloth-filter.js?v=2"></script>
 <script src="./photo-corner-sensing.js?v=1"></script>
 <script src="./photo-lighting.js?v=1"></script>
-<script src="./trainer-table-zoom.js?v=2"></script>
+<script src="./trainer-table-zoom.js?v=shot-map-png-1"></script>
 <script src="./trainer-shot-budget.js?v=simultaneous-contacts"></script>
 <script src="./trainer-training-ball.js?v=1"></script>
 <script src="./trainer-ball-art.js?v=3"></script>
 <script src="./trainer-shot-map-package.js?v=1"></script>
-<script src="./trainer-shot-map.js?v=table-1"></script>
+<script src="./trainer-shot-map.js?v=png-1"></script>
 <script src="./trainer-pocket-entry.js?v=2"></script>
 <script src="./trainer-aim-zones.js?v=8"></script>
 <script src="./trainer-shot-chance.js?v=2"></script>
@@ -9094,22 +9094,24 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         }
     }
     let cameraLabels = [];
-    function draw(videoFrame = false, recordingGuides = false) {
+    function draw(videoFrame = false, recordingGuides = false, still = null) {
         cameraLabels = [];
-        const clean = videoFrame === true;
-        const shotMap=!clean&&!isZenPage&&!isProjector&&S.showTable&&window.BilliardsShotMap?.overlay({
+        const clean = videoFrame === true||!!still;
+        const shotMap=still?still.map:!clean&&!isZenPage&&!isProjector&&S.showTable&&window.BilliardsShotMap?.overlay({
             L:S.tableL,W:S.tableW,R:S.ballR,type:S.tableType
         });
-        const reviewingMap=shotMap?.review&&!animation,guides=tableGuidesVisible()&&!reviewingMap;
-        if(!guides)pocketChanceHits=[];
-        shotBudgetOverlaps = [];
-        updateAimZones();
-        if(!window.Billiards3D?.active)aimZoneCanvas.style.display='none';
-        window.billiardsPhoneReadouts?.();
+        const reviewingMap=!!still||shotMap?.review&&!animation,guides=tableGuidesVisible()&&!reviewingMap;
         const flightCanvas = $('phoneFlightCanvas');
-        if (flightCanvas) flightCanvas.style.display = 'none';
-        updateMarkerRailControls();
-        syncPracticeCounter();
+        if(!still){
+            if(!guides)pocketChanceHits=[];
+            shotBudgetOverlaps = [];
+            updateAimZones();
+            if(!window.Billiards3D?.active)aimZoneCanvas.style.display='none';
+            window.billiardsPhoneReadouts?.();
+            if(flightCanvas)flightCanvas.style.display='none';
+            updateMarkerRailControls();
+            syncPracticeCounter();
+        }
         const w = canvas.width / DPR, h = canvas.height / DPR;
         ctx.clearRect(0, 0, w, h);
         if(!document.body.classList.contains('zen-mode')){ctx.fillStyle='#050608';ctx.fillRect(0,0,w,h);}
@@ -9127,7 +9129,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         // Marker balls are table-position references, not physical balls.
         // Paint them first so every real ball (including the cue ball) is
         // always visually on top of a marker when they overlap.
-        if (guides&&(S.showTable || !isProjector || !projectorProjectionOnly)) {
+        if ((guides||still)&&(S.showTable || !isProjector || !projectorProjectionOnly)) {
             for (const b of S.balls) {
                 if (b.marker)
                     drawBall(b, map, false);
@@ -9158,7 +9160,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             for (const b of S.balls) {
                 if (b.marker)
                     continue;
-                if (b.id === 0 && !cueVisualsVisible(1))
+                if (b.id === 0 && !still && !cueVisualsVisible(1))
                     continue;
                 drawBall(b, map, !(b.id === 0 && S.shot2Enabled));
             }
@@ -9188,14 +9190,16 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             }
         }
         window.BilliardsTableZoom?.end(ctx);
-        const reserveFlight = flightCanvas?.style.display === 'block' && document.body.classList.contains('trainer-workspace');
-        const flightBottom = reserveFlight ? (parseFloat(flightCanvas.style.top) + parseFloat(flightCanvas.style.height) + 5)+'px' : '';
-        if (stage.style.getPropertyValue('--trainer-flight-bottom') !== flightBottom)
-            stage.style.setProperty('--trainer-flight-bottom', flightBottom);
-        window.dispatchEvent(new Event("billiards:2d-render"));
-        window.BilliardsSpinLabUI?.sync(true);
+        if(!still){
+            const reserveFlight = flightCanvas?.style.display === 'block' && document.body.classList.contains('trainer-workspace');
+            const flightBottom = reserveFlight ? (parseFloat(flightCanvas.style.top) + parseFloat(flightCanvas.style.height) + 5)+'px' : '';
+            if (stage.style.getPropertyValue('--trainer-flight-bottom') !== flightBottom)
+                stage.style.setProperty('--trainer-flight-bottom', flightBottom);
+            window.dispatchEvent(new Event("billiards:2d-render"));
+            window.BilliardsSpinLabUI?.sync(true);
+        }
         if(window.Billiards3D){
-            const live=(animation?.current||S.balls).map(b=>({...S.balls.find(x=>x.id===b.id),...b})).filter(b=>b.id!==0||cueVisualsVisible(1));
+            const live=(animation?.current||S.balls).map(b=>({...S.balls.find(x=>x.id===b.id),...b})).filter(b=>b.id!==0||still||cueVisualsVisible(1));
             if((guides&&(!clean||(recordingGuides&&S.shot2CueBallOnly))||!guides&&!reviewingMap&&!animation&&S.activeShot===2)&&S.shot2Enabled&&cueVisualsVisible(2))live.push({id:'CB2',x:S.shot2.x,y:S.shot2.y,orientation:S.shot2.orientation,active:true});
             const second=S.activeShot===2&&S.shot2Enabled,cb=second?S.shot2:cueBall(),nextPose=guides&&runoutView&&!animation?nextShotPose():null;
             if(nextPose&&(!S.shot2Enabled||S.shot2.predictedTable)&&S.preview?.settled){
@@ -11121,6 +11125,30 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         table:pocketModel,redraw:draw,busy:()=>!!animation||!!window.BilliardsShotRecorder?.busy,
         hasHistoryLayout(key){const i=mapHistoryIndex(key);return i>=0&&!!undoStack[i];},
         historyLayouts(key){const i=mapHistoryIndex(key);return i>=0&&undoStack[i]?{start:captureShotMapLayout(undoStack[i]),end:captureShotMapLayout(runHistory[i+1])}:null;},
+        captureStill(raw,mode,map){
+            if(this.busy())throw Error('Wait for the shot to finish.');
+            if(!window.BilliardsClipView?.shotMapStill)throw Error('The snapshot controls are still loading.');
+            const live=S;
+            try{
+                if(raw){
+                    const f=window.BilliardsShotMapPackage.readLayout(raw),d=f.layout;
+                    S={...window.BilliardsLayoutFiles.settings(f.state,defaultState()),balls:d.balls,
+                        tableL:d.tableL,tableW:d.tableW,ballR:d.ballR,tableType:d.tableType||'pool',ballSet:d.ballSet||'classic',
+                        clothNap:d.clothNap||0,muRoll:d.muRoll??live.muRoll,muSlide:d.muSlide??live.muSlide,
+                        freeAim:d.freeAim||live.freeAim,trainingBallStyle:d.trainingBallStyle||'current',
+                        activeShot:1,shot2Enabled:false,preview:null,showTable:true,view:live.view};
+                }else S={...live,activeShot:1,shot2Enabled:false,showTable:true};
+                const withStroke=mode==='stroke'||mode==='stroke-current';
+                if(withStroke&&raw)S.preview=simulate(false);
+                const stroke=withStroke?window.billiardsTourBridge.strokeSnapshot(1):null;
+                const scene={map:map?.routes.length&&window.BilliardsShotMapPackage.sameTable(map.table,pocketModel())?map:null};
+                return window.BilliardsClipView.shotMapStill(mode,()=>draw(false,false,scene),stroke);
+            }finally{
+                S=live;
+                draw();
+                if(window.Billiards3D?.active)window.Billiards3D.renderSnapshot();
+            }
+        },
         restore(raw){
             if(this.busy())return false;
             const file=window.BilliardsShotMapPackage.readLayout(raw);
@@ -15226,16 +15254,16 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./phone-play.js?v=slider-labels-1"></script>
   <link rel="stylesheet" href="./trainer-3d.css?v=position-speed-r2">
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
-  <script src="./trainer-3d.js?v=shot-map-table-1"></script>
+  <script src="./trainer-3d.js?v=shot-map-png-1"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=native-parity-1">
-  <link rel="stylesheet" href="./trainer-shot-map.css?v=table-1">
+  <link rel="stylesheet" href="./trainer-shot-map.css?v=png-1">
   <script src="./trainer-workspace.js?v=guides-dock-1"></script>
   <link rel="stylesheet" href="./trainer-player-view.css?v=1">
   <script src="./trainer-player-view.js?v=shot-2-view"></script>
   <script src="./trainer-cue-controls.js?v=1"></script>
   <script src="./trainer-compass-controls.js?v=1"></script>
   <script src="./trainer-spin-lab.js?v=follow-shot-1"></script>
-  <script src="./trainer-annotate.js?v=17"></script>
+  <script src="./trainer-annotate.js?v=shot-map-png-1"></script>
   <script src="./trainer-shot-recorder.js?v=shot-map-1"></script>
   <link rel="stylesheet" href="./trainer-camera-recorder.css?v=1">
   <script src="./trainer-camera-recorder.js?v=1"></script>

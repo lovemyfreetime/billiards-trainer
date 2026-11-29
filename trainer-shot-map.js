@@ -197,14 +197,19 @@
   byId('shotMapCue').textContent=format(stats.cue);
   byId('shotMapObjects').textContent=format(stats.object);
   byId('shotMapCueStat').hidden=objectOnly;
-  byId('shotMapSave').disabled=!all.length||working||busy;
+  const startAvailable=sameLayoutAvailable(shots,false);
+  const imageSource=!all.length?'Current ball positions':shotIndex==='all'?'Opening layout before shot 1':'Before shot '+(+shotIndex+1);
+  byId('shotMapImageSource').textContent=imageSource;
+  byId('shotMapSave').disabled=!all.length||!startAvailable||working||busy;
+  byId('shotMapSaveImage').disabled=(!!all.length&&!startAvailable)||working||busy;
+  byId('shotMapImagePaths').disabled=!routes.length||working||busy;
   byId('shotMapStartLayout').disabled=busy||working||!sameLayoutAvailable(shots,false);
   byId('shotMapEndLayout').disabled=busy||working||!sameLayoutAvailable(shots,true);
   byId('shotMapOpenFile').disabled=busy||working;
   byId('shotMapOpenSaved').disabled=busy||working||!byId('shotMapSaved').value;
   const mismatch=show&&shots.length&&!pkg.sameTable(shots[0].table,bridge.table()),status=byId('shotMapNote');
   status.textContent=session.notice||(mismatch?'Restore a saved layout to show paths on the right table.':
-   !all.length?'Start a session, then shoot to record the paths.':'Dots show starts. Numbered rings mark pocket entries.');
+   !all.length?'Save a setup photo now, or start a session to record paths.':!startAvailable?'This older capture has no saved start for this shot. Try another shot.':'Dots show starts. Numbered rings mark pocket entries.');
   if(!byId('shotMapReport').hidden){
    byId('shotMapReportEmpty').hidden=!!all.length;
    byId('shotMapReportLines').replaceChildren(...reportRows(all));
@@ -234,31 +239,58 @@
   byId('shotMapOpenSaved').disabled=!select.value||working||root.billiardsShotMapBridge.busy();
  }
  function notice(message){session.notice=message;renderPanel();}
- async function save(){
-  const shots=run();if(!shots.length||working||root.billiardsShotMapBridge.busy())return;
-  working=true;
+ function download(filename,blob){
+  const url=URL.createObjectURL(blob),a=ui('a');a.href=url;a.download=filename;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+ }
+ async function save(includeData){
+  const all=run(),shots=slice(all),bridge=root.billiardsShotMapBridge;
+  if(working||bridge.busy()||(includeData&&!all.length))return;
+  const start=shotLayouts(shots[0]).start;
+  if(all.length&&!start){notice('This shot has no saved starting layout.');return;}
+  const name=pkg.name(byId('shotMapName').value),filename=pkg.filename(name);
+  const png=filename.replace(/\.shot-map\.billiards\.json$/,'')+(all.length&&shotIndex!=='all'?' - Shot '+(+shotIndex+1):'')+'.png';
+  const mode=byId('shotMapFraming').value,requestedMap=byId('shotMapImagePaths').checked?data:null;
+  working=true;renderPanel();
   try{
-   const name=pkg.name(byId('shotMapName').value),file=pkg.create(name,shots.map(s=>({...s,layouts:shotLayouts(s)})),report(shots),objectOnly);
-   const text=JSON.stringify(file),filename=pkg.filename(name),key=name.toLowerCase();
+   const file=includeData?pkg.create(name,all.map(s=>({...s,layouts:shotLayouts(s)})),report(all),objectOnly):null;
+   const text=file?JSON.stringify(file):'';
    if(text.length>pkg.MAX_BYTES)throw Error('This package is too large. Use a shorter session.');
-   let result='',error='';
-   try{
-    if(root.BilliardsAndroid?.saveTrainerExport){
-     const path=root.BilliardsAndroid.saveTrainerExport(filename,text);if(path)result='Saved to '+path+'.';
-     else error='Could not export to Downloads.';
-    }else if(root.BilliardsAndroid)error='Device download is unavailable.';
-    else{
-     const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=ui('a');a.href=url;a.download=filename;
-     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-     result='Download requested for '+filename+'.';
+   const image=bridge.captureStill(start,mode,requestedMap);
+   const native=root.BilliardsAndroid;
+   let imageResult='',imageError='',dataResult='',dataError='';
+   if(native){
+    try{
+     if(!native.saveTrainerExport)throw Error();
+     const path=native.saveTrainerExport(png,image.toDataURL('image/png'));
+     if(!path)throw Error();
+     imageResult='PNG saved to '+path+'.';
+    }catch{imageError='Could not save the PNG.';}
+    if(file){
+     try{
+      const path=native.saveTrainerExport?.(filename,text);
+      if(!path)throw Error();
+      dataResult='Data saved to '+path+'.';
+     }catch{dataError='Could not export the data file to Downloads.';}
     }
-   }catch(e){error='Could not export to Downloads.';}
-   try{await dbRequest('readwrite',s=>s.put({key,package:file}));await listSaved(key);result+=(result?' ':'')+'Available under saved maps.';}
-   catch(e){error+=(error?' ':'')+'Could not keep a device copy.';}
-   session.name=name;byId('shotMapName').value=name;store();
-   const opening=file.shots[0].layouts?.start;
-   notice([result,error,opening?'':'An older capture may not have its opening layout.'].filter(Boolean).join(' '));
-  }catch(e){notice(e.message||'Could not save the package.');}
+   }else{
+    try{
+     const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'));
+     if(!blob)throw Error();
+     download(png,blob);imageResult='PNG download requested.';
+    }catch{imageError='Could not save the PNG.';}
+    if(file){
+     try{download(filename,new Blob([text],{type:'application/json'}));dataResult='Data download requested.';}
+     catch{dataError='Could not export the data file.';}
+    }
+   }
+   if(file){
+    try{const key=name.toLowerCase();await dbRequest('readwrite',s=>s.put({key,package:file}));await listSaved(key);dataResult+=(dataResult?' ':'')+'Available under saved maps.';}
+    catch{dataError+=(dataError?' ':'')+'Could not keep a device copy.';}
+    session.name=name;byId('shotMapName').value=name;store();
+   }
+   notice([imageResult,imageError,dataResult,dataError].filter(Boolean).join(' '));
+  }catch(e){notice(e.message||'Could not save the image.');}
   finally{working=false;renderPanel();}
  }
  function loadLayout(file){
@@ -282,10 +314,10 @@
  }
  function place(){
   if(!panel||panel.hidden)return;
-  const r=anchor?.getBoundingClientRect(),w=panel.offsetWidth,totalH=window.visualViewport?.height||innerHeight;
-  const top=Math.max(55,Math.min(r?.bottom+8||56,Math.max(55,totalH-190)));
-  const left=Math.max(8,Math.min(innerWidth-w-8,r?r.left:8));
-  panel.style.setProperty('--shot-map-top',top+'px');panel.style.left=left+'px';
+  const totalH=window.visualViewport?.height||innerHeight;
+  const bar=byId('workspaceTools')?.getBoundingClientRect();
+  const top=Math.max(50,Math.min((bar?.bottom||48)+8,Math.max(50,totalH-190)));
+  panel.style.setProperty('--shot-map-top',top+'px');
  }
  function close(){
   panel.hidden=true;anchor?.setAttribute('aria-expanded','false');anchor?.focus({preventScroll:true});
@@ -299,8 +331,13 @@
    '<div class="shotMapRow shotMapFilters"><label>Shots <select id="shotMapShot"></select></label><label>Balls <select id="shotMapBall"></select></label></div>'+
    '<div class="shotMapStats"><div><span>Mapped distance</span><strong id="shotMapTotal"></strong></div><div id="shotMapCueStat"><span>Cue ball</span><strong id="shotMapCue"></strong></div><div><span>Object balls</span><strong id="shotMapObjects"></strong></div></div>'+
    '<div class="shotMapRow"><button id="shotMapStartLayout" type="button">Restore start</button><button id="shotMapEndLayout" type="button">Restore finish</button></div>'+
-   '<div class="shotMapRow"><input id="shotMapName" type="text" maxlength="60" aria-label="Package name" placeholder="Name this runout"><button id="shotMapSave" type="button">Save package</button></div>'+
-   '<div class="shotMapRow"><select id="shotMapSaved" aria-label="Saved Shot Maps"><option value="">No saved maps yet</option></select><button id="shotMapOpenSaved" type="button">Open saved</button><button id="shotMapOpenFile" type="button">Open file</button><input id="shotMapFile" type="file" hidden accept=".json,application/json"></div>'+
+   '<section class="shotMapExport" aria-labelledby="shotMapExportTitle">'+
+   '<div class="shotMapExportHead"><h3 id="shotMapExportTitle">Save image</h3><span id="shotMapImageSource"></span></div>'+
+   '<div class="shotMapRow shotMapFraming"><label>View <select id="shotMapFraming"><option value="full">Full table</option><option value="current">Current view</option><option value="stroke">Full table + stroke</option><option value="stroke-current">Current view + stroke</option></select></label>'+
+   '<label class="shotMapInclude"><input type="checkbox" id="shotMapImagePaths"> Include paths</label></div>'+
+   '<div class="shotMapRow"><input id="shotMapName" type="text" maxlength="60" aria-label="Package name" placeholder="Name image or session"></div>'+
+   '<div class="shotMapRow"><button id="shotMapSaveImage" type="button">Save PNG</button><button id="shotMapSave" type="button" title="Export a PNG and the full Shot Map data file">Save PNG + data</button></div></section>'+
+   '<details id="shotMapFiles"><summary>Open saved maps</summary><div class="shotMapRow"><select id="shotMapSaved" aria-label="Saved Shot Maps"><option value="">No saved maps yet</option></select><button id="shotMapOpenSaved" type="button">Open saved</button><button id="shotMapOpenFile" type="button">Open file</button><input id="shotMapFile" type="file" hidden accept=".json,application/json"></div></details>'+
    '<div id="shotMapNote" role="status"></div>'+
    '<section id="shotMapReport" aria-label="Runout Report" hidden><div id="shotMapReportEmpty">Complete a shot to see its settings here.</div><ol id="shotMapReportLines"></ol></section>';
   document.body.append(panel);
@@ -324,7 +361,8 @@
   byId('shotMapBall').onchange=e=>{selected=e.target.value;update();};
   byId('shotMapStartLayout').onclick=()=>restoreLayout(false);
   byId('shotMapEndLayout').onclick=()=>restoreLayout(true);
-  byId('shotMapSave').onclick=save;
+  byId('shotMapSave').onclick=()=>save(true);
+  byId('shotMapSaveImage').onclick=()=>save(false);
   byId('shotMapSaved').onchange=e=>{byId('shotMapOpenSaved').disabled=!e.target.value||root.billiardsShotMapBridge.busy()||working;};
   byId('shotMapOpenSaved').onclick=()=>{
    const entry=savedMaps.find(s=>s.key===byId('shotMapSaved').value);
