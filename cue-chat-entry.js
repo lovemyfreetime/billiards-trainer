@@ -1,10 +1,10 @@
-/* Optional native Cue Chat UI shared by Windows and Android.
+/* Trainer capture picker and optional native Cue Chat UI.
  * The hosts own the configured private address and open the chat. The app
  * never reads or sends that address. Older native builds keep their own UI.
  */
 (() => {
  'use strict';
- if(window.top!==window.self || !window.BilliardsSharedCueChat || !window.TrainerChasePreview) return;
+ if(window.top!==window.self) return;
  if(window.cueChatEntryInstalled || !document.body) return;
  const mode=new URLSearchParams(location.search);
  if(mode.has('projector'))return;
@@ -16,7 +16,7 @@
   const byId = id => document.getElementById(id), make = tag => document.createElement(tag);
   const actions = [
     ['layout','Open layout','Layout'],
-    ['photo','Take or choose photo','Photo'],
+    ['map','Shot Map','Shot Map'],
     ['video','Use a video frame','Video frame'],
     ['record','Start recording','Record shot']
   ];
@@ -73,7 +73,7 @@
     for (const event of ['loadeddata','seeking','seeked','canplay']) video.addEventListener(event,sync);
     video.addEventListener('error',() => {
       use.disabled = true;
-      status.textContent = 'This video could not be played. Choose another video, or use a screenshot under Photo.';
+      status.textContent = 'This video could not be played. Choose another video, or import a screenshot from the Import menu.';
     });
     file.addEventListener('change',() => {
       const chosen = file.files?.[0];
@@ -97,7 +97,7 @@
       const scale = Math.min(1,2048/Math.max(video.videoWidth,video.videoHeight));
       canvas.width = Math.max(1,Math.round(video.videoWidth*scale));
       canvas.height = Math.max(1,Math.round(video.videoHeight*scale));
-      const failed = () => { capturing = false; sync(); status.textContent = 'Could not use that frame. Try a paused frame or use a screenshot under Photo.'; };
+      const failed = () => { capturing = false; sync(); status.textContent = 'Could not use that frame. Try a paused frame or import a screenshot from the Import menu.'; };
       try {
         canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
         canvas.toBlob(blob => {
@@ -136,7 +136,7 @@
     picker.style.marginInlineStart = Math.max(0,gap-flexGap)+'px';
     if (!picker.open) return;
     choices[0].disabled = !byId('quickLayoutRecall') || byId('quickLayoutRecall').disabled;
-    choices[1].disabled = !byId('analyzePhotoBtn') || byId('analyzePhotoBtn').disabled;
+    choices[1].disabled = !window.BilliardsShotMap;
     choices[2].disabled = !byId('photoFileInput');
     choices[3].disabled = !byId('trainerClipTools') || byId('trainerClipTools').hidden;
     const nr = trigger.getBoundingClientRect();
@@ -162,7 +162,7 @@
 
   window.installCueTrainerPicker = host => {
     const old = byId('workspace-picker');
-    if (!old || old.parentNode !== host) return;
+    if (!host || !old || old.parentNode !== host) return;
     if (picker && old === oldPicker) {
       if (old.nextElementSibling !== picker) old.after(picker);
       sync();
@@ -218,7 +218,7 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
       button.addEventListener('click',() => {
         own.open = false;
         if (key === 'layout') click('quickLayoutRecall');
-        if (key === 'photo') click('analyzePhotoBtn');
+        if (key === 'map') window.BilliardsShotMap?.open(trigger);
         if (key === 'video') openVideo();
         if (key === 'record') openRecorder();
       });
@@ -249,6 +249,8 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
   };
 })();
 
+ /* END_TRAINER_PICKER */
+ if(window.BilliardsSharedCueChat && window.TrainerChasePreview){
  /* ENTRY_SCRIPT */
 (() => {
   const bridge = window.TrainerChasePreview;
@@ -383,4 +385,9 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
 })();
 
  /* END_SHARED_ENTRY */
+ }else if(document.body.classList.contains('trainer-workspace')){
+  const install=()=>window.installCueTrainerPicker(document.getElementById('workspaceTools'));
+  install();
+  window.addEventListener('resize',install);
+ }
 })();

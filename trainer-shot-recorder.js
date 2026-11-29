@@ -342,6 +342,7 @@
   }catch(error){fail('Could not start recording. '+error.message,error);return null;}
  }
  window.BilliardsShotRecorder={begin,
+  get replayingSession(){return job?.kind==='session';},
   get busy(){return !!job||preparing;},
   get collecting(){return collecting;},
   async addCameraClip({blob,stem,capture,view,file,modes,frames}){

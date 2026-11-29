@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const palette = ['#fbfbf4','#f4cd22','#1763bd','#d12e2f','#7135ad','#f07a22','#198952','#a52132','#171b20'];
+  const baseColor=id=>palette[id > 8 ? id - 8 : id] || palette[0];
   const textures = new Map(), images = new Map(), urls = new Map();
   function texture(id, style = 'current', set = 'classic') {
     const key = set + ':' + id + ':' + style;
@@ -13,7 +14,7 @@
     const c = document.createElement('canvas'); c.width = 512; c.height = 256;
     const x = c.getContext('2d');
     if (design) {
-      const color = design.color || palette[id > 8 ? id-8 : id];
+      const color = design.color || baseColor(id);
       x.fillStyle = design.stripe ? design.ground : color; x.fillRect(0,0,512,256);
       if (design.stripe) { x.fillStyle = color; x.fillRect(0,78,512,100); }
       for (const u of [.25,.75]) {
@@ -31,7 +32,7 @@
       for (const u of [0,.25,.5,.75,1]) { x.beginPath(); x.arc(u*512,128,7,0,Math.PI*2); x.fill(); }
       x.fillRect(0,0,512,6); x.fillRect(0,250,512,6);
     } else {
-      const color = palette[id > 8 ? id - 8 : id] || palette[0];
+      const color = baseColor(id);
       x.fillStyle = id > 8 ? '#f5f3e9' : color; x.fillRect(0,0,512,256);
       if (id > 8) { x.fillStyle = color; x.fillRect(0,78,512,100); }
       for (const u of [.25,.75]) {
@@ -60,5 +61,5 @@
     ctx.putImageData(out,0,0); images.set(key,c); return c;
   }
   function url(id, set = 'classic') { const key = set + ':' + id; if(!urls.has(key)) urls.set(key,image(id,set).toDataURL()); return urls.get(key); }
-  window.BilliardsBallArt = {texture,image,url};
+  window.BilliardsBallArt = {texture,image,url,baseColor};
 })();

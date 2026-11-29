@@ -64,7 +64,7 @@
     ['table', 'Table & Balls', 'table', 'Racks · Ball Placement · Targets'],
     ['learning', 'Learning', 'practice', ''],
     ['draw', 'Table Notes', 'notes', 'Lines · Shapes · Written Notes'],
-    ['capture', 'Capture', 'capture', 'Photos · Video · Audio'],
+    ['capture', 'Capture', 'capture', 'Shot Map · Photos · Video · Audio'],
     ['saved', 'Saved', 'saved', 'Ball Layouts · Files · Sharing'],
     ['options', 'Features & Options', 'options', 'Table · Cue · Aiming · Physics']
   ];
@@ -116,7 +116,12 @@
   const photoAction = byId('trainerAnnotateSnapshot');
   photoAction.textContent = 'Save Snapshot';
   byId('trainerSnapshotGroup').after(grid([photoAction, byId('trainerSnapshotFolder')]));
-  wrap(photo, 'menuPhoto', 'Photo / Snapshot', 'capture');
+  const photoSection = wrap(photo, 'menuPhoto', 'Photo / Snapshot', 'capture');
+  const shotMap = document.createElement('button');
+  shotMap.type = 'button'; shotMap.id = 'trainerOpenShotMap';
+  header(shotMap, 'Shot Map', 'stats');
+  shotMap.addEventListener('click', () => window.BilliardsShotMap?.open(shotMap));
+  photoSection.before(grid([shotMap]));
   const clip = byId('trainerClipTools'); byId('trainerClipTitle').hidden = true;
   const [shotVideo, sessionVideo, cameraAudio] = [...clip.querySelectorAll(':scope > details')];
   for (const [root, id, title, key] of [[shotVideo, 'menuRecordShot', 'Record a Shot', 'video'], [sessionVideo, 'menuRecordSession', 'Record a Session', 'files']]) {

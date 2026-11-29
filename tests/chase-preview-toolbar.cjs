@@ -5,7 +5,7 @@ const java = fs.readFileSync(process.argv[2], 'utf8');
 function source(name) {
     if (name !== 'DICTATION_SCRIPT') {
         const ui = fs.readFileSync('cue-chat-entry.js', 'utf8');
-        return ui.split('/* '+name+' */')[1].split(/\/\* (?:ENTRY_SCRIPT|END_SHARED_ENTRY) \*\//)[0];
+        return ui.split('/* '+name+' */')[1].split(/\/\* (?:END_TRAINER_PICKER|ENTRY_SCRIPT|END_SHARED_ENTRY) \*\//)[0];
     }
     const literal = java.match(new RegExp(name + ' =\\s*([\\s\\S]*?)\\n\\n'))[1];
     return Array.from(literal.matchAll(/"(?:\\.|[^"\\])*"/g), m => JSON.parse(m[0])).join('');
@@ -252,7 +252,7 @@ capture.append(captureToggle,recordView);
 recordView.append(shortcuts.get('trainerClipArm'));
 shortcuts.get('photoFileInput').addEventListener('change',()=>{photoFile=shortcuts.get('photoFileInput').files[0];});
 doc.body.flags.add('phone-layout');
-const window={};
+const window={BilliardsShotMap:{open:()=>recorded.push(['shot-map'])}};
 const env={window,document:doc,get innerWidth(){return viewport;},getComputedStyle:()=>({columnGap:'6px'}),
     requestAnimationFrame:fn=>fn(),Blob,File,Event,
     URL:{createObjectURL:()=>('blob:test'+(++nextUrl)),revokeObjectURL:url=>recorded.push(['revoke',url])},
@@ -301,7 +301,7 @@ listeners.pointerdown[0]({target:mode});
 assert.equal(picker.open,false);
 const choose = i => { if(!picker.open)summary.click(); fan.children[i].click();assert.equal(picker.open,false); };
 choose(0);choose(1);choose(3);
-assert.deepEqual(recorded.slice(0,3),[['quickLayoutRecall'],['analyzePhotoBtn'],['phoneControls']]);
+assert.deepEqual(recorded.slice(0,3),[['quickLayoutRecall'],['shot-map'],['phoneControls']]);
 assert.equal(capture.flags.has('open'),true);
 assert.equal(recordView.open,true);
 assert.equal(shortcuts.get('trainerClipTools').scrolled,true);

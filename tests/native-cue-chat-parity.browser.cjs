@@ -41,7 +41,7 @@ const origin='http://127.0.0.1:8962';
    const cue=await clickable('#cue-chat-launch');
    const updateClosed=await clickable('#trainerUpdateCheck');
    const send=await clickable('#cue-trainer-picker > summary');
-   assert.equal(cue,native);assert.equal(send,native);assert.equal(title,native);
+   assert.equal(cue,native);assert.equal(send,true);assert.equal(title,native);
    const views=[];
    async function inspect(name){
     const dock=p.locator('#workspace-picker > summary');
@@ -71,7 +71,7 @@ const origin='http://127.0.0.1:8962';
     assert(updatesInsideTools,platform+' '+name+' Updates click is not covered '+JSON.stringify(updatesInsideTools?null:await diagnostics('#trainerUpdateCheck')));
     for(const selector of ['#btg-pool-start','#btg-pool-guide'])
      assert(await clickable(selector),platform+' '+name+' '+selector+' is not covered');
-    assert.deepEqual(sendChoices,native?['Layout','Photo','Video frame','Record shot']:[]);
+    assert.deepEqual(sendChoices,['Layout','Shot Map','Video frame','Record shot']);
     let requestProved=false, updateHit=null;
     if(updatesInsideTools){
      await p.locator('#trainerUpdateCheck').click();

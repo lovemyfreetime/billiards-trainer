@@ -2161,7 +2161,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./trainer-table-zoom.js?v=2"></script>
 <script src="./trainer-shot-budget.js?v=simultaneous-contacts"></script>
 <script src="./trainer-training-ball.js?v=1"></script>
-<script src="./trainer-ball-art.js?v=2"></script>
+<script src="./trainer-ball-art.js?v=3"></script>
+<script src="./trainer-shot-map.js?v=1"></script>
 <script src="./trainer-pocket-entry.js?v=2"></script>
 <script src="./trainer-aim-zones.js?v=8"></script>
 <script src="./trainer-shot-chance.js?v=2"></script>
@@ -2695,7 +2696,17 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(!actionHistory.pending)actionHistory.begin(captureActionState());
     }
     function restoreActionState(snapshot){
-        undoStack=snapshot.undo.slice();runHistory=snapshot.history.slice();redoStack=(snapshot.redo||[]).slice();
+        const history=snapshot.history;
+        // Action undo/redo may reverse a shot. Changing layouts is not a
+        // shot undo and should not erase a recording in progress.
+        const n=Math.min(history.length,runHistory.length);
+        if(n&&Math.abs(history.length-runHistory.length)===1&&
+            (history[0]===runHistory[0]||JSON.stringify(history[0])===JSON.stringify(runHistory[0]))&&
+            history.slice(1,n).every((h,i)=>h.shotMapKey===runHistory[i+1].shotMapKey)){
+            if(history.length>n)window.BilliardsShotMap?.include(history.at(-1)?.shotMapKey,true);
+            else window.BilliardsShotMap?.include(runHistory.at(-1)?.shotMapKey,false);
+        }
+        undoStack=snapshot.undo.slice();runHistory=history.slice();redoStack=(snapshot.redo||[]).slice();
         restoreSnapshot(snapshot.state);updateRunCount();saveState();syncProjector();syncActionUndo();
     }
     function undoLastAction(){
@@ -5730,12 +5741,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             return 'BR';
         return null;
     }
-    function simulate(makeFrames = false, search = null, trace = false) {
-        const simulation=simulateSteps(makeFrames,search,false,trace);let step;
+    function simulate(makeFrames = false, search = null, trace = false, mapShot = false) {
+        const simulation=simulateSteps(makeFrames,search,false,trace,false,mapShot);let step;
         do{step=simulation.next();}while(!step.done);
         return step.value;
     }
-    function* simulateSteps(makeFrames = false, search = null, cooperative = false, trace = false, collectContacts = false) {
+    function* simulateSteps(makeFrames = false, search = null, cooperative = false, trace = false, collectContacts = false, mapShot = false) {
         const B = cloneBallsForPhysics();
         const cb = B.find(b => b.id === 0);
         if (!cb)
@@ -5770,6 +5781,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         // Negative X rolls against the nap toward the baulk cushion.
         const nap=S.tableType==='snooker'?S.clothNap:0;
         const geometry=pocketModel();
+        const shotMap=mapShot?window.BilliardsShotMap?.begin(geometry,B,S.ballSet):null;
         // Marked-ball spin-down on snooker cloth, Mathavan et al., Robotic Billiards (section III).
         const tablePhysics=window.BilliardsInternational.tables[S.tableType];
         const spinDecay=tablePhysics?.spinDeceleration ?? (5*(tablePhysics?.muSpin ?? APK.muSpinning)*g)/(2*R);
@@ -5918,6 +5930,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             budget?.record(b, 'before', impactTime);
             // Normal impulse / rebound.
             railEvents.push({id:b.id,x:b.x,y:b.y,t:impactTime,rail:name});
+            shotMap?.point(b,true);
             paths[b.id].push({x:b.x,y:b.y,z:b.z,t:impactTime});
             const raisedNose = S.tableType === 'carom' && b.z <= R+1e-7 && Math.abs(b.vz)<1e-7 &&
                 window.BilliardsInternational.caromRebound(b,nx,ny,R,noseHeight,S.railRest,S.railTang);
@@ -5961,6 +5974,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         function captureAt(b,pocket,t){
             budget?.record(b,'pocket',t);
             pocketEvents.push({id:b.id,x:b.x,y:b.y,t,speed:Math.hypot(b.vx,b.vy),pocket});
+            shotMap?.pocket(b,pocket);
             paths[b.id].push({x:b.x,y:b.y,z:b.z,t});
             b.active=false;
             b.vx=b.vy=b.vz=b.wx=b.wy=b.wz=0;
@@ -5974,6 +5988,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             const vn=b.vx*hit.nx+b.vy*hit.ny,e=Math.max(.72,S.railRest*.92);
             b.vx-=(1+e)*vn*hit.nx;b.vy-=(1+e)*vn*hit.ny;
             paths[b.id].push({x:b.x,y:b.y,z:b.z,t});
+            shotMap?.point(b,true);
             if(jawEvents)jawEvents.push({id:b.id,jaw:hit.jaw,t,x:b.x,y:b.y,nx:hit.nx,ny:hit.ny});
             budget?.record(b,'after',t);
             if(firstEvent==='—')firstEvent=b.n+' → pocket jaw';
@@ -6034,6 +6049,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 if(budget)budget.contactGroup(contacts.filter(c=>c.normal>=1e-11),t);
                 for(const c of contacts){
                     if(c.normal<1e-11)continue;
+                    if(shotMap){shotMap.point(c.a,true);shotMap.point(c.b,true);}
                     if(collisionEvents){
                         const event={ids:[c.a.id,c.b.id],t};
                         if(c.followApproach)Object.assign(event,window.BilliardsShotFollow?.transfer(c.a,c.b,c,c.followApproach));
@@ -6130,6 +6146,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                     if(!segment)continue;
                     const incoming = budget ? {...b} : null;
                     if (collideWithJaw(b, segment[0], segment[1], 'pocket jaw')) {
+                        shotMap?.point(b,true);
                         if (jawEvents) jawEvents.push({id:b.id,jaw:ji,t});
                         if (budget) { budget.record(incoming, 'before', t); budget.record(b, 'after', t); }
                         if (firstEvent === '—') firstEvent = `${b.n} → pocket jaw`;
@@ -6137,6 +6154,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 }
             }
             window.BilliardsBallContacts.resolveStep(B,dt,ballContacts);
+            shotMap?.step();
             if (search) {
                 if(firstBallContact && !firstBallContact.objIds.includes(search.ballId))break;
                 if(firstBallContact&&search.contactOnly)break;
@@ -6190,6 +6208,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         return { settled, cueImpact:{elevation:shotElevation,follow:shotFollow,side:shotSide,contact:cueSetup?window.BilliardsCueClearance.contact(cueSetup):null},searchClosest, paths, frames, firstEvent, firstBallContact, pocketEvents, railEvents,
             ...(makeFrames&&training?{cueOrientation}:{}),
             ...(collisionEvents ? {collisionEvents} : {}),
+            ...(shotMap ? {shotMap:shotMap.finish({speed:S.speed,follow:S.follow,sideSpin:S.sideSpin},pocketEvents)} : {}),
             ...(trace ? {jawEvents,endTime:simTime,
                 restIds:B.filter(b=>b.active&&b.z<=R+1e-7&&Math.hypot(b.vx,b.vy)<=.002&&Math.abs(b.vz)<=.002
                     &&Math.abs(b.wz)<=.05&&R*Math.hypot(b.wx,b.wy)<=.002).map(b=>b.id)} : {}),
@@ -10981,7 +11000,10 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         // The shot just committed can be reverted exactly.
         redoStack=[];
         undoStack.push(preShot);
-        runHistory.push(cleanSnapshot());
+        if(!runHistory.length)runHistory.push(preShot);
+        const historyShot=cleanSnapshot(),mapKey=sim.shotMap&&window.BilliardsShotMap.commit(sim.shotMap);
+        if(mapKey)historyShot.shotMapKey=mapKey;
+        runHistory.push(historyShot);
         animation = null;
         updateUI();
         refreshPreview();
@@ -11074,11 +11096,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function animateShot(options={}) {
         if(animation)return;
         if (S.speed === 0) { toast('Raise shot speed above zero to shoot.'); return; }
-        const preShot=cleanSnapshot(),sim=simulate(true);
+        const preShot=cleanSnapshot(),sim=simulate(true,null,false,!isZenPage&&!isProjector&&!window.BilliardsShotRecorder?.replayingSession);
         if(!sim.frames.length){if(sim.cueBlocked)toast('No clear stroke at this aim. Change the aim or move the cue ball.');return;}
         window.dispatchEvent(new CustomEvent('billiards:shot-start'));
         startShotPlayback(sim,preShot,{paused:options.paused===true});
     }
+    window.billiardsShotMapBridge={table:pocketModel,busy:()=>!!animation||!!window.BilliardsShotRecorder?.busy};
     window.billiardsPlayback={
         state(){return {speed:S.shotPlaybackSpeed,running:!!animation,paused:!!animation?.paused,recording:!!animation?.recording||!!window.BilliardsShotRecorder?.busy,hasReplay:!!lastShotPlayback,time:animation?.time||0,duration:animation?.duration||0,visualTime:animation?.visualTime,ballDuration:animation?.ballDuration,stroke:animation?.cuePose?.stroke,motion:animation?window.BilliardsTrainingBall.motion(animation.current.find(b=>b.id===0),S.ballR):''};},
         speed(value){if(window.BilliardsShotRecorder?.busy||animation?.recording||![1,.5,.25,.125].includes(Number(value)))return false;S.shotPlaybackSpeed=Number(value);saveState();window.BilliardsSpinLabUI?.sync();return true;},
@@ -11104,7 +11127,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(!undoStack.length){toast('No saved shot to undo');return;}
         actionPointer=false;actionKeys=false;finishActionUndo();beginActionUndo();
         redoStack.push(captureShotHistoryState());if(redoStack.length>60)redoStack.shift();
-        const snap=undoStack.pop();if(runHistory.length>1)runHistory.pop();
+        const snap=undoStack.pop();if(runHistory.length>1)window.BilliardsShotMap?.include(runHistory.pop().shotMapKey,false);
         restoreSnapshot(snap);updateRunCount();saveState();syncProjector();
         finishActionUndo(true);toast('Last shot restored');
         window.dispatchEvent(new CustomEvent('billiards:undo-complete'));
@@ -11115,6 +11138,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(!redoStack.length){toast('No saved shot to redo');return;}
         beginActionUndo();
         const after=redoStack.pop();undoStack=after.undo.slice();runHistory=after.history.slice();
+        window.BilliardsShotMap?.include(runHistory.at(-1)?.shotMapKey,true);
         restoreSnapshot(after.state);updateRunCount();saveState();syncProjector();
         finishActionUndo(true);toast('Last shot redone');
         window.dispatchEvent(new CustomEvent('billiards:redo-complete'));
@@ -15178,6 +15202,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
   <script src="./trainer-3d.js?v=cloth-aim-1"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=native-parity-1">
+  <link rel="stylesheet" href="./trainer-shot-map.css?v=1">
   <script src="./trainer-workspace.js?v=guides-dock-1"></script>
   <link rel="stylesheet" href="./trainer-player-view.css?v=1">
   <script src="./trainer-player-view.js?v=shot-2-view"></script>
@@ -15185,12 +15210,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./trainer-compass-controls.js?v=1"></script>
   <script src="./trainer-spin-lab.js?v=follow-shot-1"></script>
   <script src="./trainer-annotate.js?v=17"></script>
-  <script src="./trainer-shot-recorder.js?v=slow-motion-1"></script>
+  <script src="./trainer-shot-recorder.js?v=shot-map-1"></script>
   <link rel="stylesheet" href="./trainer-camera-recorder.css?v=1">
   <script src="./trainer-camera-recorder.js?v=1"></script>
   <script src="./trainer-video-narration.js?v=1"></script>
   <link rel="stylesheet" href="./trainer-menu.css?v=native-parity-1">
-  <script src="./trainer-menu.js?v=toolbar-1"></script>
+  <script src="./trainer-menu.js?v=shot-map-1"></script>
   <script src="./guide/audio-startup.js?v=native-warmup-v22"></script>
   <script src="./guide/practice-layouts.js?v=walkthrough-v11"></script>
   <link rel="stylesheet" href="./guide/narration-cues.css?v=lesson-scenes-v1">
@@ -15214,7 +15239,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <link rel="stylesheet" href="./experience-menu.css?v=picker-polish-1">
   <script src="./app-updates.js?v=6"></script>
 <script src="./experience-menu.js?v=picker-polish-1"></script>
-<script src="./cue-chat-entry.js?v=native-parity-1" defer></script>
+<script src="./cue-chat-entry.js?v=shot-map-1" defer></script>
   <script src="./beta-ui.js?v=offline-startup-v158"></script>
 
 
