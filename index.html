@@ -1955,7 +1955,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
           <div class="check"><input id="shotGuidance" type="checkbox" checked><label for="shotGuidance">Automatic next-ball guidance</label></div>
           <label id="guidanceOrderRow">Ball Detection <select id="guidanceOrder"><option value="auto">Any Order</option><option value="order">Lowest First</option></select></label>
           <label id="guidanceGroupRow" hidden>8-ball group <select id="guidanceGroup"><option value="open">Open table</option><option value="solids">Solids</option><option value="stripes">Stripes</option></select></label>
-          <div class="check"><input id="showPocketChances" type="checkbox" checked><label for="showPocketChances">Estimated shot chances near pockets and route targets</label></div>
+          <div class="check"><input id="showPocketChances" type="checkbox"><label for="showPocketChances">Estimated shot chances near pockets and route targets</label></div>
           <div class="check"><input id="planSpeed" type="checkbox" checked><label for="planSpeed">Planner can adjust speed</label></div>
           <div class="check"><input id="planFollow" type="checkbox" checked><label for="planFollow">Planner can adjust follow / draw</label></div>
           <div class="check"><input id="planSpin" type="checkbox" checked><label for="planSpin">Planner can adjust left / right spin</label></div>
@@ -2186,6 +2186,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     const PROGRESS_STORE_KEY=isZenPage?'billiardTrainerZenProgress':'billiardTrainerProgress';
     const TABLE_SOURCE=isZenPage?'zen':'trainer';
     const PREFERENCE_KEY='billiards.preferences.v1';
+    const POCKET_CHANCES_OPT_IN='billiards.pocketChances.optIn.v1';
     let savedPreferences={};try{savedPreferences=JSON.parse(localStorage.getItem(PREFERENCE_KEY)||'{}');}catch{}
     let guidancePending=false;
     let runoutJob=null,forecastJob=null,forecastTimer=0,runoutView=false;
@@ -2439,7 +2440,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         const toggle=$('shotGuidance');if(!toggle)return;
         toggle.disabled=S.tableType!=='pool';
         toggle.checked=!toggle.disabled&&!!S.guidanceEnabled;
-        $('showPocketChances').checked=S.showPocketChances!==false;
+        $('showPocketChances').checked=S.showPocketChances===true;
         for(const id of ['planSpeed','planFollow','planSpin']) $(id).checked=S[id]!==false;
         $('showPocketGhost').checked=S.showPocketGhost!==false;$('showPocketGlow').checked=S.showPocketGlow!==false;
         $('guidanceAimError').value=S.guidanceAimErrorDeg||.15;
@@ -2574,7 +2575,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         return {
             tableL: 88 * inch, tableW: 44 * inch, ballR: 2.25 * inch / 2,
             tableType:'pool', ballSet:'classic', poolBallSet:'classic', poolCalibration:null, clothNap:0,
-            balls: [], annotations: null, trainingBallStyle: 'current', shotPlaybackSpeed: 1, guidanceEnabled: true, planSpeed:true, planFollow:true, planSpin:true, guidanceOrder: 'auto', showPocketChances: true, showPocketGlow: true, showPocketGhost: true, guidanceAimErrorDeg: .15, guidanceRailErrorDeg: .35, guidanceGroups: {}, guidancePlan: null, guidanceBreak: false, guidanceScratch: false,
+            balls: [], annotations: null, trainingBallStyle: 'current', shotPlaybackSpeed: 1, guidanceEnabled: true, planSpeed:true, planFollow:true, planSpin:true, guidanceOrder: 'auto', showPocketChances: false, showPocketGlow: true, showPocketGhost: true, guidanceAimErrorDeg: .15, guidanceRailErrorDeg: .35, guidanceGroups: {}, guidancePlan: null, guidanceBreak: false, guidanceScratch: false,
             nextId: 1, markerSeq: 1000, freeAim: initialAim, angleLock: false, speed: 1.50, follow: 0, sideSpin: 0, cueElevationDeg: PHYSICS_MODEL.defaultCueElevationDeg,
             shot2Enabled: false, activeShot: 1, shot2Initialized: false,
             showShot1: true,
@@ -3180,6 +3181,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         state.freeAim=d.freeAim||state.freeAim;state.preview=null;
         state.pocketedLog=(Array.isArray(state.pocketedLog)?state.pocketedLog:[]).filter(id=>id>=1&&id<=window.BilliardsInternational.maxId(state.ballSet)&&!state.balls.some(b=>b.id===id));
         if(file.kind!=='session'&&!preserveControls)Object.assign(state,window.BilliardsGuidance.preferences(S));
+        state.showPocketChances=S.showPocketChances===true;
         animation=null;S=state;normalizeBallSet();resetRunHistory();
         if(file.kind==='session'&&file.history.length){runHistory=file.history.filter(h=>h&&Array.isArray(h.balls)&&h.tableL===S.tableL&&h.tableW===S.tableW).slice(-30).map(h=>{try{const v=window.BilliardsLayoutFiles.parse(JSON.stringify({layout:h})).layout;return {...window.BilliardsLayoutFiles.settings(h,defaults),tableL:v.tableL,tableW:v.tableW,ballR:v.ballR,balls:v.balls,allowMissingCueBall:v.allowMissingCueBall,preview:null};}catch(e){return null;}}).filter(Boolean);if(!runHistory.length)runHistory=[cleanSnapshot()];}
         undoStack=runHistory.slice(0,-1).map(h=>JSON.parse(JSON.stringify(h)));
@@ -4002,7 +4004,13 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 
 
     }
-    if(!isProjector)window.BilliardsGuidance.restorePreferences(S,savedPreferences);
+    if(!isProjector){
+        window.BilliardsGuidance.restorePreferences(S,savedPreferences);
+        // Older snapshots commonly contain the previous default (true).
+        // Only the actual checkbox writes this separate, device-wide opt-in.
+        S.showPocketChances=false;
+        try{S.showPocketChances=localStorage.getItem(POCKET_CHANCES_OPT_IN)==='1';}catch{}
+    }
     function pocketModel() {
         const R = S.ballR, D = 2 * R, L = S.tableL, W = S.tableW;
         // Direct constants recovered from the original native engine.
@@ -4813,7 +4821,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             if(setup)setup.setupNeeded=bankKickSetupNeeded(setup);
             $('bankKickRouteStatus').textContent=bankKickRouteCache.pending?'Calculating…':!setup?bankKickRouteCache.message:!setup.setupNeeded?'Setup applied — ready to shoot'+(setup.intentionalCuePocket?' (cue ball to selected pocket)':''):setup?.scratch?'Cue ball scratches':setup?.intentionalCuePocket?'Cue ball → selected pocket (intentional)':setup?.locationKick?'Cue ball → target location':setup?.contactKick?'Kick contact verified':setup?.pocketReserveDiamonds!=null?(setup.pocketReserveDiamonds<=1.1?'Pocket pace · ':'Firmer route · ')+setup.pocketReserveDiamonds.toFixed(1)+' ♦ reserve':'';
             const secondChance=S.activeShot===2&&S.shot2Enabled?ensureShot2():null;
-            const chance=setup&&S.showPocketChances!==false?window.BilliardsShotChance.route({...S,pocketGeometry:pocketModel(),balls:secondChance?S.balls.map(b=>b.id===0?{...b,x:secondChance.x,y:secondChance.y}:b):S.balls},setup):null;
+            const chance=setup&&S.showPocketChances===true?window.BilliardsShotChance.route({...S,pocketGeometry:pocketModel(),balls:secondChance?S.balls.map(b=>b.id===0?{...b,x:secondChance.x,y:secondChance.y}:b):S.balls},setup):null;
             if(chance)$('bankKickRouteStatus').textContent+=' · Est. '+chance.outcome.toLowerCase()+' '+window.BilliardsShotChance.text(chance.probability);
             if(setup&&!Number.isFinite(setup.shotDiamonds))setup.shotDiamonds=powerFeelForSpeed(setup.shotSpeed).diamonds;
             $('bankKickSpeedValue').textContent=setup?setup.shotSpeed.toFixed(2)+' m/s':'—';
@@ -9035,7 +9043,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         return {...chance,type:bank?'Bank':'Kick',pocket:pocket.name,verification:'physics'};
     }
     function shotChanceMarkers(){
-        if(S.tableType==='carom'||S.showPocketChances===false||animation||isZenPage||isProjector||!S.showTable)return [];
+        if(S.tableType==='carom'||S.showPocketChances!==true||animation||isZenPage||isProjector||!S.showTable)return [];
         const second=(S.activeShot===2||runoutView)&&S.shot2Enabled;if(!shotGuidesVisible(second?2:1))return [];
         const state=chanceState();
         if(S.bankKick?.mode){const sol=computeBankKickSolution();if(!sol)return [];const chance=window.BilliardsShotChance.route(state,sol);if(!chance)return [];return [{...chance,id:'route-chance',text:chance.outcome+' '+window.BilliardsShotChance.text(chance.probability),color:window.BilliardsShotChance.color(chance.probability,chance.probability>=.65)}];}
@@ -14763,7 +14771,11 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         };
         $('shotGuidance').onchange=()=>{S.guidanceEnabled=$('shotGuidance').checked;S.guidancePlan=null;guidancePending=S.guidanceEnabled;refreshPreview();updateUI();saveState();};
         for(const [id,key] of [['showPocketGhost','showPocketGhost'],['showPocketGlow','showPocketGlow']])$(id).onchange=()=>{S[key]=$(id).checked;draw();saveState();};
-        $('showPocketChances').onchange=()=>{S.showPocketChances=$('showPocketChances').checked;draw();saveState();};
+        $('showPocketChances').onchange=()=>{
+            S.showPocketChances=$('showPocketChances').checked;
+            try{localStorage.setItem(POCKET_CHANCES_OPT_IN,S.showPocketChances?'1':'0');}catch{}
+            draw();saveState();
+        };
         for(const [id,key,min,max] of [['guidanceAimError','guidanceAimErrorDeg',.03,2],['guidanceRailError','guidanceRailErrorDeg',.05,3]])$(id).onchange=()=>{const value=Number($(id).value);if(Number.isFinite(value))S[key]=clamp(value,min,max);queueRunoutForecast();syncGuidanceControls();draw();saveState();};
         $('guidanceOrder').onchange=()=>{S.guidanceOrder=$('guidanceOrder').value;guidancePending=true;refreshPreview();updateUI();saveState();};
         $('guidanceGroup').onchange=()=>{const player=S.activePlayer||1,value=$('guidanceGroup').value;S.guidanceGroups={...(S.guidanceGroups||{}),[player]:value,[player===1?2:1]:value==='solids'?'stripes':value==='stripes'?'solids':'open'};guidancePending=true;refreshPreview();updateUI();saveState();};
@@ -15287,7 +15299,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <link rel="stylesheet" href="./trainer-camera-recorder.css?v=1">
   <script src="./trainer-camera-recorder.js?v=1"></script>
   <script src="./trainer-video-narration.js?v=1"></script>
-  <link rel="stylesheet" href="./trainer-menu.css?v=docked-picker-1">
+  <link rel="stylesheet" href="./trainer-menu.css?v=compact-header-1">
   <script src="./trainer-menu.js?v=docked-picker-1"></script>
   <script src="./guide/audio-startup.js?v=native-warmup-v22"></script>
   <script src="./guide/practice-layouts.js?v=walkthrough-v11"></script>
@@ -15312,7 +15324,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <link rel="stylesheet" href="./experience-menu.css?v=picker-polish-1">
   <script src="./app-updates.js?v=6"></script>
 <script src="./experience-menu.js?v=picker-polish-1"></script>
-<script src="./cue-chat-entry.js?v=docked-picker-1" defer></script>
+<script src="./cue-chat-entry.js?v=shortcuts-paused-1" defer></script>
   <script src="./beta-ui.js?v=offline-startup-v158"></script>
 
 

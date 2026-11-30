@@ -61,12 +61,15 @@ const document = {
     addEventListener(key, fn) { frame[key] = fn; }
 };
 const window = {
+    BilliardsSharedCueChat:true,
     TrainerChasePreview:{postMessage(s) {messages.push(s);}},
     requestAnimationFrame(fn) { fn(); },
     addEventListener(key, fn) { frame[key] = fn; }
 };
 class MutationObserver { observe() {} }
-const run = () => vm.runInNewContext(source('ENTRY_SCRIPT'), {
+// Exercise the dormant launcher for a future re-enable. The runtime-off
+// behavior is covered separately in the native parity browser test.
+const run = () => vm.runInNewContext(source('ENTRY_SCRIPT').replace('const shortcutsEnabled = false;', 'const shortcutsEnabled = true;'), {
     document, window, MutationObserver, innerWidth:1000, getComputedStyle:()=>({})
 });
 run();

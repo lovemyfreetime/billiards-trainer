@@ -13,6 +13,10 @@ const origin='http://127.0.0.1:8962';
    await context.addInitScript(platform=>{
     Element.prototype.requestFullscreen=()=>Promise.reject(Error('Fixed audit viewport'));
     window.__auditMessages=[];
+    if(!localStorage.getItem('legacy-shot-chances-test')){
+     localStorage.setItem('billiards.preferences.v1',JSON.stringify({showPocketChances:true}));
+     localStorage.setItem('legacy-shot-chances-test','1');
+    }
     const reply=()=>window.dispatchEvent(new CustomEvent('billiards:content-update',{detail:{state:'current'}}));
     if(platform==='Windows'){
      Object.assign(window,{BilliardsBundledWindows:true,BilliardsContentUpdateProtocol:1,BilliardsWindowsHostAvailable:true,BilliardsWindowsCanMinimize:true,BilliardsWindowsFullscreen:true,BilliardsWindowsAppVersion:'4.12.2',BilliardsSharedCueChat:true});
@@ -34,16 +38,26 @@ const origin='http://127.0.0.1:8962';
    const play={card:(await p.locator('.play-home-companion').innerText()).trim().split('\n')[0],update:await p.locator('.play-updates').allTextContents()};
    const native=platform!=='Web';
    const opened=()=>p.evaluate(()=>__auditMessages.some(m=>m==='open'||m.type==='cue-chat-open'));
-   assert.equal(play.card,native?'Cue Chat':'Companion Play');
-   if(native){await p.locator('.play-home-companion').click();assert(await opened(),platform+' Play sends launch to its host');}
+   assert.equal(play.card,'Companion Play');
+   assert.equal(await p.locator('[aria-label="Cue Chat"],#playTools,.play-tools-dialog').count(),0);
+   await p.locator('.play-home-clock').click();await p.locator('.sc-layout').waitFor();
+   await p.locator('.sc-navigation .sc-back').click();await p.locator('.play-home-clock').waitFor();
+   assert.equal(await p.evaluate(()=>typeof window.billiardsNativeVoice==='undefined'&&typeof window.billiardsNativeButton==='undefined'),true);
+   assert(!(await opened()),platform+' Play never sends a Cue Chat launch');
    await go('/?train=1',()=>!!window.billiardsMenuReady&&!!window.billiardsWorkspaceSync&&!!window.BilliardsAppUpdates);
    const title=await clickable('#cue-chat-trainer-wordmark')||await p.locator('#cue-chat-trainer-wordmark').isVisible();
    const cue=await clickable('#cue-chat-launch');
    const updateClosed=await clickable('#trainerUpdateCheck');
    const send=await clickable('#cue-trainer-picker > summary');
-   assert.equal(cue,native);assert.equal(send,true);assert.equal(title,native);
+   assert.equal(cue,false);assert.equal(await p.locator('#cue-chat-launch').count(),0);
+   assert.equal(send,true);assert.equal(title,true);
+   assert.equal(await p.locator('#showPocketChances').isChecked(),false,'old defaults do not opt in');
    const views=[];
    async function inspect(name){
+    assert.equal(await p.locator('#cue-chat-launch').count(),0);
+    await p.locator('#btZenLauncher .experience-toggle').click();
+    assert.equal(await p.getByRole('navigation',{name:'Experiences'}).getByText('Cue Chat',{exact:true}).count(),0);
+    await p.keyboard.press('Escape');
     const dock=p.locator('#workspace-picker > summary');
     await dock.click();await p.waitForFunction(()=>document.querySelector('#workspace-picker').open);
     await frames();
@@ -85,13 +99,23 @@ const origin='http://127.0.0.1:8962';
     views.push({name,groups,sendChoices,updatesInsideTools,updateHit,updatesForwardedToHostFixture:requestProved,appInfoWired:await p.locator('#trainerAppInfo').evaluate(e=>!e.hidden&&typeof e.onclick==='function')});
     await p.locator('#phoneControls').click();
    }
-   if(cue){await p.locator('#cue-chat-launch').click();assert(await opened(),platform+' Trainer sends launch to host');}
    await inspect('2D');
    await p.evaluate(()=>{const snap=billiardsTourBridge.capture();Object.assign(snap.state,{view:'2d',tableL:2.54,tableW:1.27,allowMissingCueBall:false,balls:[{id:0,n:'CB',x:.7,y:.5,active:true},{id:1,n:'1',x:1.3,y:.55,active:true},{id:2,n:'2',x:1.8,y:.7,active:true}]});billiardsTourBridge.restore(snap);});
    await p.locator('#table3DToggle').click();
    await p.waitForFunction(()=>Billiards3D.active&&!Billiards3D.camera().transitioning&&Billiards3D.renderedBalls().length===3,{},{timeout:25000});
    const renderedBalls=await p.evaluate(()=>Billiards3D.renderedBalls().map(b=>b.id));
    await inspect('3D');
+   if(platform==='Web'){
+    const chance=p.locator('#showPocketChances');
+    await chance.evaluate(e=>e.click());
+    await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.billiardsMenuReady);assert(await chance.isChecked());
+    await chance.evaluate(e=>e.click());
+    const old=await p.evaluate(()=>{const f=billiardsTourBridge.exportFile();f.kind='session';f.state={...billiardsTourBridge.capture().state,showPocketChances:true};return f;});
+    await p.locator('#trainerLayoutFileInput').setInputFiles({name:'old.billiards.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(old))});
+    await p.waitForFunction(()=>document.getElementById('toast')?.textContent.includes('Session resumed'));
+    assert.equal(await chance.isChecked(),false,'opening an earlier session must not re-enable chances');
+    await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.billiardsMenuReady);assert.equal(await chance.isChecked(),false);
+   }
    if(platform==='Windows'){
     await p.evaluate(()=>trainerAppInfo.click());
     assert.match(await p.locator('#trainerVersionReport').inputValue(),/Installed app version: 4\.12\.2/);

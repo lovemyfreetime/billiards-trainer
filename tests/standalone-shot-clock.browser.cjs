@@ -13,7 +13,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=requ
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));
   const savedClock=()=>page.evaluate(()=>localStorage.getItem('billiardsPlayShotClock-v1'));
   await page.goto(base+'/play.html');const gameBefore=await page.evaluate(()=>localStorage.getItem('billiardsPlaySession-v1'));
-  await page.locator('.play-home-footer').getByRole('button',{name:'Tools',exact:true}).click();await page.locator('.play-tools-clock').getByRole('button',{name:'Shot Clock',exact:true}).click();
+  assert.equal(await page.locator('#playTools,.play-tools-dialog,#playDrillLive').count(),0);
+  await page.locator('.play-home-footer').getByRole('button',{name:'Shot Clock',exact:true}).click();
   assert.equal(await page.locator('.sc-player').count(),2);assert.equal(await page.locator('.sc-seat-list').count(),0,'No imported four-player selector');
   assert.deepEqual(await page.locator('.sc-player-header button').allTextContents(),['Player 1','Player 2']);
   assert.equal(await page.evaluate(()=>localStorage.getItem('billiardsPlaySession-v1')),gameBefore,'Clock opening does not save or alter the active game');

@@ -5,13 +5,13 @@ function link(mode){const url=new URL(location.href);if((url.pathname.endsWith('
 function init(){
  if(!enabled)return;
  const bridge=window.billiardsPlayBridge||{busy:()=>false,save:()=>{}},KEY='billiardsPlaySession-v1';let state=null,history=[],privacy=false,paused=false,audio=false,storageError='',selected=new Set(),returnFocus=null,catalogChoice='killer',inputRevision=0,hostSeat=null,familyReturn=P.groups.some(g=>g.id===params.get('category'))?params.get('category'):null;
- const A=window.BilliardsAnnouncements,T=window.BilliardsTraining;let legacyClock=null,drillState=null,drillHistory=[],toolDialog=null;
- try{const saved=JSON.parse(localStorage.getItem('billiardsPlayTools-v1')||'null');drillState=Array.isArray(saved?.drill?.names)&&Array.isArray(saved?.drill?.results)?saved.drill:null;legacyClock=saved?.clock||null;}catch{}
+ const A=window.BilliardsAnnouncements;let legacyClock=null;
+ try{const saved=JSON.parse(localStorage.getItem('billiardsPlayTools-v1')||'null');legacyClock=saved?.clock||null;}catch{}
  document.body.classList.add('play-mode');
  const root=document.createElement('section');root.id='playRoot';root.setAttribute('aria-label','Billiards Play game room');root.innerHTML=`
- <header class="play-header"><div class="play-brand">BILLIARDS <span>PLAY</span><small>Our table. Our rules.</small></div><nav aria-label="Session"><button id="playShotClockOpen">Shot Clock</button><button id="playTools">Tools</button><button id="playMyView">My player</button><button id="playAudio" aria-pressed="false">Audio off</button><button id="playPause">Pause</button><button id="playRules">Rules</button><button id="playNew">Games</button></nav></header>
+ <header class="play-header"><div class="play-brand">BILLIARDS <span>PLAY</span><small>Our table. Our rules.</small></div><nav aria-label="Session"><button id="playShotClockOpen">Shot Clock</button><button id="playMyView">My player</button><button id="playAudio" aria-pressed="false">Audio off</button><button id="playPause">Pause</button><button id="playRules">Rules</button><button id="playNew">Games</button></nav></header>
  <div id="playPlayers" aria-label="Players and scores"></div>
- <main class="play-main"><section id="playDock" aria-label="Game and scorekeeping"><div class="play-eyebrow" id="playRound">Game room</div><h1 id="playTitle">Choose your game</h1><p id="playObjective">Games for your real table.</p><div id="playNotice" role="status" aria-live="polite">Choose Games to begin.</div><div id="playResult" class="play-result" hidden></div><div id="playShotClock" role="timer" hidden></div><section id="playDrillLive" aria-label="Current drill" hidden></section><div id="playModule"></div><div id="playBalls" role="group" aria-label="Balls made on this shot"></div><div id="playActions"></div><details id="playLayout" hidden><summary>View shot setup diagram</summary><div id="playPhysical"></div></details></section></main>
+ <main class="play-main"><section id="playDock" aria-label="Game and scorekeeping"><div class="play-eyebrow" id="playRound">Game room</div><h1 id="playTitle">Choose your game</h1><p id="playObjective">Games for your real table.</p><div id="playNotice" role="status" aria-live="polite">Choose Games to begin.</div><div id="playResult" class="play-result" hidden></div><div id="playShotClock" role="timer" hidden></div><div id="playModule"></div><div id="playBalls" role="group" aria-label="Balls made on this shot"></div><div id="playActions"></div><details id="playLayout" hidden><summary>View shot setup diagram</summary><div id="playPhysical"></div></details></section></main>
  <footer class="play-footer"><nav aria-label="Experience"><span id="playModeSwitch"></span></nav><span id="playLatest"></span><button id="playUndo" disabled>Undo Shot</button></footer>
  <dialog id="playDialog" aria-labelledby="playDialogTitle"></dialog>`;
  document.body.append(root);
@@ -56,10 +56,10 @@ function init(){
   legacy:legacyClock,root,change:()=>{},
   trainerHref:link('train'),beforeNavigate:()=>{if(bridge.busy())return false;save();bridge.save();return true;},
   compact:()=>{},
-  close:catalog=>{if(standaloneClock){location.assign('./play.html');return;}if(catalog){if(familyReturn)familyPage(familyReturn);else setup();}else $('playShotClockOpen').focus({preventScroll:true});},
+  close:origin=>{if(standaloneClock){location.assign('./play.html');return;}if(origin==='home')playHome();else if(origin==='catalog')setup(null,'all');else $('playShotClockOpen').focus({preventScroll:true});},
   table:()=>null
  });
- function openClock(fromCatalog=false){if(bridge.busy())return;closeDialog();stopSpeech();clock.open(fromCatalog);}
+ function openClock(origin){if(bridge.busy())return;closeDialog();stopSpeech();clock.open(origin);}
  N.backdrop(dialog,()=>{if(dialog.classList.contains('play-setup-dialog')){if(familyReturn)familyPage(familyReturn);else setup();}else if(!dialog.classList.contains('play-catalog-dialog')||state)closeDialog();});
  function stopSpeech(){window.BilliardsLocalSession?.cancelSpeech();window.BilliardsAudio?.cancel();}
  function speech(message){if(N.speaking())return;if(!audio||!window.BilliardsAudio?.available()||privacy||paused)return;if(window.BilliardsLocalSession?.active){window.BilliardsLocalSession.speak(message);return;}window.BilliardsAudio.cancel();window.BilliardsAudio.speak(message);}
@@ -80,7 +80,7 @@ function init(){
  dialog.addEventListener('cancel',()=>{privacy=false;});
  // Native fullscreen joins the browser top layer after the initial game dialog.
  // Reopen the same dialog above it, preserving its selection and private content.
- document.addEventListener('fullscreenchange',()=>{const active=toolDialog?.open?toolDialog:dialog.open?dialog:null;if(active){active.close();active.showModal();}});
+ document.addEventListener('fullscreenchange',()=>{if(dialog.open){dialog.close();dialog.showModal();}});
  const modeSwitch=()=>window.BilliardsExperienceMenu({current:'play',beforeNavigate:()=>{if(bridge.busy())return false;save();bridge.save();return true;}});
  const experienceCorner=root.querySelector('#playModeSwitch');experienceCorner.classList.add('experience-corner');experienceCorner.append(modeSwitch());
  const dockExperience=()=>{const host=dialog.open?dialog:document.body;if(experienceCorner.parentNode!==host)host.append(experienceCorner);};
@@ -91,7 +91,7 @@ function init(){
  function tournamentLink(){const a=text('a','Tournament Play','play-tournament-link');a.href='./tournament.html';return a;}
  root.querySelector('.play-footer nav').append(window.BilliardsLocalSession.button(),companionLink(),tournamentLink());
  root.querySelector('.play-footer').append(updatesButton());
- function backToTable(){N.stop();if(toolDialog?.open)toolDialog.close();setup();}
+ function backToTable(){N.stop();setup();}
  function dismiss(label='Back to table'){const row=text('div','','play-dialog-actions');row.append(button(label,label==='Back to table'?backToTable:closeDialog,'play-return'));dialog.append(row);}
  function narrate(parent,keys,label){const holder=text('div','','play-popup-audio');N.attach(holder,keys,label?{label}:undefined);parent.append(holder);}
  async function clearSavedGame(){
@@ -149,7 +149,7 @@ function init(){
   dialog.append(scene);
   const companion=companionLink();if(companion.nodeType===1){companion.classList.add('play-home-companion');companion.append(text('small','Play. Connect. Improve together.'));dialog.append(companion);}
   const decorate=(node,icon)=>{if(node.nodeType===1){const art=text('span','','play-ui-icon');art.setAttribute('aria-hidden','true');art.innerHTML=P.uiIcon(icon);node.prepend(art);}return node;};
-  const foot=text('footer','','play-home-footer');foot.append(decorate(button('All 20 games',()=>setup(null,'all'),'play-home-all'),'games'),decorate(tournamentLink(),'trophy'));if(!window.BilliardsLocalSession?.active)foot.append(decorate(window.BilliardsLocalSession.button(),'people'));foot.append(decorate(button('Tools',()=>{closeDialog();tools();}),'tools'));
+  const foot=text('footer','','play-home-footer');foot.append(decorate(button('All 20 games',()=>setup(null,'all'),'play-home-all'),'games'),decorate(tournamentLink(),'trophy'));if(!window.BilliardsLocalSession?.active)foot.append(decorate(window.BilliardsLocalSession.button(),'people'));foot.append(decorate(button('Shot Clock',()=>openClock('home'),'play-home-clock'),'clock'));
   const resume=button('Resume game',closeDialog,'play-resume');resume.id='playResume';resume.disabled=!state;foot.append(decorate(resume,'resume'),decorate(updatesButton(),'updates'));dialog.append(foot);sizeBoard(scene,()=>{
    scene.style.setProperty('--play-scene-height',scene.clientHeight+'px');
    // Keep the photograph large while reserving clear areas for the surrounding controls.
@@ -178,7 +178,7 @@ function init(){
    const tiles=new Map();
    function preview(id){catalogChoice=id;const g=E.games[id],family=P.group(id);hero.style.setProperty('--family',family.color);heroArt.innerHTML=P.gameArt(id);eyebrow.textContent=family.name;title.textContent=g.name;pitch.textContent=g.tag+' '+g.rules.split('. ')[0]+'.';tags.replaceChildren(text('span',`${g.min===g.max?g.min:g.min+'–'+g.max} player${g.max===1?'':'s'}`),text('span','Our house rules'));for(const [key,b] of tiles){b.classList.toggle('selected',key===id);b.setAttribute('aria-pressed',String(key===id));}}
    P.groups.filter(family=>groupId==='all'||family.id===groupId).forEach((family,col)=>{const column=text('section','','play-game-family play-game-family--'+family.id);column.style.setProperty('--family',family.color);column.append(text('h3',family.name));family.games.forEach((id,row)=>{const {card,tile:b}=makeGameCard(id,col*5+row+1);b.onfocus=()=>preview(id);column.append(card);tiles.set(id,b);});grid.append(column);});
-   right.append(grid);if(state){const saved=text('div','','play-saved-actions');const resume=button('Resume game',closeDialog,'play-resume');resume.id='playResume';const clear=button('Clear saved game',confirmClear,'play-clear-game');clear.id='playClearSaved';saved.append(clear,resume);const savedMenu=text('details','','play-saved-menu');savedMenu.append(text('summary','Saved game'),saved);catalogHeading.append(savedMenu);}layout.append(hero,right);dialog.append(layout);preview(tiles.has(catalogChoice)?catalogChoice:tiles.keys().next().value);{const nav=text('div','','play-catalog-nav');if(!window.BilliardsLocalSession?.active)nav.append(window.BilliardsLocalSession.button());nav.append(companionLink(),tournamentLink(),button('Tools',()=>{closeDialog();tools();}),updatesButton());dialog.append(nav);}dialog.scrollTop=0;return;
+   right.append(grid);if(state){const saved=text('div','','play-saved-actions');const resume=button('Resume game',closeDialog,'play-resume');resume.id='playResume';const clear=button('Clear saved game',confirmClear,'play-clear-game');clear.id='playClearSaved';saved.append(clear,resume);const savedMenu=text('details','','play-saved-menu');savedMenu.append(text('summary','Saved game'),saved);catalogHeading.append(savedMenu);}layout.append(hero,right);dialog.append(layout);preview(tiles.has(catalogChoice)?catalogChoice:tiles.keys().next().value);{const nav=text('div','','play-catalog-nav');if(!window.BilliardsLocalSession?.active)nav.append(window.BilliardsLocalSession.button());nav.append(companionLink(),tournamentLink(),button('Shot Clock',()=>openClock('catalog')),updatesButton());dialog.append(nav);}dialog.scrollTop=0;return;
   }
   const g=E.games[game];catalogChoice=game;openDialog(g.name);dialog.className='play-setup-dialog';dialog.dataset.game=game;dialog.style.setProperty('--family',P.group(game)?.color||'#d3b68b');
   const scene=text('div','','play-setup-scene');scene.setAttribute('aria-hidden','true');
@@ -289,41 +289,14 @@ function init(){
   const physical=$('playPhysical');$('playLayout').hidden=!state.scene||!['ready','placement'].includes(state.phase);physical.replaceChildren();
   if(state.mode==='real'&&state.scene&&state.phase!=='result'){const diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');diagram.setAttribute('viewBox','0 0 320 160');diagram.setAttribute('role','img');diagram.setAttribute('aria-label','Challenge layout, coordinates measured from top left');diagram.classList.add('play-layout-diagram');const marks=[{id:0,...state.scene.cue},...state.scene.balls];diagram.innerHTML='<rect x="4" y="4" width="312" height="152" rx="9" fill="#245e59" stroke="#79968d"/>'+marks.map(b=>`<circle cx="${b.x*300+10}" cy="${b.y*140+10}" r="7" fill="${b.id?'#efb72f':'#fff'}"/><text x="${b.x*300+10}" y="${b.y*140+13}" text-anchor="middle" font-size="8" fill="#111">${b.id||''}</text>`).join('')+'<text x="12" y="18" font-size="9" fill="white">TL</text><text x="154" y="14" font-size="9" fill="white">TM</text><text x="294" y="18" font-size="9" fill="white">TR</text><text x="12" y="150" font-size="9" fill="white">BL</text><text x="154" y="153" font-size="9" fill="white">BM</text><text x="294" y="150" font-size="9" fill="white">BR</text>';physical.append(diagram);physical.append(text('p',`Layout: cue (${Math.round(state.scene.cue.x*100)}%, ${Math.round(state.scene.cue.y*100)}%); ${state.scene.balls.map(b=>`ball ${b.id} (${Math.round(b.x*100)}%, ${Math.round(b.y*100)}%)`).join('; ')}. Coordinates start at the top-left of the diagram.`));}
  }
- function saveTools(){try{localStorage.setItem('billiardsPlayTools-v1',JSON.stringify({drill:drillState}));}catch{$('playNotice').textContent='Tools could not be saved on this device.';}}
  function myPlayer(){if(!state)return;openDialog('My player');narrate(dialog,'host-seat-help');dialog.append(text('p','Choose your seat. This reserves it on the host; a phone assigned to that seat returns to waiting. Keep the screen facing you when opening a private view.'));state.players.forEach((p,i)=>dialog.append(button((hostSeat===i?'✓ ':'')+p.name,()=>{hostSeat=i;save();closeDialog();showPrivate(i);})));dismiss();}
- function tools(){
-  closeDialog();
-  if(!toolDialog){toolDialog=document.createElement('dialog');toolDialog.className='play-tools-dialog';toolDialog.setAttribute('aria-label','Tools');N.backdrop(toolDialog,()=>toolDialog.close());document.body.append(toolDialog);}
-  const top=text('header','','play-tools-top'),actions=text('div','','play-tools-actions'),narration=text('span','','play-tools-audio');
-  actions.append(button('Back to table',backToTable,'play-return'),narration);top.append(text('h2','Tools'),actions);toolDialog.replaceChildren(top);
-  const controls=document.createElement('section');toolDialog.append(controls);window.BilliardsPlayControls.mount(controls,{dispatch:(c,m)=>inputs.dispatch(c,m),voice:(v,m)=>inputs.voice(v,m)});
-  controls.querySelector('h3').textContent='Clicker';controls.querySelectorAll('[data-play-narration]').forEach(node=>node.remove());
-  function number(label,value,min,max){const l=text('label',label),i=document.createElement('input');i.type='number';i.min=min;i.max=max;i.value=value;l.append(i);return {l,i};}
-  const drills=text('section');drills.append(text('h3','Individual & group drills'));const names=document.createElement('input');names.setAttribute('aria-label','Drill player names');names.placeholder='Names separated by commas';names.value=drillState?.names.join(', ')||state?.players.map(p=>p.name).join(', ')||'Player 1';const tries=number('Attempts per set',drillState?.size||10,1,100),sets=number('Sets',drillState?.sets||3,1,100);drills.append(names,tries.l,sets.l,button('Start new drill',()=>{try{drillState=T.drill(names.value.split(','),+tries.i.value,+sets.i.value);drillHistory=[];saveTools();drawDrill();}catch(e){$('playNotice').textContent=e.message;}}));const output=text('div');output.id='playDrillStatus';drills.append(output,button('Drill made',()=>inputs.dispatch({type:'drill-made'})),button('Drill miss',()=>inputs.dispatch({type:'drill-miss'})),button('Undo drill attempt',()=>{if(drillHistory.length){drillState=drillHistory.pop();saveTools();drawDrill();}}));toolDialog.append(drills);
-  const tabs=text('nav','','play-tool-tabs');tabs.setAttribute('aria-label','Tools sections');
-  const voicePanel=text('section','','play-tool-panel');voicePanel.append(text('h3','Voice commands'));
-  const voiceStart=[...controls.children].find(node=>node.tagName==='P'&&node.textContent.startsWith('Voice commands start'));
-  for(let node=voiceStart;node;){const next=node.nextElementSibling;voicePanel.append(node);node=next;}toolDialog.append(voicePanel);const inputStatus=voicePanel.querySelector('[data-input-status]');if(inputStatus)toolDialog.append(inputStatus);
-  const panels=[controls,voicePanel,drills],labels=['Clicker','Voice','Drills'],help=['clicker-help','clicker-help','drill-help'];
-  const select=index=>{N.stop();panels.forEach((panel,i)=>{panel.hidden=i!==index;tabs.children[i].setAttribute('aria-pressed',String(i===index));});narration.replaceChildren();N.attach(narration,help[index],{label:labels[index]+' help'});};
-  panels.forEach((panel,index)=>{panel.classList.add('play-tool-panel');tabs.append(button(labels[index],()=>select(index)));});top.after(tabs);
-  const clockSection=text('section','','play-tools-clock');clockSection.setAttribute('aria-label','Shot Clock');clockSection.append(button('Shot Clock',()=>{toolDialog.close();openClock(true);}));toolDialog.append(clockSection);
-  select(0);drawDrill();toolDialog.showModal();
- }
- function drawDrill(){
-  for(const id of ['playDrillStatus','playDrillLive']){const box=$(id);if(!box)continue;box.hidden=!drillState;box.replaceChildren();if(!drillState)continue;
-   box.append(text('p',drillState.done?'Drill complete':`${drillState.names[drillState.active]} · Set ${drillState.set}/${drillState.sets} · ${drillState.results.filter(r=>r.seat===drillState.active&&r.set===drillState.set).length}/${drillState.size} attempts`));drillState.names.forEach((name,i)=>{const s=T.stats(drillState,i);box.append(text('p',`${name}: ${s.made}/${s.attempts} · ${s.percent}%`));});
-   if(id==='playDrillLive'&&!drillState.done)box.append(button('Drill made',()=>inputs.dispatch({type:'drill-made'})),button('Drill miss',()=>inputs.dispatch({type:'drill-miss'})));
-  }
- }
- const inputs=window.BilliardsInput.create({context:()=>({busy:bridge.busy(),paused,modal:dialog.open||!!toolDialog?.open||clock.editing(),hidden:document.hidden,actor:state?.phase==='vote'?state.voteSeat:state?.active,revision:inputRevision}),feedback:r=>{if(r.ok&&r.command==='engine'){if(r.source!=='touch')navigator.vibrate?.(40);return;}if(r.source!=='touch'||!r.ok){$('playNotice').textContent=r.message;if(r.ok)navigator.vibrate?.(40);}},execute(command){
+ const inputs=window.BilliardsInput.create({context:()=>({busy:bridge.busy(),paused,modal:dialog.open||clock.editing(),hidden:document.hidden,actor:state?.phase==='vote'?state.voteSeat:state?.active,revision:inputRevision}),feedback:r=>{if(r.ok&&r.command==='engine'){if(r.source!=='touch')navigator.vibrate?.(40);return;}if(r.source!=='touch'||!r.ok){$('playNotice').textContent=r.message;if(r.ok)navigator.vibrate?.(40);}},execute(command){
   const type=command.type;
   if(type==='engine'){if(privacy)closeDialog();return commit(command.event,command.before);}
   if(type==='pause'||type==='resume'){const next=type==='pause';if(next===paused)return false;if(state?.game==='speed'&&state.timer&&next)commit({type:'interrupt'});paused=next;stopSpeech();save();render();return;}
   if(type==='undo'){if(!history.length)return false;undo();return;}
   if(type==='private'){myPlayer();return;}
   if(type.startsWith('clock-'))return clock.input(type.slice(6));
-  if(type.startsWith('drill-')){if(!drillState)return false;const before=drillState;drillState=T.attempt(drillState,type==='drill-made');drillHistory.push(before);drillHistory=drillHistory.slice(-100);saveTools();drawDrill();speech(A.drill(drillState,type==='drill-made'));return;}
   if(!state)return false;
   if(type==='ready'){if(state.phase!=='placement')return false;commit({type:'ready'});return;}
   if(state.phase!=='ready')return false;
@@ -332,17 +305,17 @@ function init(){
   return false;
  }});
  window.billiardsPlayInput=inputs;
- $('playShotClockOpen').onclick=()=>openClock();$('playTools').onclick=tools;$('playMyView').onclick=myPlayer;
+ $('playShotClockOpen').onclick=()=>openClock();$('playMyView').onclick=myPlayer;
  $('playNew').onclick=()=>{if(!bridge.busy()){if(familyReturn)familyPage(familyReturn);else setup();}};$('playRules').onclick=showRules;$('playUndo').onclick=()=>inputs.dispatch({type:'undo'});
  $('playAudio').onclick=()=>{audio=!audio;$('playAudio').textContent=audio?'Audio on':'Audio off';$('playAudio').setAttribute('aria-pressed',String(audio));if(!audio)stopSpeech();else{window.BilliardsAudio.unlock().catch(()=>{});speech(['audio-on']);}};
  $('playPause').onclick=()=>inputs.dispatch({type:paused?'resume':'pause'});
  root.querySelectorAll('.play-footer a').forEach(a=>a.addEventListener('click',e=>{if(bridge.busy()){e.preventDefault();return;}save();bridge.save();}));
  window.billiardsPlayHooks={view:()=>({mode:'real',phase:state?.phase}),canShoot:()=>false,canInteract:()=>false,canPlaceCue:()=>false};
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea')){e.preventDefault();e.stopImmediatePropagation();inputs.dispatch({type:'undo'},{source:'clicker'});}},true);
- window.addEventListener('pagehide',()=>{save();saveTools();});
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea')){e.preventDefault();e.stopImmediatePropagation();inputs.dispatch({type:'undo'},{source:'keyboard'});}},true);
+ window.addEventListener('pagehide',save);
  try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if([1,2].includes(saved?.version)&&E.games[saved.state?.game]){state=saved.state;state.mode='real';if(state.game==='speed'&&state.timer)state.interrupted=true;history=(saved.history||[]).filter(h=>h.state&&E.games[h.state.game]).map(h=>({state:{...h.state,mode:'real'}}));save();}}catch(e){storageError='Saved game could not be restored. Start a new game.';}
  // The photographic Play entrance keeps the restored session and Undo history.
- render();drawDrill();if(standaloneClock)openClock(true);else if(params.get('catalog')==='all')setup(null,'all');else if(familyReturn)familyPage(familyReturn);else setup();
+ render();if(standaloneClock)openClock();else if(params.get('catalog')==='all')setup(null,'all');else if(familyReturn)familyPage(familyReturn);else setup();
  window.BilliardsLocalSession?.mount({getState:()=>state?{...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)}:null,applyAction(event,seat,meta={}){return inputs.dispatch({type:'engine',event},{source:'remote',seat,id:meta.id});}});
  // Read-only inspection supports browser QA without exposing secret cards through a public UI.
  window.billiardsPlayStatus=()=>state?{game:state.game,phase:state.phase,mode:state.mode,active:state.active,round:state.round,shots:state.shots,lives:state.players.map(p=>p.lives),remaining:[...state.remaining],undo:history.length}:null;
