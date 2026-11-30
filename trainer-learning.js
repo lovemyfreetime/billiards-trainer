@@ -17,7 +17,9 @@
     const miniSlot=document.createElement('div');miniSlot.id='learningMiniSlot';
     const expand=button('learningExpand','→','Open Learning and the full media player');expand.title='Open full player in Learning';
     const close=button('learningClose','×','Close learning player');mini.append(title,miniSlot,expand,close);byId('workspaceBallShelf').append(mini);
-    let mode='off',prior='mini',opening=false,lastTopic=null,trayBefore=null;
+    const sectionToggle=section.querySelector(':scope > .sectionToggle');
+    const sectionOpen=()=>section.classList.contains('open');
+    let mode='off',prior='mini',opening=false,trayBefore=null;
     let oldMenu=body.classList.contains('phone-controls-open'),oldTray=body.classList.contains('phone-tray-hidden'),old3D=body.classList.contains('table-3d');
     const isOpen=()=>body.classList.contains('phone-controls-open');
     const trayHidden=()=>body.classList.contains('phone-tray-hidden');
@@ -49,22 +51,25 @@
     }
     function off() {apply('off');if(trayBefore!==null){const saved=trayBefore;trayBefore=null;setTray(saved);}}
     function sync(state) {if(opening)return;if(!state.enabled){off();return;}if(mode==='off'){trayBefore=trayHidden();full();}else describe();}
-    function rendered() {describe();const t=guide.getState().topicId;if(mode==='full'&&t!==lastTopic)openSection();lastTopic=t;}
     start.onclick=()=>open('start');lessons.onclick=()=>open('guide');returnButton.onclick=miniView;expand.onclick=full;close.onclick=()=>guide.setEnabled(false);
-    section.querySelector(':scope > .sectionToggle').addEventListener('click',()=>{if(section.classList.contains('open')&&mode==='full')miniView();else full();});
+    sectionToggle.addEventListener('click',()=>{
+      if(!sectionOpen()){full();return;}
+      section.classList.remove('open');sectionToggle.setAttribute('aria-expanded','false');
+    });
     new MutationObserver(()=>{
       const menu=isOpen(),hidden=trayHidden(),threeD=body.classList.contains('table-3d');
       const menuChanged=menu!==oldMenu,trayChanged=hidden!==oldTray,viewChanged=threeD!==old3D;oldMenu=menu;oldTray=hidden;old3D=threeD;
       if(!guide.getState().enabled||opening)return;
-      if(viewChanged&&mode!=='tray') {setTray(true);if(!menu&&mode==='full')miniView();return;}
+      if(viewChanged&&mode!=='tray') {setTray(true);if(!menu&&mode==='full'&&sectionOpen())miniView();return;}
       if(trayChanged) {
         if(!hidden&&(mode==='full'||mode==='mini')){prior=mode;apply('tray');drawer(false);return;}
         if(hidden&&mode==='tray'){if(prior==='full')full();else miniView();return;}
       }
-      if(menuChanged){if(menu&&mode==='mini')full();else if(!menu&&mode==='full')miniView();}
+      // Tools restores its own tab and scroll. Only redock the player if Learning is still open.
+      if(menuChanged&&sectionOpen()){if(menu&&mode==='mini')apply('full');else if(!menu&&mode==='full')miniView();}
     }).observe(body,{attributes:true,attributeFilter:['class']});
     if(guide.getState().enabled){trayBefore=trayHidden();miniView();}else apply('off');
-    const api={open,full,mini:miniView,sync,rendered,getState:()=>({mode,prior,trayRetracted:trayHidden()})};window.billiardsLearningPanel=api;return api;
+    const api={open,full,mini:miniView,sync,rendered:describe,getState:()=>({mode,prior,trayRetracted:trayHidden()})};window.billiardsLearningPanel=api;return api;
   }
   window.BilliardsLearningPanel={mount};
 })();
