@@ -19,12 +19,14 @@ const server=cp.spawn(process.execPath,[require('node:path').join(__dirname,'ran
  async function finish(id){await playing(id);await p.evaluate(id=>{const a=__audio.find(a=>a.dataset.topic===id&&!a.paused);if(!Number.isFinite(a.duration))throw Error('Missing duration for '+id);a.currentTime=a.duration-.08},id);await p.waitForFunction(id=>__ended.some(e=>e.id===id),id)}
  const curriculum=await p.evaluate(()=>billiardsPoolAudioMap.curriculum),categories=Object.keys(curriculum),counts=[27,49,32,28,9];
  const expectedEnded=[];
- await p.click('#btg-pool-guide');assert.equal(await p.evaluate(()=>billiardsPoolGuide.getState().autoplay),true);
+ await p.click('#btg-pool-guide');assert.equal(await p.evaluate(()=>billiardsPoolGuide.getState().autoplay),false);
+ assert(await p.evaluate(()=>billiardsPoolGuide.getPlaybackState().paused));await button('A').click();await button('play-pause').click();
  // Previous at welcome restarts its recording instead of jumping to the end.
  await playing('welcome-guide');await button('⏮').click();assert.equal(await p.evaluate(()=>billiardsPoolGuide.getState().topicId),'welcome-guide');
  for(let k=0;k<categories.length;k++){
   const category=categories[k],ids=curriculum[category].flatMap(g=>g.topics),resources=category==='more';
   assert.equal(ids.length,counts[k]);if(k)await host.locator('.btg-categories button').filter({hasText:new RegExp('^'+({physics:'Physics & Tools',drills:'Drills',exercises:'Exercises',more:'Resources'}[category])+'$')}).click();
+  if(k){if(!resources)await button('A').click();await button(resources?'Replay introduction':'play-pause').click();}
   assert.deepEqual(resources?await host.locator('.btg-resource-card').evaluateAll(cards=>cards.map(c=>c.dataset.resourceId)):await select.locator('option').evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean)),ids,category+' display order');
   assert.equal(await host.getByRole('slider',{name:'Guide skill level'}).count(),0,'All difficulty levels remain visible');
   const welcome=k?'welcome-'+category:'welcome-guide';expectedEnded.push(welcome);await finish(welcome);
@@ -37,8 +39,10 @@ const server=cp.spawn(process.execPath,[require('node:path').join(__dirname,'ran
   console.log(category+': all '+ids.length+' lessons played in displayed order');
  }
  assert.deepEqual(await p.evaluate(()=>__ended.map(e=>e.id)),expectedEnded,'No skipped, repeated or unexpected Guide narrations');
- // Guide remembers Auto separately; entering Quick Start must not change that preference.
- await p.evaluate(()=>billiardsPoolGuide.openCategory('fundamentals'));await button('A').click();await p.click('#btg-pool-guide');await p.click('#btg-pool-guide');assert.equal(await p.evaluate(()=>billiardsPoolGuide.getState().autoplay),false);await p.click('#btg-pool-start');
+ // A new Audio Guided entry starts paused even after a previous Auto session.
+ await p.evaluate(()=>billiardsPoolGuide.openCategory('fundamentals'));await button('A').click();await p.click('#btg-pool-start');
+ assert.equal(await p.evaluate(()=>billiardsPoolGuide.getState().autoplay),false);
+ assert(await p.evaluate(()=>billiardsPoolGuide.getPlaybackState().paused));await button('A').click();await button('play-pause').click();
  const steps=await p.evaluate(()=>billiardsGetStartedTour.steps);await p.evaluate(()=>__ended=[]);
  for(let i=0;i<steps.length;i++){
   const step=steps[i];await playing(step.topicId);const state=await p.evaluate(()=>({tour:billiardsGetStartedTour.getState(),layout:billiardsTourBridge.capture().state.lastLayoutName,src:__audio.find(a=>a.dataset.topic===billiardsPoolGuide.getState().topicId&&!a.paused).currentSrc}));

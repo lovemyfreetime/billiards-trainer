@@ -11,3 +11,6 @@ const records=JSON.parse(fs.readFileSync('guide/recorded-audio.json')).records;c
 console.log('Guide welcome resets at zero, stays out of lessons, respects Trainer Auto preference, and advances into the selected category.');
 
 env.options.poolMode=true;state.guideAutoplay=true;env.openGuide();assert.equal(state.autoplay,true);state.guideAutoplay=false;env.openGuide();assert.equal(state.autoplay,false,"Guide respects its own saved Auto preference");
+env.options.learningPanel=true;state.guideAutoplay=true;calls.length=0;env.openGuide();
+assert.equal(state.autoplay,false,'Audio Guided ignores a saved next-lesson preference on entry');
+assert.deepEqual(calls,['welcome-guide'],'Opening Guide selects the welcome track but does not play it');

@@ -30,7 +30,7 @@ const server=cp.spawn(process.execPath,[require('node:path').join(__dirname,'ran
   async function controls(){if(await page.evaluate(()=>document.body.classList.contains('phone-focus')&&!document.body.classList.contains('phone-controls-open')))await page.locator('#phoneControls').click();}
   const host=page.locator('#bt-guide-pool-root');
   await controls();await page.click('#btg-pool-guide');await page.evaluate(()=>{if(!billiardsPoolGuide.getState().enabled)billiardsPoolGuide.openGuide();billiardsPoolGuide.openCategory('fundamentals')});
-  await controls();await host.locator('select').selectOption('aiming-line-quick');
+  await controls();await host.locator('[data-action="A"]').click();await host.locator('select').selectOption('aiming-line-quick');
   const playing=id=>page.waitForFunction(id=>__media.some(a=>a.dataset.topic===id&&!a.paused&&a.currentTime>0),id);
   await playing('aiming-line-quick');await page.evaluate(()=>{const a=__media.find(a=>a.dataset.topic==='aiming-line-quick');a.currentTime=a.duration-.05});
   await page.waitForFunction(()=>billiardsLessonPractice.getState().phase==='countdown');const started=Date.now();

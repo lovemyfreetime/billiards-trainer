@@ -13,3 +13,9 @@ const runtime=JSON.parse(fs.readFileSync('guide/recorded-audio.json'));assert.ok
 console.log('Analyze retains manual Guide playback; Trainer Guide remembers Auto independently; Quick Start defaults on; no synthesized narration.');
 
 env.options.poolMode=true;state.guideAutoplay=true;env.openCategory("fundamentals");assert.equal(state.autoplay,true);state.guideAutoplay=false;env.openCategory("physics");assert.equal(state.autoplay,false);env.openCategory("start");assert.equal(state.autoplay,true,"Quick Start defaults on independently of Guide");
+env.options.learningPanel=true;state.guideAutoplay=true;const before=played;
+for(const category of ['start','fundamentals','drills']){
+ env.openCategory(category);
+ assert.equal(state.autoplay,false,category+' opens with Auto off in Learning');
+ assert.equal(played,before,category+' is selected without playing');
+}

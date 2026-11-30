@@ -9,10 +9,14 @@
     const modes=document.createElement('div');modes.className='learningModes';modes.setAttribute('aria-label','Learning mode');
     function button(id,label,title) {const b=document.createElement('button');b.id=id;b.type='button';b.textContent=label;b.setAttribute('aria-label',title||label);b.dataset.learningNavigation='1';return b;}
     const start=button('learningGetStarted','Get Started'),lessons=button('learningGuide','Guide');modes.append(start,lessons);
-    const drillsButton=button('learningPracticeDrills','Practice Drills');
+    const drillsButton=button('learningPracticeDrills','Learning Lab');
+    drillsButton.className='learningLab';
+    const labText=document.createElement('span');labText.textContent='Learning Lab';
+    const labIcon=document.createElement('span');labIcon.className='learningLabMark';labIcon.textContent='›';labIcon.setAttribute('aria-hidden','true');
+    drillsButton.replaceChildren(labText,labIcon);
     const drillsSlot=document.createElement('div');drillsSlot.id='learningDrillsSlot';
     let drillPanel;
-    if(window.BilliardsTrainerDrills&&window.BilliardsDrillScenes)modes.append(drillsButton);
+    if(window.BilliardsTrainerDrills&&window.BilliardsDrillScenes)content.append(drillsButton);
     drillsButton.onclick=()=>{
       guide.pause();
       drillPanel ||= window.BilliardsTrainerDrills.mount(drillsSlot,()=>{
@@ -22,7 +26,10 @@
     };
     const returnButton=button('learningReturnToTable','← Return to Table','Return to table and use the mini player');returnButton.className='learningReturn';
     const fullSlot=document.createElement('div');fullSlot.id='learningFullSlot';
-    content.append(modes,returnButton,fullSlot,drillsSlot);fullSlot.append(host);
+    const audio=document.createElement('details');audio.id='learningAudioGuided';audio.className='learningAudioGuided';
+    const audioTab=document.createElement('summary');audioTab.textContent='Audio Guided';audioTab.dataset.learningNavigation='1';
+    const audioBody=document.createElement('div');audioBody.className='learningAudioBody';audioBody.append(modes,returnButton,fullSlot);
+    audio.append(audioTab,audioBody);content.append(audio,drillsSlot);fullSlot.append(host);
     const mini=document.createElement('div');mini.id='learningMiniPlayer';mini.setAttribute('aria-label','Learning mini player');mini.hidden=true;
     const title=document.createElement('span');title.className='learningMiniTitle';title.setAttribute('aria-live','polite');
     const miniSlot=document.createElement('div');miniSlot.id='learningMiniSlot';
@@ -51,7 +58,7 @@
       const slot=next==='full'||next==='off'?fullSlot:miniSlot;if(host.parentNode!==slot)slot.append(host);
       describe();if(changed){byId('workspaceBallShelf').scrollLeft=0;window.billiardsWorkspaceDock?.();window.dispatchEvent(new Event('resize'));}
     }
-    function full() {if(!guide.getState().enabled){open('guide');return;}apply('full');setTray(true);drawer(true);openSection();requestAnimationFrame(()=>{panel.scrollTop+=section.getBoundingClientRect().top-panel.getBoundingClientRect().top-64;});}
+    function full() {if(!guide.getState().enabled){open('guide');return;}audio.open=true;apply('full');setTray(true);drawer(true);openSection();requestAnimationFrame(()=>{panel.scrollTop+=section.getBoundingClientRect().top-panel.getBoundingClientRect().top-64;});}
     function miniView() {if(!guide.getState().enabled)return;apply('mini');setTray(true);drawer(false);}
     function open(kind) {
       if(mode==='off')trayBefore=trayHidden();opening=true;
@@ -64,7 +71,7 @@
     function sync(state) {if(opening)return;if(!state.enabled){off();return;}if(mode==='off'){trayBefore=trayHidden();full();}else describe();}
     start.onclick=()=>open('start');lessons.onclick=()=>open('guide');returnButton.onclick=miniView;expand.onclick=full;close.onclick=()=>guide.setEnabled(false);
     sectionToggle.addEventListener('click',()=>{
-      if(!sectionOpen()){full();return;}
+      if(!sectionOpen()){openSection();return;}
       section.classList.remove('open');sectionToggle.setAttribute('aria-expanded','false');
     });
     new MutationObserver(()=>{

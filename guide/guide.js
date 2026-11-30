@@ -18,8 +18,8 @@ function mount(host,options={}){
  if(state.category==='explore')state.category='fundamentals';
  if(state.category==='reference'){state.category='fundamentals';state.topicId=null;}
  if(options.initialCategory)state.category=options.initialCategory;
- // Opening Get Started is a user gesture: do not restore an idle open player.
- state.autoplay=state.category!=='more'&&(state.category==='start'||!!options.poolMode&&state.guideAutoplay);
+ // In the Trainer's Learning panel, both entry points start paused with Auto off.
+ state.autoplay=!options.learningPanel&&state.category!=='more'&&(state.category==='start'||!!options.poolMode&&state.guideAutoplay);
  if(state.category==='start')state.enabled=false;
  let audio=new Audio();audio.preload='auto';audio.loop=false;audio.volume=.8;
  const playback=global.BilliardsAudioStartup.create(audio);
@@ -51,18 +51,18 @@ function mount(host,options={}){
  function openCategory(category){
   selectBrowsing=false;
   if(state.category!==category)state.topicId=null;state.resourcesCollapsed=false;state.category=category;state.detailsOpen=false;state.expanded=null;
-  state.autoplay=category!=='more'&&(category==='start'||!!options.poolMode&&state.guideAutoplay);
+  state.autoplay=!options.learningPanel&&category!=='more'&&(category==='start'||!!options.poolMode&&state.guideAutoplay);
   if(category==='start'){state.topicId=null;state.position=0;sequenceIndex=0;}
   setEnabled(true);
-  if(category==='start'){const first=availableLessons()[0];if(first){choose(first.id);play();}}
-  else{const welcome=topics.find(t=>t.category===category&&t.categoryWelcome&&!t.guideWelcome);if(category==='more'&&state.resourcesVisited){choose(availableLessons().some(t=>t.id===state.resourceTopicId)?state.resourceTopicId:welcome?.id);return;}if(welcome){choose(welcome.id);play();}if(category==='more'){state.resourcesVisited=true;save();}}
+  if(category==='start'){const first=availableLessons()[0];if(first&&choose(first.id)!==false&&!options.learningPanel)play();}
+  else{const welcome=topics.find(t=>t.category===category&&t.categoryWelcome&&!t.guideWelcome);if(category==='more'&&state.resourcesVisited){choose(availableLessons().some(t=>t.id===state.resourceTopicId)?state.resourceTopicId:welcome?.id);return;}if(welcome&&choose(welcome.id)!==false&&!options.learningPanel)play();if(category==='more'){state.resourcesVisited=true;save();}}
  }
  function openGuide(){
   selectBrowsing=false;
   state.category='fundamentals';state.topicId=null;state.position=0;sequenceIndex=0;
-  state.detailsOpen=false;state.expanded=null;state.autoplay=!!options.poolMode&&state.guideAutoplay;setEnabled(true);
+  state.detailsOpen=false;state.expanded=null;state.autoplay=!options.learningPanel&&!!options.poolMode&&state.guideAutoplay;setEnabled(true);
   const welcome=topics.find(t=>t.guideWelcome);
-  if(welcome){choose(welcome.id);play();}else openCategory('fundamentals');
+  if(welcome){if(choose(welcome.id)!==false&&!options.learningPanel)play();}else openCategory('fundamentals');
  }
  function availableLessons(){return topics.filter(x=>!x.categoryWelcome&&!x.explorerOnly&&(x.category||'explore')===state.category&&(options.poolMode||state.category==='start'||(x.level||0)<=state.level)).sort((a,b)=>(a.guideOrder??0)-(b.guideOrder??0))}
  function openResource(t,destination=t?.resourceUrl){
