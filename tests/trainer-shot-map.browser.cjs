@@ -37,11 +37,25 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   await setup({tableType:'pool',ballSet:'classic',poolBallSet:'classic',tableL:2.54,tableW:1.27,ballR:.028575,
     setupMode:'custom',guidanceMode:'off',speed:1.85,sideSpin:0,follow:-.18,freeAim:{x:1.27,y:0},
     balls:[active(0,1.27,.76),active(6,1.27,.26),active(14,1.27,1.01),active(8,1.95,.67)]});
-  const open=async()=>{await pick.click();await page.locator('#cue-trainer-fan button').nth(1).click();await map.waitFor();};
-  const close=()=>map.getByRole('button',{name:'Close Shot Map'}).click();
+  const choose=async index=>{await pick.click();await page.locator('#cue-trainer-fan button').nth(index).click();};
+  const tools=page.locator('#phoneControls');
+  const open=async()=>{await choose(1);await map.waitFor();};
+  const close=async()=>{if(await tools.getAttribute('aria-expanded')==='true')await tools.click();};
+  // Full-width 3D keeps thin texture colors out of minification while we
+  // compare exact raster values. Drawer geometry has its own assertions.
+  const fullOverlayStats=async()=>{
+   await close();await frames();
+   const stats=await overlayStats();
+   await tools.click();await frames();
+   return stats;
+  };
+  const docked=page=>page.evaluate(()=>{
+   const board=document.getElementById('stageWrap').getBoundingClientRect(),drawer=document.getElementById('panel').getBoundingClientRect();
+   return board.width>150&&board.height>40&&board.right<drawer.left;
+  });
   const captureControls=async (page,touch=false)=>{
    const capture=page.locator('#captureSection > .sectionToggle');
-   if(touch)await capture.tap();else await capture.click();
+   if(await capture.getAttribute('aria-expanded')!=='true'){if(touch)await capture.tap();else await capture.click();}
    const shape=await page.evaluate(()=>['menuShotMap','menuPhoto','menuVideo','menuAudio'].map(id=>{
     const summary=document.getElementById(id).firstElementChild,s=getComputedStyle(summary),r=summary.getBoundingClientRect();
     return [r.left,r.width,r.height,s.backgroundColor,getComputedStyle(summary,'::after').content];
@@ -75,7 +89,7 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const plainSize=pngSize(openingPNG);
   assert(plainSize[0]>450&&plainSize[1]>220);
 
-  await map.getByRole('button',{name:'Start session',exact:true}).click();await map.waitFor({state:'hidden'});
+  await map.getByRole('button',{name:'Start session',exact:true}).click();await close();await map.waitFor({state:'hidden'});
   const firstDiamonds=await page.evaluate(()=>billiardsTourBridge.strokeSnapshot(1).diamonds);
   await shoot();
   let data=await read();assert.equal(data.shots.length,1);
@@ -84,6 +98,8 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.deepEqual(six.points[0],[1.27,.26]);assert.equal(six.pocket,'TM');assert(six.points.at(-1)[1]<0);
   assert(cue.distance>0);assert(!data.shots[0].routes.some(r=>r.id===14));
   assert.deepEqual(data.shots[0].layouts.start.layout.balls.map(b=>[b.id,b.x,b.y]),[[0,1.27,.76],[6,1.27,.26],[14,1.27,1.01],[8,1.95,.67]]);
+  // Minimal guides still draw a live aim line; move it away from the recorded path.
+  await setup({freeAim:{x:2.31,y:.82}});
   await open();await frames();
   const visible2d=await overlayStats();
   await page.locator('#shotMapObjectOnly').check();await frames();
@@ -122,16 +138,16 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const bounds=await map.boundingBox();
   assert(bounds.width<400&&bounds.y>0);
   await frames();
-  const visible3d=await overlayStats();
+  const visible3d=await fullOverlayStats();
   await page.locator('#shotMapObjectOnly').check();await frames();
-  const nonCue3d=await overlayStats();
+  const nonCue3d=await fullOverlayStats();
   assert(visible3d.cue>nonCue3d.cue+5&&nonCue3d.six>5,JSON.stringify({visible3d,nonCue3d}));
   assert.equal(await page.evaluate(()=>Billiards3D.renderedBalls().some(b=>b.id===0)),true);
   await scope.selectOption('1');
   await balls.selectOption('classic:14');await frames();
-  const stripeOnly=await overlayStats();
+  const stripeOnly=await fullOverlayStats();
   await page.locator('#shotMapVisible').uncheck();await frames();
-  const hidden=await overlayStats();
+  const hidden=await fullOverlayStats();
   assert(stripeOnly.six>hidden.six+5&&stripeOnly.white>hidden.white,JSON.stringify({stripeOnly,hidden}));
   await page.locator('#shotMapVisible').check();
   await scope.selectOption('all');await balls.selectOption('');
@@ -180,18 +196,31 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
    const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
    const c=canvas.getContext('2d');c.drawImage(bmp,0,0);
    const p=c.getImageData(0,0,bmp.width,bmp.height).data;
-   let object=0,cue=0,chart=0,power=0,headerWidth=0,headerLine=0;
+   let cue=0,chart=0,power=0,headerWidth=0,headerLine=0;
    for(let i=0;i<p.length;i+=4){
     if(i&&i/4%bmp.width===0){headerWidth=Math.max(headerWidth,headerLine);headerLine=0;}
-    if(Math.abs(p[i]-25)<4&&Math.abs(p[i+1]-137)<4&&Math.abs(p[i+2]-82)<4)object++;
     if(Math.abs(p[i]-83)<4&&Math.abs(p[i+1]-240)<4&&Math.abs(p[i+2]-128)<4)cue++;
     if(p[i]===40&&p[i+1]===72&&p[i+2]===88){chart++;headerLine++;}
     if(p[i]===129&&p[i+1]===218&&p[i+2]===255)power++;
    }
-   return {object,cue,chart,power,headerWidth};
+   return {cue,chart,power,headerWidth};
   },buffer.toString('base64'));
   const [plain,pockets,withCue]=await Promise.all(images.map(statsFor));
-  assert(infoSize[0]>plainSize[0]&&plain.chart>200&&pockets.object>plain.object+5&&pockets.cue===plain.cue&&withCue.cue>pockets.cue+5,
+  // Compare bytes inside the table capture, where perspective can blend a
+  // thin stripe into different RGB values at compact drawer widths.
+  const pocketDelta=await page.evaluate(async encoded=>{
+   const render=async raw=>{
+    const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0));
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const c=document.createElement('canvas');c.width=bitmap.width-370;c.height=bitmap.height;
+    const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+    return ctx.getImageData(0,0,c.width,c.height).data;
+   };
+   const [a,b]=await Promise.all(encoded.map(render));let changed=0;
+   for(let i=0;i<a.length;i+=4)if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>15)changed++;
+   return changed;
+  },images.slice(0,2).map(p=>p.toString('base64')));
+  assert(infoSize[0]>plainSize[0]&&plain.chart>200&&pocketDelta>40&&pockets.cue===plain.cue&&withCue.cue>pockets.cue+5,
     JSON.stringify({infoSize,plainSize,plain,pockets,withCue}));
   assert(plain.power>5&&plain.headerWidth>340&&plain.headerWidth<=370,JSON.stringify(plain));
   assert.deepEqual(await page.evaluate(()=>({balls:billiardsTourBridge.capture().state.balls,view:BilliardsClipView.captureView()})),beforeSave);
@@ -274,30 +303,42 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   for(const three of [false,true]){
    if(await page.evaluate(()=>Billiards3D.active)!==three)await page.locator('#table3DToggle').click();
    await page.waitForFunction(enabled=>Billiards3D.active===enabled,three);
-   await page.locator('#phoneControls').click();
+   await tools.click();
    await captureControls(page);
    const heading=page.locator('#menuShotMap > summary');
-   await heading.click();await map.waitFor();
+   if(!await heading.evaluate(e=>e.parentElement.open))await heading.click();await map.waitFor();
    assert(await page.getByRole('region',{name:'Shot Map',exact:true}).isVisible());
    assert.match(await page.locator('#shotMapStatus').innerText(),/Review · 2 shots/);
    assert.equal(await page.locator('#panel #menuShotMap #trainerShotMap').count(),1);
    assert.equal(await map.evaluate(e=>getComputedStyle(e).position),'static');
    assert.equal(await map.evaluate(e=>getComputedStyle(e).overflowY),'visible');
-   assert.equal(await page.locator('#shotMapClose').isVisible(),false);
+   assert.equal(await page.locator('#shotMapClose').count(),0);
    assert((await page.locator('#shotMapSaveImage').boundingBox()).height>=44);
    if(!(await page.locator('#shotMapReport').isVisible()))await page.locator('#shotMapReportView').click();
    assert(await page.locator('#shotMapReportGrid').evaluate(e=>e.scrollWidth===e.clientWidth),'Report fits drawer without side scrolling');
    await page.locator('#phonePanelScroll').press('End');
-   assert(await page.locator('#panel').evaluate(e=>e.scrollTop>0&&e.scrollTop>=e.scrollHeight-e.clientHeight-1));
+   const scroll=await page.locator('#panel').evaluate(e=>e.scrollTop);
+   assert(scroll>0&&await page.locator('#panel').evaluate(e=>e.scrollTop>=e.scrollHeight-e.clientHeight-1));
    assert.equal(await page.evaluate(()=>window.scrollY),0);
+   await close();await tools.click();
+   assert.equal(await page.locator('#panel').evaluate(e=>e.scrollTop),scroll,'Tools remembers scroll position');
+   assert(await page.locator('#menuShotMap[open] #shotMapReport').isVisible(),'Tools retains the disclosure and report');
    await heading.click();await map.waitFor({state:'hidden'});
-   await open(); // Picker uses the same inline section while Tools is open.
+   await close();await open();
    assert.equal(await page.locator('#panel #menuShotMap[open] #trainerShotMap').count(),1);
-   await page.locator('#phoneControls').click();
-   await map.waitFor({state:'hidden'});
-   await open();assert.equal(await page.locator('body > #trainerShotMap').count(),1);
-   assert.equal(await page.locator('#menuShotMap[open]').count(),0,'The disclosure closes when the shared controls leave it');
-   console.log('Verified Capture row styling, drawer scroll and picker routing in '+(three?'3D':'2D')+'.');
+   assert(await docked(page),'The drawer does not overlap the table');
+   for(const [index,section,target,control] of [
+    [0,'savedSection','menuSavedLayouts','layoutSelect'],
+    [2,'captureSection','menuVideoFrame','trainerVideoFrameControls'],
+    [3,'captureSection','menuRecordShot','trainerClipArm']
+   ]){
+    await close();await choose(index);
+    assert(await page.locator('#'+section+'.open #'+target+'[open] #'+control).isVisible());
+    assert.equal(await page.locator('body > #trainerShotMap, .cue-frame-dialog, #layoutQuickPanel.open, dialog[open]').count(),0);
+    await close();await tools.click();
+    assert(await page.locator('#'+section+'.open #'+target+'[open] #'+control).isVisible());
+   }
+   console.log('Verified all four picker destinations, drawer memory, and no table overlap in '+(three?'3D':'2D')+'.');
    await close();
   }
   const mobile=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,serviceWorkers:'block'});
@@ -314,15 +355,15 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const mobileMap=mobile.locator('#trainerShotMap');
   await mobileMap.waitFor();
   const size=await mobileMap.evaluate(e=>[e.clientWidth,e.scrollWidth,e.clientHeight,e.scrollHeight]);
-  assert(size[0]===size[1]&&size[2]<=325,JSON.stringify(size));
+  assert(size[0]===size[1]&&await docked(mobile),JSON.stringify(size));
   assert(await mobileMap.getByRole('button',{name:'Start session',exact:true}).isVisible());
   assert((await mobileMap.boundingBox()).x>400,'mobile landscape also docks right');
   await mobile.locator('#shotMapSaveImage').tap();
   assert.deepEqual(await mobile.evaluate(()=>window.__snapshots.map(x=>[x.name,x.header.startsWith('data:image/png;base64,')])),[['Runout.png',true]]);
   await mobile.locator('#phoneControls').tap();
   await mobileMap.waitFor({state:'hidden'});
+  await mobile.locator('#phoneControls').tap();
   await captureControls(mobile,true);
-  await mobile.locator('#menuShotMap > summary').tap();
   await mobileMap.waitFor();
   assert(await mobileMap.evaluate(e=>e.clientWidth===e.scrollWidth&&e.closest('#panel').scrollHeight>e.closest('#panel').clientHeight));
   await mobile.locator('#shotMapSaveImage').tap();

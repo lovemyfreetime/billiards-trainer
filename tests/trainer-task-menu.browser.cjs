@@ -94,7 +94,7 @@ fs.mkdirSync(dir, { recursive: true });
         for(const id of ['speed','speedNumber','speed2','speed2Number','tableSpeed1','tableSpeed2'])assert.equal(await page.locator('#'+id).getAttribute('max'),'7');
         await open('options');await page.locator('#phoneControls').click();
         assert(await page.locator('[data-trainer-action=undoShot]').isVisible());assert(await page.locator('[data-trainer-action=redoShot]').isVisible());
-        await drawer();assert.equal(await page.locator('#shotSection > .sectionToggle').getAttribute('aria-expanded'),'true','Shot reopens by default after another tab');
+        await drawer();assert.equal(await page.locator('#optionsSection > .sectionToggle').getAttribute('aria-expanded'),'true','Tools reopens the last section');
         assert.equal(await page.locator('.workspaceBall').first().evaluate(e=>getComputedStyle(e).outlineStyle),'none');
         assert(await page.locator('.workspaceBall').first().evaluate(e=>getComputedStyle(e).backgroundImage.startsWith('url(')));
         if(viewport.width===1366){

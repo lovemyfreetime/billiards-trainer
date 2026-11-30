@@ -290,21 +290,27 @@
   const phone = matchMedia('(max-width:600px), (max-width:1000px) and (max-height:500px) and (pointer:coarse)');
   const focused=()=>workspace||phone.matches||document.body.classList.contains('table-3d');
   let fallback = false;
+  let drawerScroll = 0;
   const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   function refreshSize() {
     document.documentElement.style.setProperty('--phone-height', (window.visualViewport?.height || window.innerHeight)+'px');
   }
   function setControls(open) {
-    document.body.classList.toggle('phone-controls-open', open && focused());
+    const wasOpen = document.body.classList.contains('phone-controls-open'), nextOpen = open && focused();
+    if (workspace && wasOpen && !nextOpen) drawerScroll = panel.scrollTop;
+    document.body.classList.toggle('phone-controls-open', nextOpen);
     controls.setAttribute('aria-expanded', String(open && focused()));
     controls.textContent = workspace ? 'Tools' : open && focused() ? '×' : '☰';
     controls.setAttribute('aria-label',document.body.classList.contains('table-3d')?(open?'Close tools':'Open tools'):(open && focused() ? 'Close trainer controls' : 'Open trainer controls'));
     controls.title=open && focused() ? 'Close controls' : 'Controls';
     panel.inert = focused() && !open;
+    if (workspace && nextOpen && !wasOpen) panel.scrollTop = drawerScroll;
     syncScroll();
+    if (workspace && wasOpen !== nextOpen) window.dispatchEvent(new CustomEvent('billiards:tools-visibility',{detail:{open:nextOpen}}));
     if (!open && panel.contains(document.activeElement)) controls.focus();
   }
   function layout() {
+    const keepDrawerOpen = workspace && document.body.classList.contains('phone-controls-open');
     document.body.classList.toggle('phone-layout', focused());
     document.body.classList.toggle('phone-focus',focused());
     if(title.parentNode !== panel)home.after(title);
@@ -315,7 +321,7 @@
     if(!workspace&&document.body.classList.contains('table-3d')){launchers.append(fullscreen);if(updateButton.parentNode!==title)title.append(updateButton);}else if(updateButton.parentNode!==updateRow)updateRow.append(updateButton);
     layoutAnalyze();
     dockGuide();syncAim();window.billiardsPhoneReadouts();
-    setControls(false);
+    setControls(keepDrawerOpen);
     refreshSize();
     syncGuideSpace();
     flightCanvas.style.display='none';

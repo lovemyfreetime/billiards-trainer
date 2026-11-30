@@ -1,14 +1,6 @@
-#trainerShotMap[hidden],#trainerShotMap [hidden] { display:none!important; }
-#trainerShotMap {
- position:fixed; z-index:90; top:var(--shot-map-top,56px); right:clamp(8px,5.1vw,94px);
- width:min(385px,calc(100vw - 16px - clamp(0px,3vw,76px))); max-height:calc(100dvh - var(--shot-map-top,56px) - 8px);
- box-sizing:border-box; padding:10px; overflow:auto; overscroll-behavior:contain; border:1px solid #608398;
- border-radius:13px; color:#f2f8ff; background:#142630fa; box-shadow:0 8px 24px #050e16b3; font:13px/1.25 system-ui,sans-serif;
-}
-#trainerShotMap h2 { margin:0; font-size:18px; line-height:1.1; }
-.shotMapHeader,.shotMapRow { display:flex; align-items:center; gap:5px; }
-.shotMapHeader { justify-content:space-between; margin-bottom:5px; }
-.shotMapRow { margin-top:5px; }
+#trainerShotMap [hidden] { display:none!important; }
+#trainerShotMap { color:#f2f8ff; font:13px/1.25 system-ui,sans-serif; }
+.shotMapRow { display:flex; align-items:center; gap:5px; margin-top:5px; }
 #trainerShotMap :is(button,select,input[type=text]) {
  min-height:30px; min-width:0; box-sizing:border-box; padding:4px 7px;
  border:1px solid #769caf; border-radius:7px;
@@ -20,7 +12,6 @@
 #trainerShotMap :focus-visible { outline:2px solid #9fe1ff; outline-offset:2px; }
 #trainerShotMap #shotMapSession { border-color:#64d897; color:#abf1c6; }
 #trainerShotMap #shotMapSession.recording { border-color:#ff977d; color:#ffbaa7; }
-#trainerShotMap #shotMapClose { font-size:19px; line-height:1; width:32px; }
 #shotMapStatus,#shotMapNote { color:#b9d0df; font-size:11px; }
 #shotMapStatus { margin-top:3px; }
 #shotMapNote { margin-top:5px; }
@@ -74,17 +65,11 @@
 
 /* Inside Capture the Tools drawer owns scrolling and the disclosure owns the heading. */
 #panel #menuShotMap { border-left:4px solid #8dc9a8; }
-#panel #trainerShotMap {
- position:static; width:auto; max-height:none; padding:0; overflow:visible; overscroll-behavior:auto;
- border:0; border-radius:0; box-shadow:none; background:none;
-}
-#panel #trainerShotMap :is(#shotMapTitle,#shotMapClose) { display:none; }
 #panel #shotMapStatus { margin:0 0 5px; font-size:12px; }
 #panel #trainerShotMap .shotMapSessionActions { grid-template-columns:repeat(auto-fit,minmax(80px,1fr)); }
 #panel #trainerShotMap :is(select,input[type=text]) { min-height:42px; }
 #panel #trainerShotMap #shotMapSaved { grid-column:1/-1; width:100%; }
 @media(max-height:440px) {
- #trainerShotMap { padding:7px 8px; }
  #trainerShotMap .shotMapRow { margin-top:4px; }
  #trainerShotMap :is(button,select,input[type=text]) { min-height:27px; }
 }

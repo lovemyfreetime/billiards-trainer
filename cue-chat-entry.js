@@ -15,36 +15,23 @@
   if (window.installCueTrainerPicker) return;
   const byId = id => document.getElementById(id), make = tag => document.createElement(tag);
   const actions = [
-    ['layout','Open layout','Layout'],
-    ['map','Shot Map','Shot Map'],
-    ['video','Use a video frame','Video frame'],
-    ['record','Start recording','Record shot']
+    ['menuSavedLayouts','Open layout','Layout'],
+    ['menuShotMap','Shot Map','Shot Map'],
+    ['menuVideoFrame','Use a video frame','Video frame'],
+    ['menuRecordShot','Record a shot','Record shot']
   ];
   let picker, trigger, fan, choices, oldPicker, bar, style;
-  let videoDialog;
+  let videoControls;
   function click(id) { const target = byId(id); if (target && !target.disabled) target.click(); }
 
-  function openRecorder() {
-    const capture = byId('captureSection'), tools = byId('trainerClipTools'), record = byId('trainerClipArm');
-    if (!capture || !tools || tools.hidden || !record) return;
-    const sidebar = byId('phoneControls');
-    if (document.body.classList.contains('phone-layout') && !document.body.classList.contains('phone-controls-open')) sidebar?.click();
-    const section = capture.querySelector('.sectionToggle');
-    if (!capture.classList.contains('open')) section?.click();
-    const disclosure = record.closest('details');
-    if (disclosure) disclosure.open = true;
-    requestAnimationFrame(() => tools.scrollIntoView({block:'nearest'}));
-  }
-
-  function openVideo() {
-    if (videoDialog?.open) return;
-    const dialog = videoDialog = make('dialog');
-    dialog.className = 'cue-frame-dialog';
-    dialog.setAttribute('aria-label','Use a video frame');
-    const title = make('h2'), file = make('input'), video = make('video'), status = make('p');
-    const actions = make('div'), cancel = make('button'), use = make('button');
-    actions.className = 'cue-frame-actions';
-    title.textContent = 'Use a video frame';
+  function mountVideoFrame() {
+    const host = byId('trainerVideoFrameControls');
+    if (!host || host === videoControls) return;
+    videoControls = host;
+    host.classList.add('cue-frame-controls');
+    const file = make('input'), video = make('video'), status = make('p');
+    const actions = make('div'), reset = make('button'), use = make('button');
+    actions.className = 'menuActionGrid';
     file.type = 'file';
     file.accept = 'video/*';
     file.setAttribute('aria-label','Choose video');
@@ -52,23 +39,26 @@
     video.playsInline = true;
     video.preload = 'auto';
     video.hidden = true;
+    status.className = 'hint';
     status.setAttribute('role','status');
-    status.textContent = 'Choose a video, then pause on the frame you want to analyze.';
-    cancel.type = use.type = 'button';
-    cancel.textContent = 'Cancel';
+    const intro = 'Choose a video, then pause on the frame you want to analyze.';
+    status.textContent = intro;
+    reset.type = use.type = 'button';
+    reset.textContent = 'Clear video';
     use.textContent = 'Analyze frame';
-    use.disabled = true;
+    reset.disabled = use.disabled = true;
     let url;
     let capturing = false;
     const ready = () => Boolean(url && !video.seeking && video.readyState >= 2 && video.videoWidth > 0);
-    const sync = () => { use.disabled = capturing || !ready(); };
+    const sync = () => { use.disabled = capturing || !ready(); reset.disabled = !url; };
     const clear = () => {
       if (!url) return;
+      const previous = url;
+      url = null;
       video.pause();
       video.removeAttribute('src');
       video.load();
-      URL.revokeObjectURL(url);
-      url = null;
+      URL.revokeObjectURL(previous);
     };
     for (const event of ['loadeddata','seeking','seeked','canplay']) video.addEventListener(event,sync);
     video.addEventListener('error',() => {
@@ -86,8 +76,16 @@
       status.textContent = 'Pause or scrub to the frame you want, then tap Analyze frame.';
       sync();
     });
-    cancel.addEventListener('click',() => dialog.close());
-    dialog.addEventListener('close',() => { clear(); dialog.remove(); videoDialog = null; });
+    reset.addEventListener('click',() => {
+      clear();
+      file.value = '';
+      video.hidden = true;
+      capturing = false;
+      status.textContent = intro;
+      sync();
+    });
+    window.addEventListener('billiards:tools-visibility',e => { if (!e.detail.open && url) video.pause(); });
+    byId('menuVideoFrame').addEventListener('toggle',e => { if (!e.currentTarget.open && url) video.pause(); });
     use.addEventListener('click',() => {
       if (!ready() || capturing) return;
       video.pause();
@@ -101,7 +99,7 @@
       try {
         canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
         canvas.toBlob(blob => {
-          if (!dialog.open || url !== source) return;
+          if (url !== source) return;
           if (!blob) { failed(); return; }
           try {
             const target = byId('photoFileInput');
@@ -109,18 +107,17 @@
             const transfer = new DataTransfer();
             transfer.items.add(new File([blob],'video-frame.png',{type:'image/png'}));
             target.files = transfer.files;
-            dialog.close();
             click('analyzePhotoBtn');
             target.dispatchEvent(new Event('change',{bubbles:true}));
+            status.textContent = 'Frame sent to Analyze. You can return and choose another frame.';
+            capturing = false;
+            sync();
           } catch (_) { failed(); }
         },'image/png');
       } catch (_) { failed(); }
     });
-    actions.append(cancel,use);
-    dialog.append(title,file,video,status,actions);
-    document.body.append(dialog);
-    dialog.showModal();
-    file.click();
+    actions.append(reset,use);
+    host.append(file,video,status,actions);
   }
 
   function sync() {
@@ -135,9 +132,9 @@
     const flexGap = parseFloat(getComputedStyle(bar).columnGap)||0;
     picker.style.marginInlineStart = Math.max(0,gap-flexGap)+'px';
     if (!picker.open) return;
-    choices[0].disabled = !byId('quickLayoutRecall') || byId('quickLayoutRecall').disabled;
+    choices[0].disabled = !byId('menuSavedLayouts');
     choices[1].disabled = !window.BilliardsShotMap;
-    choices[2].disabled = !byId('photoFileInput');
+    choices[2].disabled = !byId('menuVideoFrame') || !byId('photoFileInput');
     choices[3].disabled = !byId('trainerClipTools') || byId('trainerClipTools').hidden;
     const nr = trigger.getBoundingClientRect();
     const minimum = r.right+4;
@@ -163,6 +160,7 @@
   window.installCueTrainerPicker = host => {
     const old = byId('workspace-picker');
     if (!host || !old || old.parentNode !== host) return;
+    mountVideoFrame();
     if (picker && old === oldPicker) {
       if (old.nextElementSibling !== picker) old.after(picker);
       sync();
@@ -182,16 +180,7 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
 .cue-trainer-fan > button {position:absolute;box-sizing:border-box;border-radius:50%;border:1px solid #6b889b;padding:2px;background:#213b4d;color:#f3f9fc;font:600 10px/1.05 system-ui;pointer-events:auto;white-space:normal;cursor:pointer}
 .cue-trainer-fan > button:hover {background:#345d74}
 .cue-trainer-fan > button:disabled {opacity:.45;cursor:default}
-#cue-trainer-picker :focus-visible,.cue-frame-dialog :focus-visible {outline:2px solid #b0e3ff;outline-offset:2px}
-.cue-frame-dialog {width:min(620px,calc(100% - 28px));max-height:calc(100% - 24px);box-sizing:border-box;margin:auto;padding:16px;border:1px solid #78929f;border-radius:14px;background:#172a38;color:#edf6fa;overflow:auto;font:14px system-ui}
-.cue-frame-dialog::backdrop {background:#001020a6}
-.cue-frame-dialog h2 {margin:0 0 9px;font-size:18px}
-.cue-frame-dialog input {max-width:100%}
-.cue-frame-dialog video {display:block;width:100%;max-height:53dvh;background:#071521;margin-top:10px}
-.cue-frame-dialog video[hidden] {display:none}
-.cue-frame-dialog .cue-frame-actions {display:flex;gap:8px;justify-content:flex-end}
-.cue-frame-actions button {min-height:40px;padding:8px 12px;border:1px solid #7b9eb4;border-radius:8px;background:#243b4a;color:#edf6fa}
-.cue-frame-actions button:disabled {opacity:.5}
+#cue-trainer-picker :focus-visible {outline:2px solid #b0e3ff;outline-offset:2px}
 `;
       document.head.append(style);
     }
@@ -210,17 +199,14 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
     fan.className = 'cue-trainer-fan';
     fan.setAttribute('role','group');
     fan.setAttribute('aria-label','Send to Trainer tools');
-    choices = actions.map(([key,label,short]) => {
+    choices = actions.map(([destination,label,short]) => {
       const button = make('button');
       button.type = 'button';
       button.textContent = short;
       button.setAttribute('aria-label',label);
       button.addEventListener('click',() => {
         own.open = false;
-        if (key === 'layout') click('quickLayoutRecall');
-        if (key === 'map') window.BilliardsShotMap?.open(trigger);
-        if (key === 'video') openVideo();
-        if (key === 'record') openRecorder();
+        window.BilliardsTrainerMenu?.reveal(destination);
       });
       fan.append(button);
       return button;

@@ -196,7 +196,7 @@ class DOM {
         this.events = {};
         this.children = [];
         this.flags = new Set();
-        this.classList = {contains:name=>this.flags.has(name)};
+        this.classList = {contains:name=>this.flags.has(name),add:name=>this.flags.add(name)};
         this.disabled = false;
         this.open = false;
     }
@@ -241,18 +241,15 @@ const nav = new DOM('nav'), mode = new DOM('button'), original = new DOM('detail
 nav.id='workspaceTools';mode.id='table3DToggle';original.id='workspace-picker';
 mode.rect={right:106};anchor.rect={left:162,right:208,width:46,top:8};
 doc.body.append(nav);nav.append(mode,original);original.append(anchor);
-for(const id of ['quickLayoutRecall','analyzePhotoBtn','photoFileInput','phoneControls','captureSection','trainerClipTools','trainerClipArm']){
+for(const id of ['analyzePhotoBtn','photoFileInput','trainerClipTools','trainerVideoFrameControls','menuSavedLayouts','menuShotMap','menuVideoFrame','menuRecordShot']){
     const el=new DOM('button');el.id=id;shortcuts.set(id,el);
     el.addEventListener('click',()=>recorded.push([id]));
 }
-const capture=shortcuts.get('captureSection'),captureToggle=new DOM('button'),recordView=new DOM('details');
-captureToggle.className='sectionToggle';
-captureToggle.addEventListener('click',()=>capture.flags.add('open'));
-capture.append(captureToggle,recordView);
-recordView.append(shortcuts.get('trainerClipArm'));
+shortcuts.get('menuVideoFrame').append(shortcuts.get('trainerVideoFrameControls'));
 shortcuts.get('photoFileInput').addEventListener('change',()=>{photoFile=shortcuts.get('photoFileInput').files[0];});
 doc.body.flags.add('phone-layout');
-const window={BilliardsShotMap:{open:()=>recorded.push(['shot-map'])}};
+const window={BilliardsShotMap:{},BilliardsTrainerMenu:{reveal:id=>recorded.push([id])},
+    addEventListener:(k,v)=>(listeners[k] ||= []).push(v)};
 const env={window,document:doc,get innerWidth(){return viewport;},getComputedStyle:()=>({columnGap:'6px'}),
     requestAnimationFrame:fn=>fn(),Blob,File,Event,
     URL:{createObjectURL:()=>('blob:test'+(++nextUrl)),revokeObjectURL:url=>recorded.push(['revoke',url])},
@@ -301,13 +298,11 @@ listeners.pointerdown[0]({target:mode});
 assert.equal(picker.open,false);
 const choose = i => { if(!picker.open)summary.click(); fan.children[i].click();assert.equal(picker.open,false); };
 choose(0);choose(1);choose(3);
-assert.deepEqual(recorded.slice(0,3),[['quickLayoutRecall'],['shot-map'],['phoneControls']]);
-assert.equal(capture.flags.has('open'),true);
-assert.equal(recordView.open,true);
-assert.equal(shortcuts.get('trainerClipTools').scrolled,true);
-assert.equal(recorded.some(e=>e[0]==='trainerClipArm'),false);
+assert.deepEqual(recorded.slice(0,3),[['menuSavedLayouts'],['menuShotMap'],['menuRecordShot']]);
 choose(2);
-const clip = doc.body.children.find(el=>el.tagName==='dialog');
+assert.deepEqual(recorded.at(-1),['menuVideoFrame']);
+assert.equal(doc.body.children.some(el=>el.tagName==='dialog'),false);
+const clip = shortcuts.get('trainerVideoFrameControls');
 const file = clip.children.find(el=>el.tagName==='input'), video=clip.children.find(el=>el.tagName==='video');
 const use=clip.children.at(-1).children[1];
 assert.equal(file.accept,'video/*');
@@ -320,7 +315,10 @@ video.seeking=false;video.fire('seeked');use.click();
 assert.equal(photoFile.name,'video-frame.png');
 assert.equal(photoFile.type,'image/png');
 assert.deepEqual(recorded.find(e=>e[0]==='frame'),['frame',0,0,2048,1152]);
-assert.equal(clip.open,false);
+assert.equal(video.paused,true);
+assert.equal(video.hidden,false,'Analyze keeps the file and playback position in the drawer');
+clip.children.at(-1).children[0].click();
+assert.equal(video.hidden,true);
 assert.deepEqual(recorded.filter(e=>e[0]==='revoke'),[['revoke','blob:test1']]);
 console.log('Trainer picker passed: equal gap, no covered launchers or options at six widths, one picker at a time, keyboard/dismiss behavior, and all four actions.');
 }

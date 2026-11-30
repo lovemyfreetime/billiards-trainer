@@ -184,7 +184,7 @@
   return image;
  }
 
- let session=clean(),panel,anchor,selected='',shotIndex='all',objectOnly=false,show=true,showBreak=false,data=null,refreshFrame=0;
+ let session=clean(),panel,selected='',shotIndex='all',objectOnly=false,show=true,showBreak=false,data=null,refreshFrame=0;
  let dbPromise,savedMaps=[],working=false;
  try{
   const found=JSON.parse(sessionStorage.getItem(STORE)||'null');
@@ -427,22 +427,9 @@
   if(opening)loadLayout(opening);
   update({persist:true});
  }
- function place(){
-  if(!panel||panel.hidden||panel.parentElement!==document.body)return;
-  const totalH=window.visualViewport?.height||innerHeight;
-  const bar=byId('workspaceTools')?.getBoundingClientRect();
-  const top=Math.max(50,Math.min((bar?.bottom||48)+8,Math.max(50,totalH-190)));
-  panel.style.setProperty('--shot-map-top',top+'px');
- }
- function closeQuick(restoreFocus=true){
-  if(!panel||panel.hidden||panel.parentElement!==document.body)return;
-  panel.hidden=true;anchor?.setAttribute('aria-expanded','false');
-  if(restoreFocus)anchor?.focus({preventScroll:true});
- }
- function mount(){
-  panel=ui('aside');panel.hidden=true;panel.id='trainerShotMap';panel.setAttribute('aria-labelledby','shotMapTitle');
-  panel.innerHTML='<div class="shotMapHeader"><div><h2 id="shotMapTitle">Shot Map</h2><div id="shotMapStatus" role="status"></div></div>'+
-   '<button id="shotMapClose" type="button" aria-label="Close Shot Map">×</button></div>'+
+ function mount(host){
+  panel=ui('section');panel.id='trainerShotMap';panel.setAttribute('aria-label','Shot Map');
+  panel.innerHTML='<div id="shotMapStatus" role="status"></div>'+
    '<div class="shotMapRow shotMapSessionActions menuActionGrid"><button id="shotMapSession" type="button"></button><button id="shotMapReset" type="button" title="Clear the current Shot Map without moving the balls">Reset</button><button id="shotMapReportView" type="button" aria-expanded="false" aria-controls="shotMapReport">Runout Report</button></div>'+
    '<div class="shotMapRow shotMapChecks"><label><input type="checkbox" id="shotMapVisible"> Runout paths</label><label><input type="checkbox" id="shotMapBreakPaths"> Break paths</label><label><input type="checkbox" id="shotMapObjectOnly"> Object balls only</label></div>'+
    '<div class="shotMapRow shotMapFilters"><label>Shots <select id="shotMapShot"></select></label><label>Balls <select id="shotMapBall"></select></label></div>'+
@@ -458,15 +445,14 @@
    '<div id="shotMapNote" role="status"></div>'+
    '<section id="shotMapReport" aria-label="Runout Report" hidden><div id="shotMapReportEmpty">Complete a shot to see its settings here.</div>'+
    '<div id="shotMapReportGrid"><div class="shotMapDataTitle">Shot Map Data</div><table><thead><tr>'+HEADINGS.map(([name,label],i)=>'<th scope="col" title="'+label+'">'+name+(i===2?'<small>m/s</small>':'')+'</th>').join('')+'</tr></thead><tbody id="shotMapReportLines"></tbody></table></div></section>';
-  document.body.append(panel);
+  host.append(panel);
   byId('shotMapName').value=session.name;
-  byId('shotMapClose').onclick=()=>closeQuick();
   byId('shotMapSession').onclick=()=>{
    if(root.billiardsShotMapBridge.busy()||working)return;
    if(session.active){session.active=false;session.notice='Session stopped. Save a package to keep it.';update({persist:true});return;}
    session={...clean(),id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),active:true};
    byId('shotMapName').value='';shotIndex='all';selected='';show=true;showBreak=false;
-   update({persist:true});closeQuick();
+   update({persist:true});
   };
   byId('shotMapReportView').onclick=e=>{
    const section=byId('shotMapReport');section.hidden=!section.hidden;
@@ -501,31 +487,9 @@
    try{if(file.size>pkg.MAX_BYTES)throw Error('Shot Map package is too large.');openPackage(pkg.parse(await file.text()));}
    catch(e){notice(e.message||'Could not open this Shot Map.');}
   };
-  root.addEventListener('resize',place);
   root.addEventListener('billiards:shot-start',()=>requestAnimationFrame(renderPanel));
   root.addEventListener('billiards:shot-complete',renderPanel);
-  document.addEventListener('keydown',e=>{
-   if(e.key==='Escape'&&!panel.hidden&&panel.parentElement===document.body){e.preventDefault();closeQuick();}
-  });
- }
- function showPanel(host,from){
-  if(!root.billiardsShotMapBridge)return;
-  if(!panel)mount();
-  const moved=panel.parentElement!==host;
-  if(anchor!==from)anchor?.setAttribute('aria-expanded','false');
-  anchor=from;
-  anchor?.setAttribute('aria-controls',panel.id);anchor?.setAttribute('aria-expanded','true');
-  if(moved){
-   if(host===document.body){
-    panel.closest('#menuShotMap').open=false;
-    panel.removeAttribute('role');
-   }else panel.setAttribute('role','region');
-   host.append(panel);
-  }
-  if(panel.hidden||moved){
-   panel.hidden=false;listSaved().catch(()=>{});
-  }
-  place();update();
+  listSaved().catch(()=>{});
  }
  root.BilliardsShotMap={
   begin(table,balls,set){return session.active?createTrace(table,balls,set,session.id):null;},
@@ -535,20 +499,10 @@
    show=false;showBreak=false;update({persist:true});return true;
   },
   overlay(table){return data?.routes.length&&pkg.sameTable(data.table,table)?data:null;},
-  openInline:showPanel,
-  dismissQuick(){closeQuick(false);},
-  open(from){
-   const section=byId('captureSection'),details=byId('menuShotMap');
-   if(details&&document.body.classList.contains('phone-controls-open')){
-    if(!section.classList.contains('open'))section.querySelector(':scope > .sectionToggle').click();
-    details.open=true;
-    showPanel(details.lastElementChild);
-    const heading=details.firstElementChild;
-    heading.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
-    return;
-   }
-   showPanel(document.body,from);
-   byId('shotMapClose')?.focus({preventScroll:true});
+  openInline(host){
+   if(!root.billiardsShotMapBridge||!host)return;
+   if(!panel)mount(host);
+   renderPanel();
   }
  };
 })(typeof window!=='undefined'?window:globalThis);

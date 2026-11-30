@@ -122,6 +122,9 @@
     if (shotMap.open) window.BilliardsShotMap?.openInline(shotMap.lastElementChild);
   });
   photoSection.before(shotMap);
+  const videoFrame = disclosure('menuVideoFrame', 'Video Frame', 'video', []);
+  videoFrame.lastElementChild.id = 'trainerVideoFrameControls';
+  photoSection.after(videoFrame);
   const clip = byId('trainerClipTools'); byId('trainerClipTitle').hidden = true;
   const [shotVideo, sessionVideo, cameraAudio] = [...clip.querySelectorAll(':scope > details')];
   for (const [root, id, title, key] of [[shotVideo, 'menuRecordShot', 'Record a Shot', 'video'], [sessionVideo, 'menuRecordSession', 'Record a Session', 'files']]) {
@@ -183,20 +186,23 @@
   title.querySelector('.editionSub').textContent = 'AI Edition';
   const headerActions = document.createElement('div'); headerActions.id = 'menuHeaderActions'; headerActions.dataset.btgAllow='1';
   headerActions.append(byId('btg-pool-launchers'), byId('trainerUpdateRow')); title.parentElement.append(headerActions);
-  function openShot() {
-    const section = byId('shotSection');
+  function reveal(id) {
+    const target = byId(id);
+    const section = target?.closest('[data-menu-task]');
+    if (!section || !panel.contains(target) || target.closest('[hidden]')) return false;
+    if (!document.body.classList.contains('phone-controls-open')) byId('phoneControls').click();
     if (!section.classList.contains('open')) section.querySelector(':scope > .sectionToggle').click();
-    panel.scrollTop = 0;
-    window.dispatchEvent(new Event('resize'));
+    const ancestors = [];
+    for (let el = target; el !== section; el = el.parentElement) if (el.tagName === 'DETAILS') ancestors.unshift(el);
+    for (const details of ancestors) details.open = true;
+    const heading = target.querySelector(':scope > summary') || target;
+    heading.scrollIntoView({block:'start', inline:'nearest'});
+    heading.focus({preventScroll:true});
+    return true;
   }
-  byId('phoneControls').addEventListener('click', () => {
-    if (document.body.classList.contains('phone-controls-open')) {
-      window.BilliardsShotMap?.dismissQuick();
-      openShot();
-    }
-    window.dispatchEvent(new Event('resize'));
-  });
+  byId('phoneControls').addEventListener('click', () => window.dispatchEvent(new Event('resize')));
   for (const details of panel.querySelectorAll('details')) details.addEventListener('toggle', () => window.dispatchEvent(new Event('resize')));
-  openShot();
+  if (!panel.querySelector(':scope > .section.open')) byId('shotSection').querySelector(':scope > .sectionToggle').click();
+  window.BilliardsTrainerMenu = {reveal};
   window.billiardsMenuReady = true;
 })();

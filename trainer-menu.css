@@ -93,14 +93,17 @@ body.trainer-workspace.phone-controls-open #phoneDismiss { display:none!importan
  body.trainer-workspace #panel .btg-pool-title h1 { font-size:26px!important; }
 }
 /* A docked inspector leaves both aiming rails and the cloth available. */
-@media(min-width:1000px) {
- body.trainer-workspace.phone-controls-open { --menu-dock:360px; --workspace-top:64px; }
- body.trainer-workspace.phone-controls-open #panel { width:var(--menu-dock); box-sizing:border-box; }
+@media(min-width:1000px), (min-width:600px) and (orientation:landscape) {
+ body.trainer-workspace.phone-controls-open { --menu-dock:clamp(240px,36vw,360px); --workspace-top:64px; }
+ body.trainer-workspace.phone-controls-open #panel { width:var(--menu-dock); min-width:0; box-sizing:border-box; }
  body.trainer-workspace.phone-controls-open.phone-focus:not(.zen-mode):not(.projector) #stageWrap { right:calc(var(--workspace-edge) + var(--menu-dock) + env(safe-area-inset-right))!important; }
  body.trainer-workspace.phone-controls-open.phone-focus #phoneSpeedRail { right:calc(10px + var(--menu-dock) + env(safe-area-inset-right)); }
  body.trainer-workspace.phone-controls-open.phone-focus #phoneActions { right:calc(120px + var(--menu-dock) + env(safe-area-inset-right))!important; }
  body.trainer-workspace.phone-controls-open.phone-focus #phoneActions>[data-trainer-action=animate] { right:calc(10px + var(--menu-dock) + env(safe-area-inset-right))!important; }
-   body.trainer-workspace.phone-controls-open #workspaceBallShelf { right:calc(120px + var(--menu-dock) + env(safe-area-inset-right)); }
+ body.trainer-workspace.phone-controls-open #workspaceBallShelf { right:calc(120px + var(--menu-dock) + env(safe-area-inset-right)); }
+ body.trainer-workspace.phone-controls-open.table-3d.phone-focus #table3DPhoneControls:not([hidden]) { right:calc(10px + var(--menu-dock) + env(safe-area-inset-right)); }
+}
+@media(min-width:1000px) {
  body.trainer-workspace.phone-controls-open.table-3d { --workspace-bottom:248px; }
  body.trainer-workspace.phone-controls-open.table-3d.phone-tray-hidden { --workspace-bottom:192px; }
  body.trainer-workspace.phone-controls-open.table-3d #workspaceBallShelf { bottom:192px; }
@@ -109,6 +112,10 @@ body.trainer-workspace.phone-controls-open #phoneDismiss { display:none!importan
  body.trainer-workspace.phone-controls-open.table-3d.phone-focus #table3DPhoneControls #table3DViews { grid-area:2/1; height:44px; }
  body.trainer-workspace.phone-controls-open.table-3d.phone-focus #table3DPhoneControls button { height:44px!important; min-height:44px!important; }
 }
+
+#panel .cue-frame-controls input { width:100%; }
+#panel .cue-frame-controls video { display:block; width:100%; max-height:42dvh; margin-top:8px; background:#071521; }
+#panel .cue-frame-controls video[hidden] { display:none; }
 
 #panel #trainerAnnotateGroup { border:0; padding:0; margin:0; background:transparent; }
 #panel #calibrationSection { margin-top:24px; }
