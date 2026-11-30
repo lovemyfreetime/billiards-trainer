@@ -22,7 +22,7 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
 
   const pick=page.locator('#cue-trainer-picker > summary');
-  const map=page.getByRole('complementary',{name:'Shot Map'});
+  const map=page.locator('#trainerShotMap');
   const savedDownload=async filename=>readFile(await (await page.waitForEvent('download',{predicate:d=>d.suggestedFilename()===filename})).path());
   const pngSize=buffer=>{
    assert.equal(buffer.subarray(1,4).toString(),'PNG');
@@ -39,6 +39,16 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
     balls:[active(0,1.27,.76),active(6,1.27,.26),active(14,1.27,1.01),active(8,1.95,.67)]});
   const open=async()=>{await pick.click();await page.locator('#cue-trainer-fan button').nth(1).click();await map.waitFor();};
   const close=()=>map.getByRole('button',{name:'Close Shot Map'}).click();
+  const captureControls=async (page,touch=false)=>{
+   const capture=page.locator('#captureSection > .sectionToggle');
+   if(touch)await capture.tap();else await capture.click();
+   const shape=await page.evaluate(()=>['menuShotMap','menuPhoto','menuVideo','menuAudio'].map(id=>{
+    const summary=document.getElementById(id).firstElementChild,s=getComputedStyle(summary),r=summary.getBoundingClientRect();
+    return [r.left,r.width,r.height,s.backgroundColor,getComputedStyle(summary,'::after').content];
+   }));
+   assert(shape[0][1]>200&&shape[0][2]>=44);
+   assert(shape.every(row=>JSON.stringify(row)===JSON.stringify(shape[0])),'Capture rows match in width, height, color and chevron: '+JSON.stringify(shape));
+  };
   const read=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('billiards.trainer.shotMap.v1')||'null'));
   const shoot=async()=>{await page.evaluate(()=>document.getElementById('animate').click());
    await page.waitForFunction(()=>billiardsPlayback.state().running);
@@ -244,21 +254,47 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.equal((await read()).shots.length,2);
   assert.deepEqual(await positions(),coords(saved.shots[0].layouts.start));
   await close();
-  await page.locator('#phoneControls').click();
-  await page.locator('#captureSection > .sectionToggle').click();
-  await page.locator('#trainerOpenShotMap').click();await map.waitFor();
-  assert.match(await page.locator('#shotMapStatus').innerText(),/Review · 2 shots/);
-  assert.equal(await page.locator('#menuPhoto').count(),1);
-  await close();await page.locator('#phoneControls').click();
+  for(const three of [false,true]){
+   if(await page.evaluate(()=>Billiards3D.active)!==three)await page.locator('#table3DToggle').click();
+   await page.waitForFunction(enabled=>Billiards3D.active===enabled,three);
+   await page.locator('#phoneControls').click();
+   await captureControls(page);
+   const heading=page.locator('#menuShotMap > summary');
+   await heading.click();await map.waitFor();
+   assert(await page.getByRole('region',{name:'Shot Map',exact:true}).isVisible());
+   assert.match(await page.locator('#shotMapStatus').innerText(),/Review · 2 shots/);
+   assert.equal(await page.locator('#panel #menuShotMap #trainerShotMap').count(),1);
+   assert.equal(await map.evaluate(e=>getComputedStyle(e).position),'static');
+   assert.equal(await map.evaluate(e=>getComputedStyle(e).overflowY),'visible');
+   assert.equal(await page.locator('#shotMapClose').isVisible(),false);
+   assert((await page.locator('#shotMapSaveImage').boundingBox()).height>=44);
+   if(!(await page.locator('#shotMapReport').isVisible()))await page.locator('#shotMapReportView').click();
+   assert(await page.locator('#shotMapReportGrid').evaluate(e=>e.scrollWidth===e.clientWidth),'Report fits drawer without side scrolling');
+   await page.locator('#phonePanelScroll').press('End');
+   assert(await page.locator('#panel').evaluate(e=>e.scrollTop>0&&e.scrollTop>=e.scrollHeight-e.clientHeight-1));
+   assert.equal(await page.evaluate(()=>window.scrollY),0);
+   await heading.click();await map.waitFor({state:'hidden'});
+   await open(); // Picker uses the same inline section while Tools is open.
+   assert.equal(await page.locator('#panel #menuShotMap[open] #trainerShotMap').count(),1);
+   await page.locator('#phoneControls').click();
+   await map.waitFor({state:'hidden'});
+   await open();assert.equal(await page.locator('body > #trainerShotMap').count(),1);
+   assert.equal(await page.locator('#menuShotMap[open]').count(),0,'The disclosure closes when the shared controls leave it');
+   console.log('Verified Capture row styling, drawer scroll and picker routing in '+(three?'3D':'2D')+'.');
+   await close();
+  }
   const mobile=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   await mobile.addInitScript(()=>{
    window.__snapshots=[];
-   window.BilliardsAndroid={saveTrainerExport(name,content){window.__snapshots.push({name,header:content.slice(0,30)});return name;}};
+   window.BilliardsAndroid={
+    saveTrainerExport(name,content){window.__snapshots.push({name,header:content.slice(0,30)});return name;},
+    saveTrainerClip(){throw Error('This fixture does not save video clips');}
+   };
   });
   await mobile.goto('http://127.0.0.1:8961/?train=1');
   await mobile.locator('#cue-trainer-picker > summary').tap();
   await mobile.locator('#cue-trainer-fan button').nth(1).tap();
-  const mobileMap=mobile.getByRole('complementary',{name:'Shot Map'});
+  const mobileMap=mobile.locator('#trainerShotMap');
   await mobileMap.waitFor();
   const size=await mobileMap.evaluate(e=>[e.clientWidth,e.scrollWidth,e.clientHeight,e.scrollHeight]);
   assert(size[0]===size[1]&&size[2]<=325,JSON.stringify(size));
@@ -266,6 +302,15 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert((await mobileMap.boundingBox()).x>400,'mobile landscape also docks right');
   await mobile.locator('#shotMapSaveImage').tap();
   assert.deepEqual(await mobile.evaluate(()=>window.__snapshots.map(x=>[x.name,x.header.startsWith('data:image/png;base64,')])),[['Runout.png',true]]);
+  await mobile.locator('#phoneControls').tap();
+  await mobileMap.waitFor({state:'hidden'});
+  await captureControls(mobile,true);
+  await mobile.locator('#menuShotMap > summary').tap();
+  await mobileMap.waitFor();
+  assert(await mobileMap.evaluate(e=>e.clientWidth===e.scrollWidth&&e.closest('#panel').scrollHeight>e.closest('#panel').clientHeight));
+  await mobile.locator('#shotMapSaveImage').tap();
+  assert.deepEqual(await mobile.evaluate(()=>window.__snapshots.map(x=>x.name)),['Runout.png','Runout.png']);
+  console.log('Verified matching landscape Capture rows, a scrollable Shot Map, and Android bridge image saves from both entry points.');
   await mobile.close();
   await open();
   await map.getByRole('button',{name:'New session',exact:true}).click();

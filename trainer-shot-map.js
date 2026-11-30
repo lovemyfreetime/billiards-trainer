@@ -396,43 +396,45 @@
   update({persist:true});
  }
  function place(){
-  if(!panel||panel.hidden)return;
+  if(!panel||panel.hidden||panel.parentElement!==document.body)return;
   const totalH=window.visualViewport?.height||innerHeight;
   const bar=byId('workspaceTools')?.getBoundingClientRect();
   const top=Math.max(50,Math.min((bar?.bottom||48)+8,Math.max(50,totalH-190)));
   panel.style.setProperty('--shot-map-top',top+'px');
  }
- function close(){
-  panel.hidden=true;anchor?.setAttribute('aria-expanded','false');anchor?.focus({preventScroll:true});
+ function closeQuick(restoreFocus=true){
+  if(!panel||panel.hidden||panel.parentElement!==document.body)return;
+  panel.hidden=true;anchor?.setAttribute('aria-expanded','false');
+  if(restoreFocus)anchor?.focus({preventScroll:true});
  }
  function mount(){
   panel=ui('aside');panel.hidden=true;panel.id='trainerShotMap';panel.setAttribute('aria-labelledby','shotMapTitle');
   panel.innerHTML='<div class="shotMapHeader"><div><h2 id="shotMapTitle">Shot Map</h2><div id="shotMapStatus" role="status"></div></div>'+
    '<button id="shotMapClose" type="button" aria-label="Close Shot Map">×</button></div>'+
-   '<div class="shotMapRow"><button id="shotMapSession" type="button"></button><button id="shotMapReset" type="button" title="Clear the current Shot Map without moving the balls">Reset</button><button id="shotMapReportView" type="button" aria-expanded="false" aria-controls="shotMapReport">Runout Report</button></div>'+
+   '<div class="shotMapRow shotMapSessionActions menuActionGrid"><button id="shotMapSession" type="button"></button><button id="shotMapReset" type="button" title="Clear the current Shot Map without moving the balls">Reset</button><button id="shotMapReportView" type="button" aria-expanded="false" aria-controls="shotMapReport">Runout Report</button></div>'+
    '<div class="shotMapRow shotMapChecks"><label><input type="checkbox" id="shotMapVisible"> Runout paths</label><label><input type="checkbox" id="shotMapBreakPaths"> Break paths</label><label><input type="checkbox" id="shotMapObjectOnly"> Object balls only</label></div>'+
    '<div class="shotMapRow shotMapFilters"><label>Shots <select id="shotMapShot"></select></label><label>Balls <select id="shotMapBall"></select></label></div>'+
    '<div class="shotMapStats"><div><span>Mapped distance</span><strong id="shotMapTotal"></strong></div><div id="shotMapCueStat"><span>Cue ball</span><strong id="shotMapCue"></strong></div><div><span>Object balls</span><strong id="shotMapObjects"></strong></div></div>'+
-   '<div class="shotMapRow"><button id="shotMapStartLayout" type="button">Restore start</button><button id="shotMapEndLayout" type="button">Restore finish</button></div>'+
+   '<div class="shotMapRow menuActionGrid"><button id="shotMapStartLayout" type="button">Restore start</button><button id="shotMapEndLayout" type="button">Restore finish</button></div>'+
    '<section class="shotMapExport" aria-labelledby="shotMapExportTitle">'+
    '<div class="shotMapExportHead"><h3 id="shotMapExportTitle">Save image</h3><span id="shotMapImageSource"></span></div>'+
    '<div class="shotMapRow shotMapFraming"><label>View <select id="shotMapFraming"><option value="full">Full table</option><option value="current">Current view</option><option value="stroke">Full table + stroke</option><option value="stroke-current">Current view + stroke</option></select></label>'+
    '</div><div id="shotMapImageVariants">Setup · Pocket paths · Pocket and cue paths</div>'+
    '<div class="shotMapRow"><input id="shotMapName" type="text" maxlength="60" aria-label="Package name" placeholder="Name image or session"></div>'+
-   '<div class="shotMapRow"><button id="shotMapSaveImage" type="button">Save PNG</button><button id="shotMapSave" type="button" title="Export all three PNGs and the full Shot Map data file">Save PNGs + data</button></div></section>'+
-   '<details id="shotMapFiles"><summary>Open saved maps</summary><div class="shotMapRow"><select id="shotMapSaved" aria-label="Saved Shot Maps"><option value="">No saved maps yet</option></select><button id="shotMapOpenSaved" type="button">Open saved</button><button id="shotMapOpenFile" type="button">Open file</button><input id="shotMapFile" type="file" hidden accept=".json,application/json"></div></details>'+
+   '<div class="shotMapRow menuActionGrid"><button id="shotMapSaveImage" type="button">Save PNG</button><button id="shotMapSave" type="button" title="Export all three PNGs and the full Shot Map data file">Save PNGs + data</button></div></section>'+
+   '<details id="shotMapFiles"><summary>Open saved maps</summary><div class="shotMapRow menuActionGrid"><select id="shotMapSaved" aria-label="Saved Shot Maps"><option value="">No saved maps yet</option></select><button id="shotMapOpenSaved" type="button">Open saved</button><button id="shotMapOpenFile" type="button">Open file</button><input id="shotMapFile" type="file" hidden accept=".json,application/json"></div></details>'+
    '<div id="shotMapNote" role="status"></div>'+
    '<section id="shotMapReport" aria-label="Runout Report" hidden><div id="shotMapReportEmpty">Complete a shot to see its settings here.</div>'+
    '<div id="shotMapReportGrid"><div class="shotMapDataTitle">Shot Map Data</div><table><thead><tr>'+HEADINGS.map(s=>'<th scope="col">'+s+'</th>').join('')+'</tr></thead><tbody id="shotMapReportLines"></tbody></table></div></section>';
   document.body.append(panel);
   byId('shotMapName').value=session.name;
-  byId('shotMapClose').onclick=close;
+  byId('shotMapClose').onclick=()=>closeQuick();
   byId('shotMapSession').onclick=()=>{
    if(root.billiardsShotMapBridge.busy()||working)return;
    if(session.active){session.active=false;session.notice='Session stopped. Save a package to keep it.';update({persist:true});return;}
    session={...clean(),id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),active:true};
    byId('shotMapName').value='';shotIndex='all';selected='';show=true;showBreak=false;
-   update({persist:true});close();
+   update({persist:true});closeQuick();
   };
   byId('shotMapReportView').onclick=e=>{
    const section=byId('shotMapReport');section.hidden=!section.hidden;
@@ -470,7 +472,28 @@
   root.addEventListener('resize',place);
   root.addEventListener('billiards:shot-start',()=>requestAnimationFrame(renderPanel));
   root.addEventListener('billiards:shot-complete',renderPanel);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();close();}});
+  document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!panel.hidden&&panel.parentElement===document.body){e.preventDefault();closeQuick();}
+  });
+ }
+ function showPanel(host,from){
+  if(!root.billiardsShotMapBridge)return;
+  if(!panel)mount();
+  const moved=panel.parentElement!==host;
+  if(anchor!==from)anchor?.setAttribute('aria-expanded','false');
+  anchor=from;
+  anchor?.setAttribute('aria-controls',panel.id);anchor?.setAttribute('aria-expanded','true');
+  if(moved){
+   if(host===document.body){
+    panel.closest('#menuShotMap').open=false;
+    panel.removeAttribute('role');
+   }else panel.setAttribute('role','region');
+   host.append(panel);
+  }
+  if(panel.hidden||moved){
+   panel.hidden=false;listSaved().catch(()=>{});
+  }
+  place();update();
  }
  root.BilliardsShotMap={
   begin(table,balls,set){return session.active?createTrace(table,balls,set,session.id):null;},
@@ -480,15 +503,20 @@
    show=false;showBreak=false;update({persist:true});return true;
   },
   overlay(table){return data?.routes.length&&pkg.sameTable(data.table,table)?data:null;},
+  openInline:showPanel,
+  dismissQuick(){closeQuick(false);},
   open(from){
-   if(!root.billiardsShotMapBridge)return;
-   if(!panel)mount();
-   if(anchor&&anchor!==from)anchor.setAttribute('aria-expanded','false');
-   anchor=from;anchor?.setAttribute('aria-controls',panel.id);anchor?.setAttribute('aria-expanded','true');
-   if(panel.hidden){
-    panel.hidden=false;listSaved().catch(()=>{});
+   const section=byId('captureSection'),details=byId('menuShotMap');
+   if(details&&document.body.classList.contains('phone-controls-open')){
+    if(!section.classList.contains('open'))section.querySelector(':scope > .sectionToggle').click();
+    details.open=true;
+    showPanel(details.lastElementChild);
+    const heading=details.firstElementChild;
+    heading.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
+    return;
    }
-   place();update();byId('shotMapClose').focus({preventScroll:true});
+   showPanel(document.body,from);
+   byId('shotMapClose')?.focus({preventScroll:true});
   }
  };
 })(typeof window!=='undefined'?window:globalThis);

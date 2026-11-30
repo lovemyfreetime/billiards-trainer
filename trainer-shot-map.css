@@ -68,6 +68,22 @@
 #shotMapSaveImage { border-color:#8fbcda; }
 #shotMapFiles { margin-top:6px; }
 #shotMapFiles summary { width:fit-content; cursor:pointer; color:#d2e8f6; font-weight:600; }
+
+/* Inside Capture the Tools drawer owns scrolling and the disclosure owns the heading. */
+#panel #menuShotMap { border-left:4px solid #8dc9a8; }
+#panel #trainerShotMap {
+ position:static; width:auto; max-height:none; padding:0; overflow:visible; overscroll-behavior:auto;
+ border:0; border-radius:0; box-shadow:none; background:none;
+}
+#panel #trainerShotMap :is(#shotMapTitle,#shotMapClose) { display:none; }
+#panel #shotMapStatus { margin:0 0 5px; font-size:12px; }
+#panel #trainerShotMap .shotMapSessionActions { grid-template-columns:repeat(auto-fit,minmax(80px,1fr)); }
+#panel #trainerShotMap :is(select,input[type=text]) { min-height:42px; }
+#panel #trainerShotMap #shotMapSaved { grid-column:1/-1; width:100%; }
+#panel #shotMapReportGrid table { min-width:0; }
+#panel #shotMapReportGrid tbody th { white-space:normal; }
+#panel #shotMapReportGrid .shotMapOutcome { flex-wrap:wrap; }
+#panel #shotMapReportGrid .shotMapTip { width:24px; height:24px; }
 @media(max-height:440px) {
  #trainerShotMap { padding:7px 8px; }
  #trainerShotMap .shotMapRow { margin-top:4px; }

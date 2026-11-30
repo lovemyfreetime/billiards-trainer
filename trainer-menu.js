@@ -117,11 +117,11 @@
   photoAction.textContent = 'Save Snapshot';
   byId('trainerSnapshotGroup').after(grid([photoAction, byId('trainerSnapshotFolder')]));
   const photoSection = wrap(photo, 'menuPhoto', 'Photo / Snapshot', 'capture');
-  const shotMap = document.createElement('button');
-  shotMap.type = 'button'; shotMap.id = 'trainerOpenShotMap';
-  header(shotMap, 'Shot Map', 'stats');
-  shotMap.addEventListener('click', () => window.BilliardsShotMap?.open(shotMap));
-  photoSection.before(grid([shotMap]));
+  const shotMap = disclosure('menuShotMap', 'Shot Map', 'stats', []);
+  shotMap.addEventListener('toggle', () => {
+    if (shotMap.open) window.BilliardsShotMap?.openInline(shotMap.lastElementChild);
+  });
+  photoSection.before(shotMap);
   const clip = byId('trainerClipTools'); byId('trainerClipTitle').hidden = true;
   const [shotVideo, sessionVideo, cameraAudio] = [...clip.querySelectorAll(':scope > details')];
   for (const [root, id, title, key] of [[shotVideo, 'menuRecordShot', 'Record a Shot', 'video'], [sessionVideo, 'menuRecordSession', 'Record a Session', 'files']]) {
@@ -190,7 +190,10 @@
     window.dispatchEvent(new Event('resize'));
   }
   byId('phoneControls').addEventListener('click', () => {
-    if (document.body.classList.contains('phone-controls-open')) openShot();
+    if (document.body.classList.contains('phone-controls-open')) {
+      window.BilliardsShotMap?.dismissQuick();
+      openShot();
+    }
     window.dispatchEvent(new Event('resize'));
   });
   for (const details of panel.querySelectorAll('details')) details.addEventListener('toggle', () => window.dispatchEvent(new Event('resize')));
