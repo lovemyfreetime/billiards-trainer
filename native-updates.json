@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "3d99897627c79d04526501e18c3320a89c1e7a83c9a3bd3cfd3d69db9ab2a00b",
-  "sequence": 1796011881,
+  "version": "a94e0db86f7a0b97fcca7e614c2035610d9546dc558c42db3c71943d90314bbc",
+  "sequence": 1796013329,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -17,7 +17,7 @@
       "length": 18503652
     },
     "android-release.json": {
-      "sha256": "63ba868f258fff4ddbeef490d4271393143a39a477b6312fbc2e219746dfc7f6",
+      "sha256": "ea94dd9e557bbfaa6b3dea775559f4b506787b5d0caa9c5a8665523aaf34da0a",
       "length": 29
     },
     "app-backup.js": {
@@ -3885,7 +3885,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "13283fa6ce1bb90b501b01d60755eca02734cbd5a4355707c1c49dde8b6d5c23",
+      "sha256": "5e9be2b674982c1f14185d9a7641e655c9b9e8cd15818f87552cc7db602ac856",
       "length": 166636
     },
     "phone-play.css": {
@@ -5553,7 +5553,7 @@
       "length": 2461
     },
     "service-worker.js": {
-      "sha256": "4938ec3874f7889b3d96dad3bc1f1eb744659f9e7dc5724342baf4f1f34470f4",
+      "sha256": "32933a3d7f7bc8dac3c11ef910ddca83361a7ed1a1b7113443636aea7be2ba0c",
       "length": 7934
     },
     "shot-clock-dial.webp": {
