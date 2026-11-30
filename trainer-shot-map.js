@@ -114,15 +114,18 @@
  const pkg=root.BilliardsShotMapPackage,byId=id=>document.getElementById(id);
  const ui=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;};
  const format=m=>(m/.3048).toFixed(1)+' ft / '+m.toFixed(2)+' m';
- let session=clean(),panel,anchor,selected='',shotIndex='all',objectOnly=false,show=true,data=null,refreshFrame=0;
+ let session=clean(),panel,anchor,selected='',shotIndex='all',objectOnly=false,show=true,showBreak=false,data=null,refreshFrame=0;
  let dbPromise,savedMaps=[],working=false;
  try{
   const found=JSON.parse(sessionStorage.getItem(STORE)||'null');
-  if(found&&Array.isArray(found.shots)){session={...session,...found};objectOnly=!!found.objectOnly;}
+  if(found&&Array.isArray(found.shots)){
+   const {objectOnly:objects,showPaths,showBreakPaths,...saved}=found;
+   session={...session,...saved};objectOnly=!!objects;show=showPaths!==false;showBreak=showBreakPaths===true;
+  }
  }catch{}
  function run(){return session.shots.filter(s=>!s.undone);}
  function slice(shots){return shotIndex==='all'?shots:shots.slice(+shotIndex,+shotIndex+1);}
- function store(){try{sessionStorage.setItem(STORE,JSON.stringify({...session,objectOnly}));}catch{}}
+ function store(){try{sessionStorage.setItem(STORE,JSON.stringify({...session,objectOnly,showPaths:show,showBreakPaths:showBreak}));}catch{}}
  function redraw(){
   if(!refreshFrame)refreshFrame=requestAnimationFrame(()=>{refreshFrame=0;root.billiardsShotMapBridge?.redraw();});
  }
@@ -150,10 +153,11 @@
  }
  function refreshData(){
   const all=run();if(shotIndex!=='all'&&+shotIndex>=all.length)shotIndex='all';
-  const shots=slice(all),stats=summary(shots),shown=stats.balls.filter(b=>!objectOnly||b.id!==0);
+  const shots=slice(all),visible=shots.filter(s=>pkg.isBreakShot(s)?showBreak:show);
+  const stats=summary(visible),shown=stats.balls.filter(b=>!objectOnly||b.id!==0);
   if(selected&&!shown.some(b=>b.key===selected))selected='';
   const routes=[];
-  for(const s of shots)for(const r of s.routes){
+  for(const s of visible)for(const r of s.routes){
    if((objectOnly&&r.id===0)||(selected&&selected!==s.set+':'+r.id))continue;
    routes.push({...r,...style(r.id,s.set)});
   }
@@ -182,14 +186,16 @@
   if(!panel||panel.hidden)return;
   const bridge=root.billiardsShotMapBridge,{all,shots,stats,shown,routes}=data,busy=bridge.busy();
   const select=byId('shotMapShot'),ball=byId('shotMapBall'),toggle=byId('shotMapSession');
-  select.replaceChildren(new Option('Full session','all'),...all.map((s,i)=>new Option('Shot '+(i+1),i)));
+  select.replaceChildren(new Option('Full session','all'),...all.map((s,i)=>new Option('Shot '+(i+1)+(pkg.isBreakShot(s)?' · Break':''),i)));
   select.value=shotIndex;select.disabled=!all.length;
   ball.replaceChildren(new Option(objectOnly?'All object balls':'All balls',''),...shown.map(b=>new Option(b.label,b.key)));
   ball.value=selected;ball.disabled=!shown.length;
   byId('shotMapVisible').checked=show;
+  byId('shotMapBreakPaths').checked=showBreak;
   byId('shotMapObjectOnly').checked=objectOnly;
   toggle.textContent=session.active?'Stop session':all.length?'New session':'Start session';
   toggle.classList.toggle('recording',session.active);toggle.disabled=busy||working;
+  byId('shotMapReset').disabled=busy||working||(!session.active&&!session.shots.length);
   byId('shotMapStatus').textContent=(session.active?'Recording':all.length?'Review':'Ready')+' · '+all.length+' '+(all.length===1?'shot':'shots')+
    (stats.potted?' · '+stats.potted+' pocketed':'');
   const d=routes.reduce((v,r)=>v+r.distance,0);
@@ -207,7 +213,7 @@
   byId('shotMapEndLayout').disabled=busy||working||!sameLayoutAvailable(shots,true);
   byId('shotMapOpenFile').disabled=busy||working;
   byId('shotMapOpenSaved').disabled=busy||working||!byId('shotMapSaved').value;
-  const mismatch=show&&shots.length&&!pkg.sameTable(shots[0].table,bridge.table()),status=byId('shotMapNote');
+  const mismatch=(show||showBreak)&&shots.length&&!pkg.sameTable(shots[0].table,bridge.table()),status=byId('shotMapNote');
   status.textContent=session.notice||(mismatch?'Restore a saved layout to show paths on the right table.':
    !all.length?'Save a setup photo now, or start a session to record paths.':!startAvailable?'This older capture has no saved start for this shot. Try another shot.':'Dots show starts. Numbered rings mark pocket entries.');
   if(!byId('shotMapReport').hidden){
@@ -300,12 +306,12 @@
  function restoreLayout(last){
   if(root.billiardsShotMapBridge.busy()||working)return;
   const shots=slice(run()),shot=last?shots.at(-1):shots[0],file=shotLayouts(shot)[last?'end':'start'];
-  if(loadLayout(file)){show=true;notice(last?'Ending layout restored.':'Starting layout restored.');redraw();}
+  if(loadLayout(file)){if(!show&&!showBreak)show=true;store();notice(last?'Ending layout restored.':'Starting layout restored.');redraw();}
  }
  function openPackage(file){
   if(root.billiardsShotMapBridge.busy())throw Error('Wait for the shot to finish before opening a package.');
   session={...clean(),name:file.name,shots:file.shots};
-  objectOnly=file.objectOnly;show=true;selected='';shotIndex='all';byId('shotMapName').value=file.name;
+  objectOnly=file.objectOnly;show=true;showBreak=false;selected='';shotIndex='all';byId('shotMapName').value=file.name;
   byId('shotMapReport').hidden=true;byId('shotMapReportView').setAttribute('aria-expanded','false');
   const opening=file.shots[0].layouts?.start;
   session.notice=opening?'Opened '+file.name+' with its starting layout.':'Opened '+file.name+'. This capture has no opening layout.';
@@ -326,8 +332,8 @@
   panel=ui('aside');panel.hidden=true;panel.id='trainerShotMap';panel.setAttribute('aria-labelledby','shotMapTitle');
   panel.innerHTML='<div class="shotMapHeader"><div><h2 id="shotMapTitle">Shot Map</h2><div id="shotMapStatus" role="status"></div></div>'+
    '<button id="shotMapClose" type="button" aria-label="Close Shot Map">×</button></div>'+
-   '<div class="shotMapRow"><button id="shotMapSession" type="button"></button><button id="shotMapReportView" type="button" aria-expanded="false" aria-controls="shotMapReport">Runout Report</button></div>'+
-   '<div class="shotMapRow shotMapChecks"><label><input type="checkbox" id="shotMapVisible"> Show paths</label><label><input type="checkbox" id="shotMapObjectOnly"> Object balls only</label></div>'+
+   '<div class="shotMapRow"><button id="shotMapSession" type="button"></button><button id="shotMapReset" type="button" title="Clear the current Shot Map without moving the balls">Reset</button><button id="shotMapReportView" type="button" aria-expanded="false" aria-controls="shotMapReport">Runout Report</button></div>'+
+   '<div class="shotMapRow shotMapChecks"><label><input type="checkbox" id="shotMapVisible"> Runout paths</label><label><input type="checkbox" id="shotMapBreakPaths"> Break paths</label><label><input type="checkbox" id="shotMapObjectOnly"> Object balls only</label></div>'+
    '<div class="shotMapRow shotMapFilters"><label>Shots <select id="shotMapShot"></select></label><label>Balls <select id="shotMapBall"></select></label></div>'+
    '<div class="shotMapStats"><div><span>Mapped distance</span><strong id="shotMapTotal"></strong></div><div id="shotMapCueStat"><span>Cue ball</span><strong id="shotMapCue"></strong></div><div><span>Object balls</span><strong id="shotMapObjects"></strong></div></div>'+
    '<div class="shotMapRow"><button id="shotMapStartLayout" type="button">Restore start</button><button id="shotMapEndLayout" type="button">Restore finish</button></div>'+
@@ -347,7 +353,7 @@
    if(root.billiardsShotMapBridge.busy()||working)return;
    if(session.active){session.active=false;session.notice='Session stopped. Save a package to keep it.';update({persist:true});return;}
    session={...clean(),id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),active:true};
-   byId('shotMapName').value='';shotIndex='all';selected='';show=true;
+   byId('shotMapName').value='';shotIndex='all';selected='';show=true;showBreak=false;
    update({persist:true});close();
   };
   byId('shotMapReportView').onclick=e=>{
@@ -355,7 +361,16 @@
    e.currentTarget.setAttribute('aria-expanded',String(!section.hidden));renderPanel();
    if(!section.hidden)section.scrollIntoView({block:'nearest'});
   };
-  byId('shotMapVisible').onchange=e=>{show=e.target.checked;update();};
+  byId('shotMapReset').onclick=()=>{
+   if(root.billiardsShotMapBridge.busy()||working)return;
+   session=clean();session.notice='Shot Map reset. Saved maps are unchanged.';
+   shotIndex='all';selected='';show=true;showBreak=false;
+   byId('shotMapName').value='';
+   byId('shotMapReport').hidden=true;byId('shotMapReportView').setAttribute('aria-expanded','false');
+   update({persist:true});
+  };
+  byId('shotMapVisible').onchange=e=>{show=e.target.checked;update({persist:true});};
+  byId('shotMapBreakPaths').onchange=e=>{showBreak=e.target.checked;update({persist:true});};
   byId('shotMapObjectOnly').onchange=e=>{objectOnly=e.target.checked;update({persist:true});};
   byId('shotMapShot').onchange=e=>{shotIndex=e.target.value;update();};
   byId('shotMapBall').onchange=e=>{selected=e.target.value;update();};
@@ -382,7 +397,11 @@
  root.BilliardsShotMap={
   begin(table,balls,set){return session.active?createTrace(table,balls,set,session.id):null;},
   commit,include,paint,
-  overlay(table){return show&&data?.routes.length&&pkg.sameTable(data.table,table)?data:null;},
+  hideFromTable(){
+   if((!show&&!showBreak)||!run().length)return false;
+   show=false;showBreak=false;update({persist:true});return true;
+  },
+  overlay(table){return data?.routes.length&&pkg.sameTable(data.table,table)?data:null;},
   open(from){
    if(!root.billiardsShotMapBridge)return;
    if(!panel)mount();

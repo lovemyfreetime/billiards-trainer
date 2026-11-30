@@ -99,7 +99,7 @@
   const balls = document.createElement('div'); balls.id = 'workspaceBalls'; balls.setAttribute('role', 'group'); balls.setAttribute('aria-label', 'Add or return balls');
   const count = document.createElement('output'); count.id = 'workspaceBallCount'; count.setAttribute('aria-label', 'Balls pocketed');
   const clear = document.createElement('button'); clear.type = 'button'; clear.id = 'workspaceClearBalls'; clear.textContent = 'Clear';
-  clear.setAttribute('aria-label', 'Clear table of all balls'); clear.title = 'Clear table';
+  clear.setAttribute('aria-label', 'Clear balls and hide Shot Map paths'); clear.title = 'Clear balls and hide Shot Map paths';
   clear.onclick = () => { if (window.billiards3DBallControls?.clearTable()) sync(); };
   const earlier = document.createElement('button'), later = document.createElement('button');
   for (const [button, direction, label] of [[earlier, -1, 'Earlier balls'], [later, 1, 'More balls']]) {

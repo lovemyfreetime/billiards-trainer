@@ -2162,8 +2162,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./trainer-shot-budget.js?v=simultaneous-contacts"></script>
 <script src="./trainer-training-ball.js?v=1"></script>
 <script src="./trainer-ball-art.js?v=3"></script>
-<script src="./trainer-shot-map-package.js?v=1"></script>
-<script src="./trainer-shot-map.js?v=png-1"></script>
+<script src="./trainer-shot-map-package.js?v=break-1"></script>
+<script src="./trainer-shot-map.js?v=break-1"></script>
 <script src="./trainer-pocket-entry.js?v=2"></script>
 <script src="./trainer-aim-zones.js?v=8"></script>
 <script src="./trainer-shot-chance.js?v=2"></script>
@@ -3358,7 +3358,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         clear:freshZenTable,
         clearTable(){
             if(animation||!document.body.classList.contains('trainer-workspace'))return false;
-            if(!S.balls.length&&!S.pocketedLog.length&&!S.shot2Enabled)return false;
+            const mapHidden=window.BilliardsShotMap?.hideFromTable?.()||false;
+            if(!S.balls.length&&!S.pocketedLog.length&&!S.shot2Enabled)return mapHidden;
             finishActionUndo();beginActionUndo();
             S.activeShot=1;S.shot2Enabled=false;S.balls=[];S.pocketedLog=[];S.allowMissingCueBall=true;
             normalizeBallSet();resetRunHistory();updateUI();refreshPreview();saveState();syncProjector();finishActionUndo();
@@ -11015,8 +11016,9 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         redoStack=[];
         undoStack.push(preShot);
         if(!runHistory.length)runHistory.push(preShot);
-        const historyShot=cleanSnapshot(),mapKey=sim.shotMap&&window.BilliardsShotMap.commit(sim.shotMap,
-            {start:captureShotMapLayout(preShot),end:captureShotMapLayout(historyShot)});
+        const historyShot=cleanSnapshot(),mapKey=sim.shotMap&&window.BilliardsShotMap.commit({
+            ...sim.shotMap,breakShot:!!sim.firstBallContact?.objId&&window.BilliardsShotMapPackage.isPackedRack(preShot)
+        },{start:captureShotMapLayout(preShot),end:captureShotMapLayout(historyShot)});
         if(mapKey)historyShot.shotMapKey=mapKey;
         runHistory.push(historyShot);
         animation = null;
@@ -15256,8 +15258,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
   <script src="./trainer-3d.js?v=shot-map-png-1"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=native-parity-1">
-  <link rel="stylesheet" href="./trainer-shot-map.css?v=png-1">
-  <script src="./trainer-workspace.js?v=guides-dock-1"></script>
+  <link rel="stylesheet" href="./trainer-shot-map.css?v=break-1">
+  <script src="./trainer-workspace.js?v=map-clear-1"></script>
   <link rel="stylesheet" href="./trainer-player-view.css?v=1">
   <script src="./trainer-player-view.js?v=shot-2-view"></script>
   <script src="./trainer-cue-controls.js?v=1"></script>

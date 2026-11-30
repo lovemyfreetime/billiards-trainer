@@ -9,6 +9,21 @@
  const name=value=>String(value||'').trim().slice(0,60)||'Runout';
  const filename=value=>(name(value).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/,'')||'Runout')+'.shot-map.billiards.json';
  const sameTable=(a,b)=>!!a&&!!b&&['L','W','R','type'].every(k=>a[k]===b[k]);
+ const rackCount={'3ball':3,'6ball':6,'7ball':7,'8ball':15,'9ball':9,'10ball':10};
+ function isPackedRack(state){
+  if(!state?.guidanceBreak||!Object.hasOwn(rackCount,state.setupMode)||!(state.ballR>0)||!Array.isArray(state.balls))return false;
+  const balls=state.balls.filter(b=>b.id>0&&!b.marker&&b.active!==false);
+  if(balls.length!==rackCount[state.setupMode])return false;
+  const linked=new Set([balls[0]]),limit=(state.ballR*2.25)**2;
+  for(const a of linked)for(const b of balls)if((a.x-b.x)**2+(a.y-b.y)**2<=limit)linked.add(b);
+  return linked.size===balls.length;
+ }
+ function isBreakShot(shot){
+  if(typeof shot.breakShot==='boolean')return shot.breakShot;
+  const start=shot.layouts?.start;
+  return !!start&&shot.routes.some(r=>r.id>0&&r.distance>0)&&
+   isPackedRack({...start.layout,...start.state,balls:start.layout?.balls});
+ }
  function readLayout(raw){
   const file=layouts.parse(JSON.stringify(raw)),{tableL:L,tableW:W,ballR:R,balls}=file.layout;
   const positions=new Map((raw.layout||raw).balls.map(b=>[b.id,b]));
@@ -61,14 +76,16 @@
     if(!sameTable({L:d.tableL,W:d.tableW,R:d.ballR,type:d.tableType||'pool'},table))throw Error('A saved layout does not match its table.');
     return layouts.create(d,file.state);
    }
-   return {table,set:s.set,routes,pockets:pots.map(({id,pocket})=>({id,pocket})),stroke,
+   const shot={table,set:s.set,routes,pockets:pots.map(({id,pocket})=>({id,pocket})),stroke,
     layouts:{start:checkout(s.layouts?.start),end:checkout(s.layouts?.end)}};
+   shot.breakShot=isBreakShot(typeof s.breakShot==='boolean'?{...shot,breakShot:s.breakShot}:shot);
+   return shot;
   });
   return {format:FORMAT,version:1,name:name(p.name),savedAt:typeof p.savedAt==='string'?p.savedAt.slice(0,40):'',shots,objectOnly:p.objectOnly===true};
  }
  function create(label,shots,report,objectOnly){
-  return {format:FORMAT,version:1,name:name(label),savedAt:new Date().toISOString(),objectOnly:!!objectOnly,shots:shots.map(({table,set,routes,pockets,stroke,layouts})=>({table,set,routes,pockets,stroke,layouts})),report};
+  return {format:FORMAT,version:1,name:name(label),savedAt:new Date().toISOString(),objectOnly:!!objectOnly,shots:shots.map(shot=>{const {table,set,routes,pockets,stroke,layouts}=shot;return {table,set,routes,pockets,stroke,layouts,breakShot:isBreakShot(shot)};}),report};
  }
- const api={MAX_BYTES,name,filename,parse,create,sameTable,readLayout};
+ const api={MAX_BYTES,name,filename,parse,create,sameTable,readLayout,isPackedRack,isBreakShot};
  if(node)module.exports=api;else root.BilliardsShotMapPackage=api;
 })(typeof window!=='undefined'?window:globalThis);

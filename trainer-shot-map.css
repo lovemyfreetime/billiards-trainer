@@ -26,6 +26,7 @@
 #shotMapNote { margin-top:5px; }
 #trainerShotMap :is(#shotMapName,#shotMapSaved) { flex:1; width:0; }
 #shotMapName::placeholder { color:#b8cdd6; }
+.shotMapChecks { flex-wrap:wrap; }
 .shotMapChecks label { display:flex; align-items:center; gap:3px; margin-right:4px; white-space:nowrap; }
 .shotMapChecks input { accent-color:#6ae89b; }
 .shotMapFilters label { min-width:0; flex:1; display:flex; align-items:center; gap:4px; }

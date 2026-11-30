@@ -47,3 +47,15 @@ assert.equal(packages.filename('Lesson 08'), 'Lesson 08.shot-map.billiards.json'
 assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...shot,table:{...tableSpec,W:1.5}}]})),/layout does not match/);
 assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...shot,routes:[{...shot.routes[0],points:[[55,0]]}]}]})),/Invalid shot-map position/);
 console.log('PASS portable package, original pocket-path and near-jaw coordinates, stationary-ball position, replay settings, report and validation');
+
+const packed={setupMode:'3ball',guidanceBreak:true,ballR:.028575,balls:[
+ {id:0,x:.7,y:.6},{id:1,x:1.8,y:.6},{id:2,x:1.85,y:.572},{id:3,x:1.85,y:.628}
+]};
+assert.equal(packages.isPackedRack(packed),true);
+assert.equal(packages.isPackedRack({...packed,guidanceBreak:false,speed:7}),false);
+assert.equal(packages.isPackedRack({...packed,balls:packed.balls.map(b=>b.id===3?{...b,y:.9}:b)}),false);
+const legacyBreak={...shot,layouts:{start:layoutFiles.create({...tableLayout.layout,...packed},{setupMode:'3ball',guidanceBreak:true})}};
+assert.equal(packages.isBreakShot(legacyBreak),true);
+assert.equal(packages.parse(JSON.stringify({...file,shots:[legacyBreak]})).shots[0].breakShot,true);
+assert.equal(packages.parse(JSON.stringify(packages.create('Rack',[{...legacyBreak,breakShot:false}],[],false))).shots[0].breakShot,false);
+console.log('PASS packed-rack validation, non-break distinction and compatible saved break tags');
