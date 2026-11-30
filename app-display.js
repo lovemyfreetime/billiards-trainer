@@ -99,8 +99,8 @@ function init(){
  if(!installer()&&!document.getElementById('welcomeClose')){
   closeControl=document.createElement('button');closeControl.id='appCloseControl';closeControl.type='button';closeControl.setAttribute('aria-label','Close app');closeControl.title='Close app';closeControl.innerHTML='<span class="display-dot" aria-hidden="true"></span>';closeControl.onclick=closeApp;document.body.append(closeControl);
  }
- // Keep window controls reachable above the Games modal.
- const moveControl=()=>{const dialog=document.querySelector('dialog[open]');const parent=dialog||document.body;if(control.parentNode!==parent)parent.append(control);if(closeControl&&closeControl.parentNode!==parent)parent.append(closeControl);if(menu.parentNode!==parent)parent.append(menu);if(viewHint&&viewHint.parentNode!==parent)parent.append(viewHint);};
+ // Keep window controls reachable above modals unless they supply their own.
+ const moveControl=()=>{const dialog=document.querySelector('dialog[open]');const parent=dialog&&!dialog.hasAttribute('data-own-window-controls')?dialog:document.body;if(control.parentNode!==parent)parent.append(control);if(closeControl&&closeControl.parentNode!==parent)parent.append(closeControl);if(menu.parentNode!==parent)parent.append(menu);if(viewHint&&viewHint.parentNode!==parent)parent.append(viewHint);};
  new MutationObserver(moveControl).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open'],childList:true});moveControl();
  // A click occurs after a drag ends; do not resize the table during an aiming gesture.
  document.addEventListener('click',event=>{

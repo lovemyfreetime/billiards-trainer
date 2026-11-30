@@ -1,0 +1,44 @@
+'use strict';
+const assert=require('node:assert/strict'),test=require('node:test');
+const scenes=require('../trainer-drill-scenes.js'),drills=require('../trainer-drills.js');
+const data=require('../guide/drill-catalogs.json').drills;
+test('wrap categories in order and distinguish four swipes from scrolling instructions',()=>{
+ const order=['pa1us','pa2us','pusc','papus','p120ts','pats'];
+ assert.deepEqual(scenes.order,order);assert.equal(scenes.moveCategory(order[0],-1),order[5]);assert.equal(scenes.moveCategory(order[5],1),order[0]);
+ assert.deepEqual(scenes.swipeCommand(-101,3,844,390),{axis:'lesson',step:1});
+ assert.deepEqual(scenes.swipeCommand(97,-3,844,390),{axis:'lesson',step:-1});
+ assert.deepEqual(scenes.swipeCommand(-3,-95,844,390),{axis:'category',step:1});
+ assert.deepEqual(scenes.swipeCommand(4,99,844,390),{axis:'category',step:-1});
+ assert.equal(scenes.swipeCommand(0,-150,844,390,false),null);
+ assert.equal(scenes.swipeCommand(90,-88,844,390),null);
+});
+test('six fixed room cameras retain the same source balls and assign the requested copy areas',()=>{
+ assert.deepEqual(scenes.order.map(key=>scenes.scenes[key].copy),['right','left','below','left','above','right']);
+ assert.equal(new Set(scenes.order.map(scenes.scenePath)).size,6);
+ for(const key of scenes.order){
+  const d=data.find(d=>d.id===scenes.scenes[key].featured);assert(d&&d.variants.length);
+  const {layout}=drills.layoutFile(d,d.variants[0]),original=JSON.stringify(layout);
+  const sprites=scenes.sprites(layout,key,1672,941);
+  assert.equal(sprites.length,layout.balls.length);assert.equal(JSON.stringify(layout),original);
+  assert(sprites.every(({x,y,r})=>Number.isFinite(x)&&Number.isFinite(y)&&r>0));
+  assert(sprites.some(p=>p.b.id===0&&p.visible),key+' cue must be visible in featured drill');
+ }
+});
+test('the two reframed scenes show the whole field and all loadable starts',()=>{
+ for(const key of ['pa1us','pats']){
+  const scene=scenes.scenes[key],w=1672,h=941;
+  assert(scene.fullField);
+  const field=scenes.plane(scene.corners);
+  for(const u of [0,.5,1]) for(const v of [0,.5,1]){
+   const [x,y]=field(u,v);
+   assert(x>50&&x<.64*w&&y>.19*h&&y<.75*h,key+' entire field has breathing room');
+  }
+  let variants=0;
+  for(const row of data.filter(d=>d.catalog===key))for(const variant of row.variants){
+   const {layout}=drills.layoutFile(row,variant);
+   assert(scenes.sprites(layout,key,w,h).every(ball=>ball.visible),row.id+' hides a ball');
+   variants++;
+  }
+  assert(variants>30);
+ }
+});
