@@ -18,14 +18,16 @@ assert.equal(stats.balls[0].color,'#53f080');assert.equal(stats.balls[1].stripe,
 console.log('PASS raw 3D distance, exact contact vertices, pocket endpoint, stationary ball exclusion and full-session totals');
 
 const pot=trace.finish({speed:1.85,follow:-.25,sideSpin:.31},[{id:14,pocket:'BM',t:1},{id:6,pocket:'TL',t:.9}]);
-const lines=report([pot,{...result,pockets:[],stroke:{speed:2.2,follow:.4,sideSpin:-.16}},
+const lines=report([pot,{...result,pockets:[],firstObjectId:14,stroke:{speed:2.2,follow:.4,sideSpin:-.16}},
   {...result,pockets:[{id:0,pocket:'TR'}],stroke:{speed:.85,follow:0,sideSpin:0}}]);
 assert.deepEqual(lines.map(r=>[r.shot,r.result,r.settings]),[
- [1,'Ball 6 → Top left','1.85 m/s · Draw 25% · Right spin 31%'],
- [1,'Ball 14 → Bottom middle','1.85 m/s · Draw 25% · Right spin 31%'],
- [2,'No ball pocketed','2.20 m/s · Follow 40% · Left spin 16%'],
- [3,'Cue ball scratch → Top right','0.85 m/s · Draw / follow 0% · Side spin 0%']
+ [1,'Ball 6 → Pocket 1 · Ball 14 → Pocket 5','1.85 m/s · Draw 25% · Right 31%'],
+ [2,'Ball 14 → Miss','2.20 m/s · Follow 40% · Left 16%'],
+ [3,'Miss · Scratch · P3','0.85 m/s · 0% · 0%']
 ]);
+assert.deepEqual(lines[0].outcomes.map(o=>[o.id,o.pocket]),[[6,1],[14,5]]);
+assert.deepEqual(lines[1].tip,{sideR:-.08,followR:.2});
+assert.equal(report([pot],7)[0].shot,8);
 console.log('PASS chronological report for multiple pots, a miss, a scratch and both spin directions');
 
 const packages=require('../trainer-shot-map-package.js'),layoutFiles=require('../trainer-layout-files.js');
@@ -36,7 +38,7 @@ const shot={table:tableSpec,set:'classic',stroke:{speed:1.2,follow:-.23,sideSpin
  routes:[{id:6,distance:.51,pocket:'TL',points:[[.016,.51],[.01,.04],[.005,.01]]}],
  pockets:[{id:6,pocket:'TL'}],layouts:{start:tableLayout,end:null}};
 const file=packages.create('  Lesson 08 – Position Play  ',[shot],report([shot]),true),encoded=JSON.stringify(file);
-assert.equal(file.report[0].settings,'1.20 m/s · Draw 23% · Right spin 42%');
+assert.equal(file.report[0].settings,'1.20 m/s · Draw 23% · Right 42%');
 const loaded=packages.parse(encoded);
 assert.equal(loaded.name,'Lesson 08 – Position Play');assert.equal(loaded.objectOnly,true);
 assert.deepEqual(loaded.shots[0].routes,shot.routes);
@@ -59,3 +61,10 @@ assert.equal(packages.isBreakShot(legacyBreak),true);
 assert.equal(packages.parse(JSON.stringify({...file,shots:[legacyBreak]})).shots[0].breakShot,true);
 assert.equal(packages.parse(JSON.stringify(packages.create('Rack',[{...legacyBreak,breakShot:false}],[],false))).shots[0].breakShot,false);
 console.log('PASS packed-rack validation, non-break distinction and compatible saved break tags');
+
+const recorded={...shot,firstObjectId:6,stroke:{...shot.stroke,tip:{sideR:.17,followR:-.09}}};
+const fromDisk=packages.parse(JSON.stringify({...file,shots:[recorded]})).shots[0];
+assert.equal(fromDisk.firstObjectId,6);
+assert.deepEqual(report([fromDisk])[0].tip,{sideR:.17,followR:-.09});
+assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...recorded,stroke:{...recorded.stroke,tip:{sideR:2,followR:0}}}]})),/Invalid cue-tip/);
+console.log('PASS exact executed tip and contact ball survive package round trip');

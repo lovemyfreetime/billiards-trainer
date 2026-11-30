@@ -369,11 +369,12 @@
    else window.BilliardsTableZoom?.restore(saved.zoom);
   },
   prepare:prepareCapture,
-  // Compose a still with the same framing and Shot Info as the video saver.
-  // The caller supplies a synchronous draw of its archived pre-shot layout.
-  shotMapStill(mode,draw,stroke){
+  // Export all variants with the same archived layout and camera framing.
+  // This uses Shot Map rows only; the ordinary snapshot and video keep Shot Info.
+  shotMapStills(mode,maps,draw,rows){
    const full=mode==='full'||mode==='stroke';
-   const render=()=>{
+   const render=map=>{
+    draw(map);
     if(is3d())window.Billiards3D.renderSnapshot();
     const area=captureArea(mode);
     if(!area)throw Error('The table is outside the current view. Try Full table.');
@@ -381,13 +382,13 @@
     table.width=Math.round(area.w*scale);table.height=Math.round(area.h*scale);
     const ctx=table.getContext('2d');ctx.scale(scale,scale);
     drawCapture(ctx,area,false);
-    return stroke?withStroke(area.w,area.h,stroke,scale,table):table;
+    return rows?window.BilliardsShotMap.withReport(area.w,area.h,rows,scale,table):table;
    };
+   const grab=()=>maps.map(render);
    if(is3d()){
-    draw();
-    return window.Billiards3D.withStillView(full,render);
+    draw(maps[0]); // Establish the archived table dimensions for a Full table fit.
+    return window.Billiards3D.withStillView(full,grab);
    }
-   const grab=()=>{draw();return render();};
    return full&&window.BilliardsTableZoom?window.BilliardsTableZoom.withoutZoom(grab):grab();
   },
   create(mode,width,height){

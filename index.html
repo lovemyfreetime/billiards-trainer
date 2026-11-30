@@ -2162,8 +2162,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./trainer-shot-budget.js?v=simultaneous-contacts"></script>
 <script src="./trainer-training-ball.js?v=1"></script>
 <script src="./trainer-ball-art.js?v=3"></script>
-<script src="./trainer-shot-map-package.js?v=break-1"></script>
-<script src="./trainer-shot-map.js?v=break-1"></script>
+<script src="./trainer-shot-map-package.js?v=triple-1"></script>
+<script src="./trainer-shot-map.js?v=triple-1"></script>
 <script src="./trainer-pocket-entry.js?v=2"></script>
 <script src="./trainer-aim-zones.js?v=8"></script>
 <script src="./trainer-shot-chance.js?v=2"></script>
@@ -6210,7 +6210,10 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         return { settled, cueImpact:{elevation:shotElevation,follow:shotFollow,side:shotSide,contact:cueSetup?window.BilliardsCueClearance.contact(cueSetup):null},searchClosest, paths, frames, firstEvent, firstBallContact, pocketEvents, railEvents,
             ...(makeFrames&&training?{cueOrientation}:{}),
             ...(collisionEvents ? {collisionEvents} : {}),
-            ...(shotMap ? {shotMap:shotMap.finish({speed:S.speed,follow:S.follow,sideSpin:S.sideSpin},pocketEvents)} : {}),
+            ...(shotMap ? {shotMap:shotMap.finish({
+                speed:S.speed,follow:S.follow,sideSpin:S.sideSpin,
+                tip:{sideR:shotSide*PHYSICS_MODEL.maxTipOffsetR,followR:shotFollow*PHYSICS_MODEL.maxTipOffsetR}
+            },pocketEvents,firstBallContact?.objId??null)} : {}),
             ...(trace ? {jawEvents,endTime:simTime,
                 restIds:B.filter(b=>b.active&&b.z<=R+1e-7&&Math.hypot(b.vx,b.vy)<=.002&&Math.abs(b.vz)<=.002
                     &&Math.abs(b.wz)<=.05&&R*Math.hypot(b.wx,b.wy)<=.002).map(b=>b.id)} : {}),
@@ -11127,9 +11130,9 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         table:pocketModel,redraw:draw,busy:()=>!!animation||!!window.BilliardsShotRecorder?.busy,
         hasHistoryLayout(key){const i=mapHistoryIndex(key);return i>=0&&!!undoStack[i];},
         historyLayouts(key){const i=mapHistoryIndex(key);return i>=0&&undoStack[i]?{start:captureShotMapLayout(undoStack[i]),end:captureShotMapLayout(runHistory[i+1])}:null;},
-        captureStill(raw,mode,map){
+        captureStills(raw,mode,maps,rows){
             if(this.busy())throw Error('Wait for the shot to finish.');
-            if(!window.BilliardsClipView?.shotMapStill)throw Error('The snapshot controls are still loading.');
+            if(!window.BilliardsClipView?.shotMapStills)throw Error('The snapshot controls are still loading.');
             const live=S;
             try{
                 if(raw){
@@ -11141,10 +11144,16 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                         activeShot:1,shot2Enabled:false,preview:null,showTable:true,view:live.view};
                 }else S={...live,activeShot:1,shot2Enabled:false,showTable:true};
                 const withStroke=mode==='stroke'||mode==='stroke-current';
-                if(withStroke&&raw)S.preview=simulate(false);
-                const stroke=withStroke?window.billiardsTourBridge.strokeSnapshot(1):null;
-                const scene={map:map?.routes.length&&window.BilliardsShotMapPackage.sameTable(map.table,pocketModel())?map:null};
-                return window.BilliardsClipView.shotMapStill(mode,()=>draw(false,false,scene),stroke);
+                if(withStroke&&!rows.length){
+                    rows=window.BilliardsShotMap.report([{set:S.ballSet,routes:[],notShot:true,stroke:{
+                        speed:S.speed,follow:S.follow,sideSpin:S.sideSpin,tip:effectiveTipOffsetValues(S.sideSpin,S.follow)
+                    }}]);
+                }
+                const table=pocketModel();
+                const drawFrame=map=>draw(false,false,{
+                    map:map?.routes.length&&window.BilliardsShotMapPackage.sameTable(map.table,table)?map:null
+                });
+                return window.BilliardsClipView.shotMapStills(mode,maps,drawFrame,withStroke?rows:null);
             }finally{
                 S=live;
                 draw();
@@ -15258,14 +15267,14 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
   <script src="./trainer-3d.js?v=shot-map-png-1"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=native-parity-1">
-  <link rel="stylesheet" href="./trainer-shot-map.css?v=break-1">
+  <link rel="stylesheet" href="./trainer-shot-map.css?v=triple-1">
   <script src="./trainer-workspace.js?v=map-clear-1"></script>
   <link rel="stylesheet" href="./trainer-player-view.css?v=1">
   <script src="./trainer-player-view.js?v=shot-2-view"></script>
   <script src="./trainer-cue-controls.js?v=1"></script>
   <script src="./trainer-compass-controls.js?v=1"></script>
   <script src="./trainer-spin-lab.js?v=follow-shot-1"></script>
-  <script src="./trainer-annotate.js?v=shot-map-png-1"></script>
+  <script src="./trainer-annotate.js?v=shot-map-triple-1"></script>
   <script src="./trainer-shot-recorder.js?v=shot-map-1"></script>
   <link rel="stylesheet" href="./trainer-camera-recorder.css?v=1">
   <script src="./trainer-camera-recorder.js?v=1"></script>

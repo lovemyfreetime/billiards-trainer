@@ -67,6 +67,13 @@
    const raw=s.stroke,stroke=raw==null?null:{speed:raw.speed,follow:raw.follow,sideSpin:raw.sideSpin};
    if(stroke&&(![stroke.speed,stroke.follow,stroke.sideSpin].every(Number.isFinite)||stroke.speed<0||stroke.speed>7||
       Math.abs(stroke.follow)>1||Math.abs(stroke.sideSpin)>1))throw Error('Invalid stroke settings.');
+   if(stroke&&raw.tip!=null){
+    const {sideR,followR}=raw.tip;
+    if(!Number.isFinite(sideR)||!Number.isFinite(followR)||Math.hypot(sideR,followR)>.8)throw Error('Invalid cue-tip position.');
+    stroke.tip={sideR,followR};
+   }
+   const firstObjectId=s.firstObjectId??null;
+   if(firstObjectId!==null&&(!validId(firstObjectId)||firstObjectId===0))throw Error('Invalid contact ball.');
    const pots=s.pockets??routes.filter(r=>r.pocket);
    if(!Array.isArray(pots)||pots.length>routes.length||pots.some(q=>!q||!validId(q.id)||!pockets.has(q.pocket)||
        !routes.some(r=>r.id===q.id&&r.pocket===q.pocket)))throw Error('Invalid pocket events.');
@@ -76,7 +83,7 @@
     if(!sameTable({L:d.tableL,W:d.tableW,R:d.ballR,type:d.tableType||'pool'},table))throw Error('A saved layout does not match its table.');
     return layouts.create(d,file.state);
    }
-   const shot={table,set:s.set,routes,pockets:pots.map(({id,pocket})=>({id,pocket})),stroke,
+   const shot={table,set:s.set,routes,pockets:pots.map(({id,pocket})=>({id,pocket})),stroke,firstObjectId,
     layouts:{start:checkout(s.layouts?.start),end:checkout(s.layouts?.end)}};
    shot.breakShot=isBreakShot(typeof s.breakShot==='boolean'?{...shot,breakShot:s.breakShot}:shot);
    return shot;
@@ -84,7 +91,7 @@
   return {format:FORMAT,version:1,name:name(p.name),savedAt:typeof p.savedAt==='string'?p.savedAt.slice(0,40):'',shots,objectOnly:p.objectOnly===true};
  }
  function create(label,shots,report,objectOnly){
-  return {format:FORMAT,version:1,name:name(label),savedAt:new Date().toISOString(),objectOnly:!!objectOnly,shots:shots.map(shot=>{const {table,set,routes,pockets,stroke,layouts}=shot;return {table,set,routes,pockets,stroke,layouts,breakShot:isBreakShot(shot)};}),report};
+  return {format:FORMAT,version:1,name:name(label),savedAt:new Date().toISOString(),objectOnly:!!objectOnly,shots:shots.map(shot=>{const {table,set,routes,pockets,stroke,layouts,firstObjectId}=shot;return {table,set,routes,pockets,stroke,layouts,firstObjectId,breakShot:isBreakShot(shot)};}),report};
  }
  const api={MAX_BYTES,name,filename,parse,create,sameTable,readLayout,isPackedRack,isBreakShot};
  if(node)module.exports=api;else root.BilliardsShotMapPackage=api;

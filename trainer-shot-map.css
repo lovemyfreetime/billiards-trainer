@@ -38,15 +38,25 @@
 .shotMapStats strong { font-size:11px; font-variant-numeric:tabular-nums; }
 #shotMapReport { margin-top:6px; padding-top:3px; border-top:1px solid #416173; }
 #shotMapReportEmpty { padding:5px 0; color:#b9d0df; }
-#shotMapReportLines { margin:0; padding:0; list-style:none; }
-#shotMapReportLines li {
- display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 7px;
- padding:6px 2px; border-bottom:1px solid #416173; font-size:12px;
-}
-#shotMapReportLines li strong { flex:1; }
-.shotMapReportShot { color:#b7ccda; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.shotMapStroke { font-variant-numeric:tabular-nums; white-space:nowrap; color:#e6f2f6; }
-.shotMapSwatch { display:inline-block; width:11px; height:8px; margin-right:5px; border:1px solid #91a7b0; border-radius:7px; }
+#shotMapReportGrid { overflow-x:auto; }
+.shotMapDataTitle { font-weight:750; padding:6px 2px; }
+#shotMapReportGrid table { width:100%; min-width:336px; border-collapse:collapse; table-layout:fixed; font:600 11px/1.2 system-ui,sans-serif; }
+#shotMapReportGrid :is(th,td) { padding:4px 2px; border:1px solid #416173; text-align:center; }
+#shotMapReportGrid thead { background:#284858; color:#e0f2fc; }
+#shotMapReportGrid thead th:nth-child(1) { width:13%; }
+#shotMapReportGrid thead th:nth-child(2) { width:25%; }
+#shotMapReportGrid thead th:nth-child(3) { width:15%; }
+#shotMapReportGrid thead th:nth-child(4) { width:18%; }
+#shotMapReportGrid thead th:nth-child(5) { width:16%; }
+#shotMapReportGrid tbody tr:nth-child(odd) { background:#203e4c; }
+#shotMapReportGrid tbody tr:nth-child(even) { background:#192f3b; }
+#shotMapReportGrid tbody th { white-space:nowrap; }
+#shotMapReportGrid tbody th,#shotMapReportGrid tbody td { font-variant-numeric:tabular-nums; }
+#shotMapReportGrid .shotMapOutcomes { padding-left:4px; }
+.shotMapOutcome { display:flex; align-items:center; gap:2px; text-align:left; min-height:20px; }
+.shotMapOutcome img { width:20px; height:20px; flex:none; }
+.shotMapTip { display:block; width:29px; height:29px; margin:auto; }
+#shotMapImageVariants { margin-top:4px; color:#b9d0df; font-size:11px; }
 
 .shotMapExport { margin-top:7px; padding-top:6px; border-top:1px solid #416173; }
 .shotMapExportHead { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
@@ -55,8 +65,6 @@
 .shotMapFraming label { display:flex; align-items:center; gap:4px; min-width:0; }
 .shotMapFraming label:first-child { flex:1; }
 .shotMapFraming select { flex:1; width:0; }
-.shotMapInclude { white-space:nowrap; font-size:12px; }
-.shotMapInclude input { accent-color:#6ae89b; }
 #shotMapSaveImage { border-color:#8fbcda; }
 #shotMapFiles { margin-top:6px; }
 #shotMapFiles summary { width:fit-content; cursor:pointer; color:#d2e8f6; font-weight:600; }

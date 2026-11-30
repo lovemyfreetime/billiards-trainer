@@ -2,7 +2,8 @@
 (function(root){
  'use strict';
  const CUE='#53f080',WHITE='#f8f7f0',STORE='billiards.trainer.shotMap.v1';
- const POCKETS={TL:'Top left',TM:'Top middle',TR:'Top right',BL:'Bottom left',BM:'Bottom middle',BR:'Bottom right'};
+ const POCKETS={TL:1,TM:2,TR:3,BR:4,BM:5,BL:6};
+ const HEADINGS=['Shot','Ball / result','Speed','Draw / follow','Side spin','Cue tip'];
 
  // Keep starts, finishes and all contact vertices. Simplify only the drawing
  // between them. Distance uses the original 600 Hz center positions in 3D.
@@ -38,9 +39,9 @@
   return {
    point,step(){for(const b of balls)point(b);},
    pocket(b,name){point(b,true);routes.get(b.id).pocket=name;},
-   finish(stroke,pocketEvents=[]){
+   finish(stroke,pocketEvents=[],firstObjectId=null){
     const pockets=pocketEvents.slice().sort((a,b)=>a.t-b.t).map(({id,pocket})=>({id,pocket}));
-    return {session:id,table,set,stroke,pockets,routes:[...routes.values()].filter(r=>r.distance>0||r.pocket)
+    return {session:id,table,set,stroke,pockets,firstObjectId,routes:[...routes.values()].filter(r=>r.distance>0||r.pocket)
      .map(({points,...r})=>({...r,points:simplify(points)}))};
    }
   };
@@ -63,25 +64,26 @@
   }
   return {balls:[...groups.values()].sort((a,b)=>a.id-b.id),cue,object,potted};
  }
- function report(shots){
-  return shots.flatMap((shot,i)=>{
-   const pockets=shot.pockets||shot.routes.filter(r=>r.pocket);
-   const percent=(value,positive,negative,neutral)=>{
-    const n=Math.round(value*100);return n?(n<0?negative:positive)+' '+Math.abs(n)+'%':neutral;
+ function report(shots,offset=0){
+  return shots.map((shot,i)=>{
+   const pots=shot.pockets||shot.routes.filter(r=>r.pocket),stroke=shot.stroke;
+   const percent=(value,positive,negative)=>{
+    const n=Math.round(value*100);return n?(n<0?negative:positive)+' '+Math.abs(n)+'%':'0%';
    };
-   const stroke=shot.stroke;
-   const settings=stroke?[
-    stroke.speed.toFixed(2)+' m/s',
-    percent(stroke.follow,'Follow','Draw','Draw / follow 0%'),
-    percent(stroke.sideSpin,'Right spin','Left spin','Side spin 0%')
-   ].join(' · '):'Stroke settings unavailable';
-   const rows=pockets.length?pockets:[{id:null,pocket:null}];
-   return rows.map(({id,pocket})=>{
-    const b=id===null?null:style(id,shot.set);
-    let result=id===null?'No ball pocketed':id===0?'Cue ball scratch':b.label;
-    if(pocket)result+=' → '+(POCKETS[pocket]||pocket);
-    return {shot:i+1,result,settings,color:b?.color,stripe:b?.stripe};
-   });
+   const speed=stroke?stroke.speed.toFixed(2)+' m/s':'—';
+   const vertical=stroke?percent(stroke.follow,'Follow','Draw'):'—',side=stroke?percent(stroke.sideSpin,'Right','Left'):'—';
+   const outcomes=[];
+   if(!pots.some(p=>p.id>0))outcomes.push({id:shot.firstObjectId??null,label:shot.notShot?'Not shot':'Miss',pocket:null});
+   for(const {id,pocket} of pots){
+    const n=POCKETS[pocket],label=id===0?(n?'Scratch · P'+n:'Scratch'):n?'Pocket '+n:'Pocketed';
+    outcomes.push({id,label,pocket:n??null});
+   }
+   // Old packages have spin controls but not physical contact. Rebuild the
+   // same circularly limited badge that the original Trainer used.
+   const tip=stroke?.tip||(stroke?{sideR:.5*stroke.sideSpin/Math.max(1,Math.hypot(stroke.sideSpin,stroke.follow)),
+    followR:.5*stroke.follow/Math.max(1,Math.hypot(stroke.sideSpin,stroke.follow))}:null);
+   const result=outcomes.map(o=>o.id!=null&&o.id!==0?style(o.id,shot.set).label+' → '+o.label:o.label).join(' · ');
+   return {shot:shot.notShot?'Setup':offset+i+1,set:shot.set,outcomes,speed,vertical,side,tip,result,settings:[speed,vertical,side].join(' · ')};
   });
  }
  if(typeof module!=='undefined'&&module.exports){module.exports={createTrace,style,summary,report};return;}
@@ -114,6 +116,53 @@
  const pkg=root.BilliardsShotMapPackage,byId=id=>document.getElementById(id);
  const ui=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;};
  const format=m=>(m/.3048).toFixed(1)+' ft / '+m.toFixed(2)+' m';
+ function tipGlyph(c,x,y,r,tip){
+  c.save();
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle='#f5f3ea';c.fill();c.strokeStyle='#bac9cf';c.lineWidth=1;c.stroke();
+  c.strokeStyle='#7d8d99';c.beginPath();c.moveTo(x-r,y);c.lineTo(x+r,y);c.moveTo(x,y-r);c.lineTo(x,y+r);c.stroke();
+  if(tip){
+   c.beginPath();c.arc(x+r*tip.sideR,y-r*tip.followR,Math.max(2,r*.17),0,Math.PI*2);
+   c.fillStyle='#df3131';c.fill();c.strokeStyle='#fff';c.stroke();
+  }
+  c.restore();
+ }
+ function withReport(w,h,rows,scale,table){
+  const cols=[59,119,67,86,70,43],width=cols.reduce((a,b)=>a+b,0),x0=w,header=62;
+  const rowHeight=row=>Math.max(32,row.outcomes.length*23+6);
+  const total=Math.max(h,header+rows.reduce((v,row)=>v+rowHeight(row),0));
+  scale=Math.min(scale,8192/Math.max(total,w+width));
+  const image=ui('canvas');image.width=Math.round((w+width)*scale);image.height=Math.round(total*scale);
+  const c=image.getContext('2d');c.scale(scale,scale);c.fillStyle='#10212b';c.fillRect(0,0,w+width,total);
+  c.drawImage(table,0,(total-h)/2,w,h);
+  c.fillStyle='#142630';c.fillRect(x0,0,width,total);
+  const boundaries=[x0];for(const d of cols)boundaries.push(boundaries.at(-1)+d);
+  const mid=i=>(boundaries[i]+boundaries[i+1])/2;
+  c.fillStyle='#e7f3fa';c.font='700 19px system-ui';c.fillText('Shot Map Data',x0+10,25);
+  c.fillStyle='#284858';c.fillRect(x0,36,width,26);
+  c.fillStyle='#e0f2fc';c.font='650 11px system-ui';c.textAlign='center';c.textBaseline='middle';
+  HEADINGS.forEach((name,i)=>c.fillText(name,mid(i),49,cols[i]-5));
+  let top=header;
+  for(const [i,row] of rows.entries()){
+   const rh=rowHeight(row),y=top+rh/2;
+   c.fillStyle=i%2?'#192f3b':'#203e4c';c.fillRect(x0,top,width,rh);
+   c.fillStyle='#edf7fc';c.font='600 11.5px system-ui';c.textAlign='center';
+   for(const [col,text] of [[0,Number.isInteger(row.shot)?'Shot '+row.shot:row.shot],[2,row.speed],[3,row.vertical],[4,row.side]])
+    c.fillText(text,mid(col),y,cols[col]-6);
+   c.textAlign='left';
+   row.outcomes.forEach(({id,label},k)=>{
+    const cy=y+(k-(row.outcomes.length-1)/2)*23,ball=id==null?null:root.BilliardsBallArt?.image(id,row.set);
+    if(ball)c.drawImage(ball,boundaries[1]+6,cy-11,22,22);
+    c.fillText(label,boundaries[1]+(ball?33:9),cy,cols[1]-(ball?37:13));
+   });
+   if(row.tip)tipGlyph(c,mid(5),y,11,row.tip);
+   else {c.textAlign='center';c.fillText('—',mid(5),y);}
+   top+=rh;
+  }
+  c.beginPath();for(const x of boundaries){c.moveTo(x+.5,36);c.lineTo(x+.5,total);}
+  c.strokeStyle='#416173';c.lineWidth=1;c.stroke();
+  return image;
+ }
+
  let session=clean(),panel,anchor,selected='',shotIndex='all',objectOnly=false,show=true,showBreak=false,data=null,refreshFrame=0;
  let dbPromise,savedMaps=[],working=false;
  try{
@@ -169,17 +218,29 @@
   if(!first)return false;
   return !!(first.layouts?.[last?'end':'start']||root.billiardsShotMapBridge?.hasHistoryLayout(first.key));
  }
- function reportRows(shots){
-  return report(shots).map(({shot,result,settings,color,stripe})=>{
-   const row=ui('li'),number=ui('span','Shot '+shot),target=ui('strong',result),controls=ui('span',settings);
-   number.className='shotMapReportShot';controls.className='shotMapStroke';
-   if(color){
-    const swatch=ui('span');swatch.className='shotMapSwatch';swatch.setAttribute('aria-hidden','true');
-    swatch.style.background=stripe?'linear-gradient(#f8f7f0 27%, '+color+' 27% 73%, #f8f7f0 73%)':color;
-    target.prepend(swatch);
+ function renderReport(shots){
+  const rows=report(shots).map(row=>{
+   const tr=ui('tr'),number=ui('th','Shot '+row.shot),outcome=ui('td');
+   number.scope='row';outcome.className='shotMapOutcomes';
+   for(const {id,label,pocket} of row.outcomes){
+    const line=ui('div');line.className='shotMapOutcome';if(pocket)line.dataset.pocket=pocket;
+    if(id!=null){
+     const img=ui('img');img.src=root.BilliardsBallArt.url(id,row.set);
+     img.alt=style(id,row.set).label;line.append(img);
+    }
+    line.append(ui('span',label));outcome.append(line);
    }
-   row.append(number,target,controls);return row;
+   const tip=ui('td');
+   if(row.tip){
+    const badge=ui('canvas');badge.width=badge.height=44;badge.className='shotMapTip';
+    badge.setAttribute('role','img');badge.setAttribute('aria-label','Cue tip · '+row.vertical+' · '+row.side);
+    badge.dataset.side=row.tip.sideR;badge.dataset.follow=row.tip.followR;
+    tipGlyph(badge.getContext('2d'),22,22,19,row.tip);tip.append(badge);
+   }else tip.textContent='—';
+   tr.append(number,outcome,ui('td',row.speed),ui('td',row.vertical),ui('td',row.side),tip);
+   return tr;
   });
+  byId('shotMapReportLines').replaceChildren(...rows);
  }
  function renderPanel(){
   refreshData();
@@ -208,7 +269,8 @@
   byId('shotMapImageSource').textContent=imageSource;
   byId('shotMapSave').disabled=!all.length||!startAvailable||working||busy;
   byId('shotMapSaveImage').disabled=(!!all.length&&!startAvailable)||working||busy;
-  byId('shotMapImagePaths').disabled=!routes.length||working||busy;
+  byId('shotMapSaveImage').textContent=all.length?'Save 3 PNGs':'Save PNG';
+  byId('shotMapImageVariants').hidden=!all.length;
   byId('shotMapStartLayout').disabled=busy||working||!sameLayoutAvailable(shots,false);
   byId('shotMapEndLayout').disabled=busy||working||!sameLayoutAvailable(shots,true);
   byId('shotMapOpenFile').disabled=busy||working;
@@ -218,7 +280,8 @@
    !all.length?'Save a setup photo now, or start a session to record paths.':!startAvailable?'This older capture has no saved start for this shot. Try another shot.':'Dots show starts. Numbered rings mark pocket entries.');
   if(!byId('shotMapReport').hidden){
    byId('shotMapReportEmpty').hidden=!!all.length;
-   byId('shotMapReportLines').replaceChildren(...reportRows(all));
+   byId('shotMapReportGrid').hidden=!all.length;
+   renderReport(all);
   }
  }
  function db(){
@@ -255,41 +318,55 @@
   const start=shotLayouts(shots[0]).start;
   if(all.length&&!start){notice('This shot has no saved starting layout.');return;}
   const name=pkg.name(byId('shotMapName').value),filename=pkg.filename(name);
-  const png=filename.replace(/\.shot-map\.billiards\.json$/,'')+(all.length&&shotIndex!=='all'?' - Shot '+(+shotIndex+1):'')+'.png';
-  const mode=byId('shotMapFraming').value,requestedMap=byId('shotMapImagePaths').checked?data:null;
+  const stem=filename.replace(/\.shot-map\.billiards\.json$/,'')+(all.length&&shotIndex!=='all'?' - Shot '+(+shotIndex+1):'');
+  const mode=byId('shotMapFraming').value;
+  // The layers differ by design. An on-table cue filter cannot remove the
+  // cue route from the dedicated third image. Respect the break selection.
+  const imageShots=shotIndex!=='all'?shots:shots.filter(s=>pkg.isBreakShot(s)?showBreak:show||!showBreak);
+  const objects=[],cue=[];
+  for(const s of imageShots)for(const route of s.routes){
+   if(route.id===0)cue.push({...route,...style(route.id,s.set)});
+   else if(route.pocket)objects.push({...route,...style(route.id,s.set)});
+  }
+  const map=routes=>({table:shots[0]?.table,routes});
+  const frames=all.length?[
+   {name:stem+' - 1 Setup.png',map:null},
+   {name:stem+' - 2 Pocket Paths.png',map:map(objects)},
+   {name:stem+' - 3 Cue Ball Path.png',map:map([...cue,...objects])}
+  ]:[{name:stem+'.png',map:null}];
   working=true;renderPanel();
   try{
    const file=includeData?pkg.create(name,all.map(s=>({...s,layouts:shotLayouts(s)})),report(all),objectOnly):null;
    const text=file?JSON.stringify(file):'';
    if(text.length>pkg.MAX_BYTES)throw Error('This package is too large. Use a shorter session.');
-   const image=bridge.captureStill(start,mode,requestedMap);
+   const images=bridge.captureStills(start,mode,frames.map(f=>f.map),report(shots,shotIndex==='all'?0:+shotIndex));
    const native=root.BilliardsAndroid;
-   let imageResult='',imageError='',dataResult='',dataError='';
-   if(native){
+   let count=0,dataResult='',dataError='';
+   for(const [i,image] of images.entries()){
     try{
-     if(!native.saveTrainerExport)throw Error();
-     const path=native.saveTrainerExport(png,image.toDataURL('image/png'));
-     if(!path)throw Error();
-     imageResult='PNG saved to '+path+'.';
-    }catch{imageError='Could not save the PNG.';}
-    if(file){
-     try{
-      const path=native.saveTrainerExport?.(filename,text);
-      if(!path)throw Error();
-      dataResult='Data saved to '+path+'.';
-     }catch{dataError='Could not export the data file to Downloads.';}
-    }
-   }else{
-    try{
-     const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'));
-     if(!blob)throw Error();
-     download(png,blob);imageResult='PNG download requested.';
-    }catch{imageError='Could not save the PNG.';}
-    if(file){
-     try{download(filename,new Blob([text],{type:'application/json'}));dataResult='Data download requested.';}
-     catch{dataError='Could not export the data file.';}
-    }
+     if(native){
+      if(!native.saveTrainerExport?.(frames[i].name,image.toDataURL('image/png')))throw Error();
+     }else{
+      const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'));
+      if(!blob)throw Error();
+      download(frames[i].name,blob);
+     }
+     count++;
+    }catch{}
    }
+   if(file)try{
+    if(native){
+     const path=native.saveTrainerExport?.(filename,text);
+     if(!path)throw Error();
+     dataResult='Data saved to '+path+'.';
+    }else{
+     download(filename,new Blob([text],{type:'application/json'}));
+     dataResult='Data download requested.';
+    }
+   }catch{dataError='Could not export the data file.';}
+   const label=count===1?'PNG':'PNGs';
+   const imageResult=count?count+' '+label+(native?' saved.':' download'+(count===1?'':'s')+' requested.'):'';
+   const imageError=count===images.length?'':'Could not save '+(images.length-count)+' of '+images.length+' PNGs.';
    if(file){
     try{const key=name.toLowerCase();await dbRequest('readwrite',s=>s.put({key,package:file}));await listSaved(key);dataResult+=(dataResult?' ':'')+'Available under saved maps.';}
     catch{dataError+=(dataError?' ':'')+'Could not keep a device copy.';}
@@ -340,12 +417,13 @@
    '<section class="shotMapExport" aria-labelledby="shotMapExportTitle">'+
    '<div class="shotMapExportHead"><h3 id="shotMapExportTitle">Save image</h3><span id="shotMapImageSource"></span></div>'+
    '<div class="shotMapRow shotMapFraming"><label>View <select id="shotMapFraming"><option value="full">Full table</option><option value="current">Current view</option><option value="stroke">Full table + stroke</option><option value="stroke-current">Current view + stroke</option></select></label>'+
-   '<label class="shotMapInclude"><input type="checkbox" id="shotMapImagePaths"> Include paths</label></div>'+
+   '</div><div id="shotMapImageVariants">Setup · Pocket paths · Pocket and cue paths</div>'+
    '<div class="shotMapRow"><input id="shotMapName" type="text" maxlength="60" aria-label="Package name" placeholder="Name image or session"></div>'+
-   '<div class="shotMapRow"><button id="shotMapSaveImage" type="button">Save PNG</button><button id="shotMapSave" type="button" title="Export a PNG and the full Shot Map data file">Save PNG + data</button></div></section>'+
+   '<div class="shotMapRow"><button id="shotMapSaveImage" type="button">Save PNG</button><button id="shotMapSave" type="button" title="Export all three PNGs and the full Shot Map data file">Save PNGs + data</button></div></section>'+
    '<details id="shotMapFiles"><summary>Open saved maps</summary><div class="shotMapRow"><select id="shotMapSaved" aria-label="Saved Shot Maps"><option value="">No saved maps yet</option></select><button id="shotMapOpenSaved" type="button">Open saved</button><button id="shotMapOpenFile" type="button">Open file</button><input id="shotMapFile" type="file" hidden accept=".json,application/json"></div></details>'+
    '<div id="shotMapNote" role="status"></div>'+
-   '<section id="shotMapReport" aria-label="Runout Report" hidden><div id="shotMapReportEmpty">Complete a shot to see its settings here.</div><ol id="shotMapReportLines"></ol></section>';
+   '<section id="shotMapReport" aria-label="Runout Report" hidden><div id="shotMapReportEmpty">Complete a shot to see its settings here.</div>'+
+   '<div id="shotMapReportGrid"><div class="shotMapDataTitle">Shot Map Data</div><table><thead><tr>'+HEADINGS.map(s=>'<th scope="col">'+s+'</th>').join('')+'</tr></thead><tbody id="shotMapReportLines"></tbody></table></div></section>';
   document.body.append(panel);
   byId('shotMapName').value=session.name;
   byId('shotMapClose').onclick=close;
@@ -396,7 +474,7 @@
  }
  root.BilliardsShotMap={
   begin(table,balls,set){return session.active?createTrace(table,balls,set,session.id):null;},
-  commit,include,paint,
+  commit,include,paint,report,withReport,
   hideFromTable(){
    if((!show&&!showBreak)||!run().length)return false;
    show=false;showBreak=false;update({persist:true});return true;
