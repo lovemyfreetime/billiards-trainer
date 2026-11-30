@@ -3,7 +3,9 @@
  'use strict';
  const CUE='#53f080',WHITE='#f8f7f0',STORE='billiards.trainer.shotMap.v1';
  const POCKETS={TL:1,TM:2,TR:3,BR:4,BM:5,BL:6};
- const HEADINGS=['Shot','Ball / result','Speed','Draw / follow','Side spin','Cue tip'];
+ const HEADINGS=[['Shot','Shot number'],['Ball/Pkt','Ball and pocket'],['Speed','Cue speed and diamond power'],
+  ['D/F','Draw or follow'],['L/R','Left or right spin'],['Tip','Cue-tip contact']];
+ const legacyDiamonds=new WeakMap();
 
  // Keep starts, finishes and all contact vertices. Simplify only the drawing
  // between them. Distance uses the original 600 Hz center positions in 3D.
@@ -71,6 +73,11 @@
     const n=Math.round(value*100);return n?(n<0?negative:positive)+' '+Math.abs(n)+'%':'0%';
    };
    const speed=stroke?stroke.speed.toFixed(2)+' m/s':'—';
+   let diamonds=stroke?.diamonds??null;
+   if(stroke&&diamonds==null&&root.billiardsShotMapBridge?.referenceDiamonds){
+    if(!legacyDiamonds.has(shot))legacyDiamonds.set(shot,root.billiardsShotMapBridge.referenceDiamonds(shot));
+    diamonds=legacyDiamonds.get(shot);
+   }
    const vertical=stroke?percent(stroke.follow,'Follow','Draw'):'—',side=stroke?percent(stroke.sideSpin,'Right','Left'):'—';
    const outcomes=[];
    if(!pots.some(p=>p.id>0))outcomes.push({id:shot.firstObjectId??null,label:shot.notShot?'Not shot':'Miss',pocket:null});
@@ -83,10 +90,18 @@
    const tip=stroke?.tip||(stroke?{sideR:.5*stroke.sideSpin/Math.max(1,Math.hypot(stroke.sideSpin,stroke.follow)),
     followR:.5*stroke.follow/Math.max(1,Math.hypot(stroke.sideSpin,stroke.follow))}:null);
    const result=outcomes.map(o=>o.id!=null&&o.id!==0?style(o.id,shot.set).label+' → '+o.label:o.label).join(' · ');
-   return {shot:shot.notShot?'Setup':offset+i+1,set:shot.set,outcomes,speed,vertical,side,tip,result,settings:[speed,vertical,side].join(' · ')};
+   return {shot:shot.notShot?'Setup':offset+i+1,set:shot.set,outcomes,speed,diamonds,vertical,side,tip,result,settings:[speed,vertical,side].join(' · ')};
   });
  }
- if(typeof module!=='undefined'&&module.exports){module.exports={createTrace,style,summary,report};return;}
+ function compactRow(row){
+  return {...row,speed:row.speed.replace(' m/s',''),
+   diamondLabel:Number.isFinite(row.diamonds)?'♦ '+row.diamonds.toFixed(1):'—',
+   vertical:row.vertical.replace(/^(Draw|Follow) /,s=>s[0]+' '),
+   side:row.side.replace(/^(Left|Right) /,s=>s[0]+' '),
+   outcomes:row.outcomes.map(o=>({...o,code:o.id===0?'Scr':o.pocket?'P'+o.pocket:o.label,
+    scratchPocket:o.id===0&&o.pocket?'P'+o.pocket:null}))};
+ }
+ if(typeof module!=='undefined'&&module.exports){module.exports={createTrace,style,summary,report,compactRow};return;}
 
  function paint(ctx,map,routes,scale=1){
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
@@ -127,8 +142,8 @@
   c.restore();
  }
  function withReport(w,h,rows,scale,table){
-  const cols=[59,119,67,86,70,43],width=cols.reduce((a,b)=>a+b,0),x0=w,header=62;
-  const rowHeight=row=>Math.max(32,row.outcomes.length*23+6);
+  const cols=[40,86,63,63,63,55],width=cols.reduce((a,b)=>a+b,0),x0=w,header=66;
+  const rowHeight=row=>Math.max(47,row.outcomes.length*40+6);
   const total=Math.max(h,header+rows.reduce((v,row)=>v+rowHeight(row),0));
   scale=Math.min(scale,8192/Math.max(total,w+width));
   const image=ui('canvas');image.width=Math.round((w+width)*scale);image.height=Math.round(total*scale);
@@ -137,28 +152,34 @@
   c.fillStyle='#142630';c.fillRect(x0,0,width,total);
   const boundaries=[x0];for(const d of cols)boundaries.push(boundaries.at(-1)+d);
   const mid=i=>(boundaries[i]+boundaries[i+1])/2;
-  c.fillStyle='#e7f3fa';c.font='700 19px system-ui';c.fillText('Shot Map Data',x0+10,25);
-  c.fillStyle='#284858';c.fillRect(x0,36,width,26);
-  c.fillStyle='#e0f2fc';c.font='650 11px system-ui';c.textAlign='center';c.textBaseline='middle';
-  HEADINGS.forEach((name,i)=>c.fillText(name,mid(i),49,cols[i]-5));
+  c.fillStyle='#e7f3fa';c.font='750 24px system-ui';c.fillText('Shot Map Data',x0+7,25);
+  c.fillStyle='#284858';c.fillRect(x0,32,width,header-32);
+  c.fillStyle='#e0f2fc';c.font='750 16px system-ui';c.textAlign='center';c.textBaseline='middle';
+  HEADINGS.forEach(([name],i)=>c.fillText(name,mid(i),i===2?43:49,cols[i]-4));
+  c.font='650 11px system-ui';c.fillStyle='#b9d0df';c.fillText('m/s',mid(2),58);
   let top=header;
-  for(const [i,row] of rows.entries()){
+  for(const [i,item] of rows.entries()){
+   const row=compactRow(item);
    const rh=rowHeight(row),y=top+rh/2;
    c.fillStyle=i%2?'#192f3b':'#203e4c';c.fillRect(x0,top,width,rh);
-   c.fillStyle='#edf7fc';c.font='600 11.5px system-ui';c.textAlign='center';
-   for(const [col,text] of [[0,Number.isInteger(row.shot)?'Shot '+row.shot:row.shot],[2,row.speed],[3,row.vertical],[4,row.side]])
-    c.fillText(text,mid(col),y,cols[col]-6);
+   c.fillStyle='#edf7fc';c.font='700 16px system-ui';c.textAlign='center';
+   for(const [col,text] of [[0,row.shot],[2,row.speed],[3,row.vertical],[4,row.side]])
+    c.fillText(text,mid(col),y-(col===2?9:0),cols[col]-4);
+   c.fillStyle='#81daff';c.fillText(row.diamondLabel,mid(2),y+9,cols[2]-4);
    c.textAlign='left';
-   row.outcomes.forEach(({id,label},k)=>{
-    const cy=y+(k-(row.outcomes.length-1)/2)*23,ball=id==null?null:root.BilliardsBallArt?.image(id,row.set);
-    if(ball)c.drawImage(ball,boundaries[1]+6,cy-11,22,22);
-    c.fillText(label,boundaries[1]+(ball?33:9),cy,cols[1]-(ball?37:13));
+   row.outcomes.forEach(({id,code,scratchPocket},k)=>{
+    const cy=y+(k-(row.outcomes.length-1)/2)*40,ball=id==null?null:root.BilliardsBallArt?.image(id,row.set);
+    if(ball)c.drawImage(ball,boundaries[1]+4,cy-18,36,36);
+    const x=boundaries[1]+(ball?43:6),max=cols[1]-(ball?47:10);
+    c.fillStyle=id===0?'#ffd6a9':'#edf7fc';
+    c.fillText(code,x,cy-(scratchPocket?8:0),max);
+    if(scratchPocket)c.fillText(scratchPocket,x,cy+8,max);
    });
-   if(row.tip)tipGlyph(c,mid(5),y,11,row.tip);
-   else {c.textAlign='center';c.fillText('—',mid(5),y);}
+   if(row.tip)tipGlyph(c,mid(5),y,20,row.tip);
+   else {c.fillStyle='#edf7fc';c.textAlign='center';c.fillText('—',mid(5),y);}
    top+=rh;
   }
-  c.beginPath();for(const x of boundaries){c.moveTo(x+.5,36);c.lineTo(x+.5,total);}
+  c.beginPath();for(const x of boundaries){c.moveTo(x+.5,32);c.lineTo(x+.5,top);}
   c.strokeStyle='#416173';c.lineWidth=1;c.stroke();
   return image;
  }
@@ -219,25 +240,36 @@
   return !!(first.layouts?.[last?'end':'start']||root.billiardsShotMapBridge?.hasHistoryLayout(first.key));
  }
  function renderReport(shots){
-  const rows=report(shots).map(row=>{
-   const tr=ui('tr'),number=ui('th','Shot '+row.shot),outcome=ui('td');
+  const rows=report(shots).map(item=>{
+   const row=compactRow(item);
+   const tr=ui('tr'),number=ui('th',String(row.shot)),outcome=ui('td');
+   number.setAttribute('aria-label','Shot '+row.shot);
    number.scope='row';outcome.className='shotMapOutcomes';
-   for(const {id,label,pocket} of row.outcomes){
-    const line=ui('div');line.className='shotMapOutcome';if(pocket)line.dataset.pocket=pocket;
+   for(const {id,label,pocket,code,scratchPocket} of row.outcomes){
+    const line=ui('div');line.className='shotMapOutcome';line.title=label;if(pocket)line.dataset.pocket=pocket;
     if(id!=null){
      const img=ui('img');img.src=root.BilliardsBallArt.url(id,row.set);
      img.alt=style(id,row.set).label;line.append(img);
     }
-    line.append(ui('span',label));outcome.append(line);
+    const text=ui('span',code);text.setAttribute('aria-label',label);
+    if(scratchPocket){text.append(ui('br'),document.createTextNode(scratchPocket));text.className='shotMapScratch';}
+    line.append(text);outcome.append(line);
    }
+   const speed=ui('td',row.speed),power=ui('span',row.diamondLabel);
+   speed.className='shotMapSpeed';speed.title=item.speed;
+   power.className='shotMapDiamond';
+   if(Number.isFinite(row.diamonds))power.setAttribute('aria-label',row.diamonds.toFixed(1)+' diamonds');
+   speed.append(power);
    const tip=ui('td');
    if(row.tip){
-    const badge=ui('canvas');badge.width=badge.height=44;badge.className='shotMapTip';
-    badge.setAttribute('role','img');badge.setAttribute('aria-label','Cue tip · '+row.vertical+' · '+row.side);
+    const badge=ui('canvas');badge.width=badge.height=84;badge.className='shotMapTip';
+    badge.setAttribute('role','img');badge.setAttribute('aria-label','Cue tip · '+item.vertical+' · '+item.side);
     badge.dataset.side=row.tip.sideR;badge.dataset.follow=row.tip.followR;
-    tipGlyph(badge.getContext('2d'),22,22,19,row.tip);tip.append(badge);
+    tipGlyph(badge.getContext('2d'),42,42,40,row.tip);tip.append(badge);
    }else tip.textContent='—';
-   tr.append(number,outcome,ui('td',row.speed),ui('td',row.vertical),ui('td',row.side),tip);
+   const vertical=ui('td',row.vertical),side=ui('td',row.side);
+   vertical.title=item.vertical;side.title=item.side;
+   tr.append(number,outcome,speed,vertical,side,tip);
    return tr;
   });
   byId('shotMapReportLines').replaceChildren(...rows);
@@ -425,7 +457,7 @@
    '<details id="shotMapFiles"><summary>Open saved maps</summary><div class="shotMapRow menuActionGrid"><select id="shotMapSaved" aria-label="Saved Shot Maps"><option value="">No saved maps yet</option></select><button id="shotMapOpenSaved" type="button">Open saved</button><button id="shotMapOpenFile" type="button">Open file</button><input id="shotMapFile" type="file" hidden accept=".json,application/json"></div></details>'+
    '<div id="shotMapNote" role="status"></div>'+
    '<section id="shotMapReport" aria-label="Runout Report" hidden><div id="shotMapReportEmpty">Complete a shot to see its settings here.</div>'+
-   '<div id="shotMapReportGrid"><div class="shotMapDataTitle">Shot Map Data</div><table><thead><tr>'+HEADINGS.map(s=>'<th scope="col">'+s+'</th>').join('')+'</tr></thead><tbody id="shotMapReportLines"></tbody></table></div></section>';
+   '<div id="shotMapReportGrid"><div class="shotMapDataTitle">Shot Map Data</div><table><thead><tr>'+HEADINGS.map(([name,label],i)=>'<th scope="col" title="'+label+'">'+name+(i===2?'<small>m/s</small>':'')+'</th>').join('')+'</tr></thead><tbody id="shotMapReportLines"></tbody></table></div></section>';
   document.body.append(panel);
   byId('shotMapName').value=session.name;
   byId('shotMapClose').onclick=()=>closeQuick();

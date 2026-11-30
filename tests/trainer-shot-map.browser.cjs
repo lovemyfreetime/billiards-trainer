@@ -76,8 +76,10 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert(plainSize[0]>450&&plainSize[1]>220);
 
   await map.getByRole('button',{name:'Start session',exact:true}).click();await map.waitFor({state:'hidden'});
+  const firstDiamonds=await page.evaluate(()=>billiardsTourBridge.strokeSnapshot(1).diamonds);
   await shoot();
   let data=await read();assert.equal(data.shots.length,1);
+  assert.equal(data.shots[0].stroke.diamonds,firstDiamonds);
   const [cue,six]=[0,6].map(id=>data.shots[0].routes.find(r=>r.id===id));
   assert.deepEqual(six.points[0],[1.27,.26]);assert.equal(six.pocket,'TM');assert(six.points.at(-1)[1]<0);
   assert(cue.distance>0);assert(!data.shots[0].routes.some(r=>r.id===14));
@@ -138,11 +140,21 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   await map.getByRole('button',{name:'Runout Report',exact:true}).click();
   const rows=map.locator('#shotMapReportLines tr');
   assert.equal(await rows.count(),2);
-  assert.deepEqual(await rows.locator('th').allTextContents(),['Shot 1','Shot 2']);
+  assert.deepEqual(await rows.locator('th').allTextContents(),['1','2']);
   assert.equal(await rows.nth(0).locator('.shotMapOutcome[data-pocket="2"] img').first().getAttribute('alt'),'Ball 6');
   assert.equal(await rows.nth(1).locator('.shotMapOutcome[data-pocket="5"] img').first().getAttribute('alt'),'Ball 14');
-  assert.match(await rows.nth(0).textContent(),/Pocket 2.*1.85 m\/s.*Draw 18%/);
-  assert.match(await rows.nth(1).textContent(),/Pocket 5.*1.92 m\/s.*Follow 12%/);
+  assert.match(await rows.nth(0).textContent(),/P2.*1.85.*D 18%/);
+  assert.match(await rows.nth(1).textContent(),/P5.*1.92.*F 12%/);
+  assert.deepEqual(await rows.locator('.shotMapDiamond').allTextContents(),data.shots.map(s=>'♦ '+s.stroke.diamonds.toFixed(1)));
+  const upgrades=await page.locator('#shotMapReportGrid').evaluate(grid=>{
+   const header=grid.querySelector('thead th'),ball=grid.querySelector('.shotMapOutcome img'),badge=grid.querySelector('.shotMapTip');
+   return [parseFloat(getComputedStyle(header).fontSize),ball.offsetWidth,badge.offsetWidth];
+  });
+  assert(upgrades[0]>=15&&upgrades[1]>=32&&upgrades[2]>=36,JSON.stringify(upgrades));
+  const legacyDiamonds=await page.evaluate(shots=>shots.map(shot=>{
+   delete shot.stroke.diamonds;return BilliardsShotMap.report([shot])[0].diamonds;
+  }),data.shots);
+  assert.deepEqual(legacyDiamonds,data.shots.map(s=>s.stroke.diamonds),'Legacy maps recover the same numbers from their saved calibration');
   assert.deepEqual(await rows.locator('canvas.shotMapTip').evaluateAll(es=>es.map(e=>[Number(e.dataset.side),Number(e.dataset.follow)])),
     data.shots.map(s=>[s.stroke.tip.sideR,s.stroke.tip.followR]));
   const styling=await rows.evaluateAll(es=>es.map(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e.cells[1]).borderLeftStyle]));
@@ -168,17 +180,20 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
    const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
    const c=canvas.getContext('2d');c.drawImage(bmp,0,0);
    const p=c.getImageData(0,0,bmp.width,bmp.height).data;
-   let object=0,cue=0,chart=0;
+   let object=0,cue=0,chart=0,power=0,headerWidth=0,headerLine=0;
    for(let i=0;i<p.length;i+=4){
+    if(i&&i/4%bmp.width===0){headerWidth=Math.max(headerWidth,headerLine);headerLine=0;}
     if(Math.abs(p[i]-25)<4&&Math.abs(p[i+1]-137)<4&&Math.abs(p[i+2]-82)<4)object++;
     if(Math.abs(p[i]-83)<4&&Math.abs(p[i+1]-240)<4&&Math.abs(p[i+2]-128)<4)cue++;
-    if(p[i]===40&&p[i+1]===72&&p[i+2]===88)chart++;
+    if(p[i]===40&&p[i+1]===72&&p[i+2]===88){chart++;headerLine++;}
+    if(p[i]===129&&p[i+1]===218&&p[i+2]===255)power++;
    }
-   return {object,cue,chart};
+   return {object,cue,chart,power,headerWidth};
   },buffer.toString('base64'));
   const [plain,pockets,withCue]=await Promise.all(images.map(statsFor));
   assert(infoSize[0]>plainSize[0]&&plain.chart>200&&pockets.object>plain.object+5&&pockets.cue===plain.cue&&withCue.cue>pockets.cue+5,
     JSON.stringify({infoSize,plainSize,plain,pockets,withCue}));
+  assert(plain.power>5&&plain.headerWidth>340&&plain.headerWidth<=370,JSON.stringify(plain));
   assert.deepEqual(await page.evaluate(()=>({balls:billiardsTourBridge.capture().state.balls,view:BilliardsClipView.captureView()})),beforeSave);
   if(process.env.SHOT_MAP_EXPORT_STILL)await require('node:fs/promises').writeFile(process.env.SHOT_MAP_EXPORT_STILL,images[2]);
   console.log('Verified the three PNGs separately, the 3D report panel, and the unchanged live layout and camera.');
@@ -189,6 +204,8 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
   assert.equal(saved.shots[1].layouts.start.state.speed,1.92);
   assert.deepEqual(saved.report.filter(row=>row.outcomes.some(o=>o.id===6&&o.pocket===2)).map(row=>row.shot),[1]);
   assert.deepEqual(saved.report.map(row=>row.tip),data.shots.map(s=>s.stroke.tip));
+  assert.deepEqual(saved.report.map(row=>row.diamonds),data.shots.map(s=>s.stroke.diamonds));
+  assert.deepEqual(saved.shots.map(s=>s.stroke.diamonds),data.shots.map(s=>s.stroke.diamonds));
   await page.waitForFunction(()=>document.getElementById('shotMapNote').textContent.includes('Available under saved maps'));
   await page.locator('#shotMapStartLayout').click();
   const positions=()=>page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>[b.id,b.x,b.y]));

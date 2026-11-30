@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {createTrace,summary,report}=require('../trainer-shot-map.js');
+const {createTrace,summary,report,compactRow}=require('../trainer-shot-map.js');
 const cue={id:0,x:0,y:0,z:.03},stripe={id:14,x:1,y:0,z:.03},stationary={id:8,x:2,y:1,z:.03};
 const table={L:2,W:1,R:.03};
 const trace=createTrace(table,[cue,stripe,stationary],'classic','test');
@@ -17,7 +17,7 @@ assert(Math.abs(stats.cue-1.6)<1e-12);assert.equal(stats.object,1.2);assert.equa
 assert.equal(stats.balls[0].color,'#53f080');assert.equal(stats.balls[1].stripe,true);
 console.log('PASS raw 3D distance, exact contact vertices, pocket endpoint, stationary ball exclusion and full-session totals');
 
-const pot=trace.finish({speed:1.85,follow:-.25,sideSpin:.31},[{id:14,pocket:'BM',t:1},{id:6,pocket:'TL',t:.9}]);
+const pot=trace.finish({speed:1.85,diamonds:13.25,follow:-.25,sideSpin:.31},[{id:14,pocket:'BM',t:1},{id:6,pocket:'TL',t:.9}]);
 const lines=report([pot,{...result,pockets:[],firstObjectId:14,stroke:{speed:2.2,follow:.4,sideSpin:-.16}},
   {...result,pockets:[{id:0,pocket:'TR'}],stroke:{speed:.85,follow:0,sideSpin:0}}]);
 assert.deepEqual(lines.map(r=>[r.shot,r.result,r.settings]),[
@@ -28,6 +28,10 @@ assert.deepEqual(lines.map(r=>[r.shot,r.result,r.settings]),[
 assert.deepEqual(lines[0].outcomes.map(o=>[o.id,o.pocket]),[[6,1],[14,5]]);
 assert.deepEqual(lines[1].tip,{sideR:-.08,followR:.2});
 assert.equal(report([pot],7)[0].shot,8);
+const compact=lines.map(compactRow);
+assert.deepEqual([compact[0].speed,compact[0].diamondLabel,compact[0].vertical,compact[0].side],['1.85','♦ 13.3','D 25%','R 31%']);
+assert.deepEqual([compact[1].diamondLabel,compact[1].vertical,compact[1].side],['—','F 40%','L 16%']);
+assert.deepEqual(compact.map(row=>row.outcomes.map(o=>[o.code,o.scratchPocket])),[[['P1',null],['P5',null]],[['Miss',null]],[['Miss',null],['Scr','P3']]]);
 console.log('PASS chronological report for multiple pots, a miss, a scratch and both spin directions');
 
 const packages=require('../trainer-shot-map-package.js'),layoutFiles=require('../trainer-layout-files.js');
@@ -62,9 +66,12 @@ assert.equal(packages.parse(JSON.stringify({...file,shots:[legacyBreak]})).shots
 assert.equal(packages.parse(JSON.stringify(packages.create('Rack',[{...legacyBreak,breakShot:false}],[],false))).shots[0].breakShot,false);
 console.log('PASS packed-rack validation, non-break distinction and compatible saved break tags');
 
-const recorded={...shot,firstObjectId:6,stroke:{...shot.stroke,tip:{sideR:.17,followR:-.09}}};
+const recorded={...shot,firstObjectId:6,stroke:{...shot.stroke,diamonds:9.1234,tip:{sideR:.17,followR:-.09}}};
 const fromDisk=packages.parse(JSON.stringify({...file,shots:[recorded]})).shots[0];
 assert.equal(fromDisk.firstObjectId,6);
 assert.deepEqual(report([fromDisk])[0].tip,{sideR:.17,followR:-.09});
+assert.equal(report([fromDisk])[0].diamonds,9.1234);
+assert.equal(loaded.shots[0].stroke.diamonds,undefined);
+for(const diamonds of [-1,'16.0'])assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...recorded,stroke:{...recorded.stroke,diamonds}}]})),/Invalid diamond power/);
 assert.throws(()=>packages.parse(JSON.stringify({...file,shots:[{...recorded,stroke:{...recorded.stroke,tip:{sideR:2,followR:0}}}]})),/Invalid cue-tip/);
 console.log('PASS exact executed tip and contact ball survive package round trip');

@@ -2162,8 +2162,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./trainer-shot-budget.js?v=simultaneous-contacts"></script>
 <script src="./trainer-training-ball.js?v=1"></script>
 <script src="./trainer-ball-art.js?v=3"></script>
-<script src="./trainer-shot-map-package.js?v=triple-1"></script>
-<script src="./trainer-shot-map.js?v=capture-inline-1"></script>
+<script src="./trainer-shot-map-package.js?v=power-report-1"></script>
+<script src="./trainer-shot-map.js?v=power-report-1"></script>
 <script src="./trainer-pocket-entry.js?v=2"></script>
 <script src="./trainer-aim-zones.js?v=8"></script>
 <script src="./trainer-shot-chance.js?v=2"></script>
@@ -5551,7 +5551,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     //
     // The table's current rolling/sliding friction and rail rebound settings are
     // used, so the scale follows table calibration instead of being a fixed lookup.
-    function rollingPowerReferenceDistance(v0) {
+    function rollingPowerReferenceDistance(v0, state=S) {
         // Calibrated teaching reference using the SAME sliding/rolling logic as the
         // live simulator, including cushion rebound and retained ball spin after a
         // rail hit.  The old v1.8 shortcut assumed the ball began already rolling and
@@ -5566,15 +5566,15 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         // This matches the user's physical teaching convention: 8 diamonds is the
         // first end-rail contact, and any rebound adds diamonds beyond 8.
         const g = APK.gravity;
-        const R = Math.max(0.001, S.ballR);
-        const L = Math.max(R * 4, S.tableL);
-        const muR = Math.max(1e-6, S.muRoll);
-        const muS = Math.max(1e-6, S.muSlide);
-        const e = clamp(S.railRest, 0, 1);
+        const R = Math.max(0.001, state.ballR);
+        const L = Math.max(R * 4, state.tableL);
+        const muR = Math.max(1e-6, state.muRoll);
+        const muS = Math.max(1e-6, state.muSlide);
+        const e = clamp(state.railRest, 0, 1);
         const dt = 1 / 600;
         let x = L - R;
         let vx = -Math.max(0, v0);
-        const carom = S.tableType === 'carom' ? window.BilliardsInternational.tables.carom : null;
+        const carom = state.tableType === 'carom' ? window.BilliardsInternational.tables.carom : null;
         const referenceBall = carom ? {vx:0,vy:0,wx:0,wy:0,wz:0} : null;
         let wy = 0; // center-ball hit begins with no rolling spin
         let travel = 0;
@@ -5618,7 +5618,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                         referenceBall.vx = vx;
                         referenceBall.wy = wy;
                     }
-                    if (carom && window.BilliardsInternational.caromRebound(referenceBall,normal,0,R,carom.nose,e,S.railTang)) {
+                    if (carom && window.BilliardsInternational.caromRebound(referenceBall,normal,0,R,carom.nose,e,state.railTang)) {
                         vx = referenceBall.vx;
                         wy = referenceBall.wy;
                     } else vx = -e * vx;
@@ -5680,9 +5680,9 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         }
         return {table:shotBudgetFeelCache.table,speed:S.speed,diamonds:rollingPowerReferenceDistance(S.speed)/(S.tableL/8)};
     }
-    function powerFeel() {
-        const d = rollingPowerReferenceDistance(S.speed);
-        const diamond = S.tableL / 8;
+    function powerFeel(state=S) {
+        const d = rollingPowerReferenceDistance(state.speed,state);
+        const diamond = state.tableL / 8;
         const diamonds = d / diamond;
         const tableLengths = diamonds / 8;
         const lagFraction = diamonds / 16; // 16 diamonds = traditional two-table-length lag reference
@@ -6211,7 +6211,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             ...(makeFrames&&training?{cueOrientation}:{}),
             ...(collisionEvents ? {collisionEvents} : {}),
             ...(shotMap ? {shotMap:shotMap.finish({
-                speed:S.speed,follow:S.follow,sideSpin:S.sideSpin,
+                speed:S.speed,diamonds:powerFeel().diamonds,follow:S.follow,sideSpin:S.sideSpin,
                 tip:{sideR:shotSide*PHYSICS_MODEL.maxTipOffsetR,followR:shotFollow*PHYSICS_MODEL.maxTipOffsetR}
             },pocketEvents,firstBallContact?.objId??null)} : {}),
             ...(trace ? {jawEvents,endTime:simTime,
@@ -11128,6 +11128,14 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function mapHistoryIndex(key){return key?runHistory.findIndex(h=>h.shotMapKey===key)-1:-1;}
     window.billiardsShotMapBridge={
         table:pocketModel,redraw:draw,busy:()=>!!animation||!!window.BilliardsShotRecorder?.busy,
+        referenceDiamonds(shot){
+            const start=shot.layouts?.start,settings=start?.state,layout=start?.layout;
+            if(!settings||!layout||!shot.table||!shot.stroke)return null;
+            const {L:tableL,R:ballR,type:tableType}=shot.table,{railRest,railTang}=settings;
+            const muRoll=layout.muRoll??settings.muRoll,muSlide=layout.muSlide??settings.muSlide;
+            if(![muRoll,muSlide,railRest].every(Number.isFinite)||tableType==='carom'&&!Number.isFinite(railTang))return null;
+            return powerFeel({speed:shot.stroke.speed,tableL,ballR,tableType,muRoll,muSlide,railRest,railTang}).diamonds;
+        },
         hasHistoryLayout(key){const i=mapHistoryIndex(key);return i>=0&&!!undoStack[i];},
         historyLayouts(key){const i=mapHistoryIndex(key);return i>=0&&undoStack[i]?{start:captureShotMapLayout(undoStack[i]),end:captureShotMapLayout(runHistory[i+1])}:null;},
         captureStills(raw,mode,maps,rows){
@@ -11146,7 +11154,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 const withStroke=mode==='stroke'||mode==='stroke-current';
                 if(withStroke&&!rows.length){
                     rows=window.BilliardsShotMap.report([{set:S.ballSet,routes:[],notShot:true,stroke:{
-                        speed:S.speed,follow:S.follow,sideSpin:S.sideSpin,tip:effectiveTipOffsetValues(S.sideSpin,S.follow)
+                        speed:S.speed,diamonds:powerFeel().diamonds,follow:S.follow,sideSpin:S.sideSpin,tip:effectiveTipOffsetValues(S.sideSpin,S.follow)
                     }}]);
                 }
                 const table=pocketModel();
@@ -15267,7 +15275,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
   <script src="./trainer-3d.js?v=shot-map-png-1"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=native-parity-1">
-  <link rel="stylesheet" href="./trainer-shot-map.css?v=capture-inline-1">
+  <link rel="stylesheet" href="./trainer-shot-map.css?v=power-report-1">
   <script src="./trainer-workspace.js?v=map-clear-1"></script>
   <link rel="stylesheet" href="./trainer-player-view.css?v=1">
   <script src="./trainer-player-view.js?v=shot-2-view"></script>

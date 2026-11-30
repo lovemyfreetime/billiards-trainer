@@ -39,23 +39,26 @@
 #shotMapReport { margin-top:6px; padding-top:3px; border-top:1px solid #416173; }
 #shotMapReportEmpty { padding:5px 0; color:#b9d0df; }
 #shotMapReportGrid { overflow-x:auto; }
-.shotMapDataTitle { font-weight:750; padding:6px 2px; }
-#shotMapReportGrid table { width:100%; min-width:336px; border-collapse:collapse; table-layout:fixed; font:600 11px/1.2 system-ui,sans-serif; }
-#shotMapReportGrid :is(th,td) { padding:4px 2px; border:1px solid #416173; text-align:center; }
+.shotMapDataTitle { font-size:21px; font-weight:750; padding:6px 2px; }
+#shotMapReportGrid table { width:100%; border-collapse:collapse; table-layout:fixed; font:700 14px/1.12 system-ui,sans-serif; }
+#shotMapReportGrid :is(th,td) { padding:4px 1px; border:1px solid #416173; text-align:center; overflow-wrap:anywhere; }
 #shotMapReportGrid thead { background:#284858; color:#e0f2fc; }
-#shotMapReportGrid thead th:nth-child(1) { width:13%; }
-#shotMapReportGrid thead th:nth-child(2) { width:25%; }
-#shotMapReportGrid thead th:nth-child(3) { width:15%; }
-#shotMapReportGrid thead th:nth-child(4) { width:18%; }
+#shotMapReportGrid thead th { font-size:15px; font-weight:800; }
+#shotMapReportGrid thead small { display:block; color:#b9d0df; font-size:10px; }
+#shotMapReportGrid thead th:nth-child(1) { width:11%; }
+#shotMapReportGrid thead th:nth-child(2) { width:24%; }
+#shotMapReportGrid thead th:nth-child(3) { width:17%; }
+#shotMapReportGrid thead th:nth-child(4) { width:16%; }
 #shotMapReportGrid thead th:nth-child(5) { width:16%; }
 #shotMapReportGrid tbody tr:nth-child(odd) { background:#203e4c; }
 #shotMapReportGrid tbody tr:nth-child(even) { background:#192f3b; }
-#shotMapReportGrid tbody th { white-space:nowrap; }
 #shotMapReportGrid tbody th,#shotMapReportGrid tbody td { font-variant-numeric:tabular-nums; }
-#shotMapReportGrid .shotMapOutcomes { padding-left:4px; }
-.shotMapOutcome { display:flex; align-items:center; gap:2px; text-align:left; min-height:20px; }
-.shotMapOutcome img { width:20px; height:20px; flex:none; }
-.shotMapTip { display:block; width:29px; height:29px; margin:auto; }
+#shotMapReportGrid .shotMapOutcomes { padding-inline:2px; }
+.shotMapOutcome { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:2px; min-height:34px; }
+.shotMapOutcome img { width:32px; height:32px; flex:none; }
+.shotMapScratch { color:#ffd6a9; font-size:12px; }
+.shotMapDiamond { display:block; color:#81daff; font-size:13px; }
+.shotMapTip { display:block; width:min(38px,100%); height:auto; margin:auto; }
 #shotMapImageVariants { margin-top:4px; color:#b9d0df; font-size:11px; }
 
 .shotMapExport { margin-top:7px; padding-top:6px; border-top:1px solid #416173; }
@@ -80,10 +83,6 @@
 #panel #trainerShotMap .shotMapSessionActions { grid-template-columns:repeat(auto-fit,minmax(80px,1fr)); }
 #panel #trainerShotMap :is(select,input[type=text]) { min-height:42px; }
 #panel #trainerShotMap #shotMapSaved { grid-column:1/-1; width:100%; }
-#panel #shotMapReportGrid table { min-width:0; }
-#panel #shotMapReportGrid tbody th { white-space:normal; }
-#panel #shotMapReportGrid .shotMapOutcome { flex-wrap:wrap; }
-#panel #shotMapReportGrid .shotMapTip { width:24px; height:24px; }
 @media(max-height:440px) {
  #trainerShotMap { padding:7px 8px; }
  #trainerShotMap .shotMapRow { margin-top:4px; }

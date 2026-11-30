@@ -67,6 +67,10 @@
    const raw=s.stroke,stroke=raw==null?null:{speed:raw.speed,follow:raw.follow,sideSpin:raw.sideSpin};
    if(stroke&&(![stroke.speed,stroke.follow,stroke.sideSpin].every(Number.isFinite)||stroke.speed<0||stroke.speed>7||
       Math.abs(stroke.follow)>1||Math.abs(stroke.sideSpin)>1))throw Error('Invalid stroke settings.');
+   if(stroke&&raw.diamonds!=null){
+    if(!Number.isFinite(raw.diamonds)||raw.diamonds<0)throw Error('Invalid diamond power.');
+    stroke.diamonds=raw.diamonds;
+   }
    if(stroke&&raw.tip!=null){
     const {sideR,followR}=raw.tip;
     if(!Number.isFinite(sideR)||!Number.isFinite(followR)||Math.hypot(sideR,followR)>.8)throw Error('Invalid cue-tip position.');

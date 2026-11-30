@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "1587d65c0e4817953da4e4db548e7bfc2108da796a988fb8bd4a005f58fec8e8",
-  "sequence": 1796008572,
+  "version": "2fce330bad2e3eaf856d9e1eb827f8c7043810abe931e50d216a221b2158f188",
+  "sequence": 1796009486,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -3785,8 +3785,8 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "9c5f6fb6c2fbcd9a566c1851ee68bb173cf908492ce47ccd932b9ca41a0794ef",
-      "length": 1035323
+      "sha256": "5a28112bd62b7369a4cda5eb9d534cc5c6fcc9572057335f748afdf2cabce4f0",
+      "length": 1036089
     },
     "install/android/index.html": {
       "sha256": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
@@ -3885,7 +3885,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "f28d8ca8bfefe0df47242dfc303db066faf3240fa811360810ac567c1656b75a",
+      "sha256": "3e12d6ea0e176b5e471ad4f5096eae2cd1858f99b6424a81df71753cbb027dc1",
       "length": 166636
     },
     "phone-play.css": {
@@ -5553,7 +5553,7 @@
       "length": 2461
     },
     "service-worker.js": {
-      "sha256": "38f4bc1e9f25364d574549a1f0b090c16ac0a7c19582082e76fd2f4d0ebe0ade",
+      "sha256": "f9085aadd7c6a85b53223358666e2f56e9a4fdee7a752cdc8a6a8b3ca9ab676c",
       "length": 7934
     },
     "shot-clock-dial.webp": {
@@ -5721,16 +5721,16 @@
       "length": 4072
     },
     "trainer-shot-map-package.js": {
-      "sha256": "1410a59e3801ccec9bdc84a0d22eb0aa381c8608552386c7eabb44dd571aafd9",
-      "length": 6101
+      "sha256": "68b5ad06b3c2b5a2c06c347417546559957f77fe9b474a0e75e68bc35dc32017",
+      "length": 6268
     },
     "trainer-shot-map.css": {
-      "sha256": "7f4945170a9691361087abf8889fd59b72275a2c4ba57900b6fc49b02b466bbc",
-      "length": 5688
+      "sha256": "275671d2f5fa18d7c5febfa8be0dd79306f087db4b7d3ad3e2a115bb4308404c",
+      "length": 5721
     },
     "trainer-shot-map.js": {
-      "sha256": "aa74aa76e53598de9e25f2f4632e2436076d6de47455c63773dc40e4bc21e123",
-      "length": 30165
+      "sha256": "a0211652569a5a90b06430f2f9d1bfd5bc58e88ff1a854af62d28eae71f13909",
+      "length": 32134
     },
     "trainer-shot-recorder.js": {
       "sha256": "788915969afd4b7d3f2eff43d92ac6930b4579f8b91af252d785c0106ef8a7cc",
