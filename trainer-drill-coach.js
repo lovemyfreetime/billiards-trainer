@@ -4,8 +4,7 @@ const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab'
 const stage=document.getElementById('stageWrap');
 if(!stage)return;
 let lesson,layout,actions,startIndex=0,expanded=false,aids=true,loadingStart=false,placing=false;
-let layer,paint,panel,detail,heading,next,minimize,reset,aidsButton,returnButton,metrics,tip,rows,meter,placeButton,placeStatus,respot;
-let signature='';
+let layer,paint,panel,detail,heading,next,minimize,reset,aidsButton,returnButton,nextLesson,metrics,tip,rows,guideKey,guideText,meter,placeButton,placeStatus,respot;
 let clothKey='';
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;};
 function btn(text,fn,label){
@@ -42,6 +41,11 @@ function dismissOutside(event){
  }
  if(expanded&&lesson&&event.isPrimary!==false&&!event.composedPath().includes(panel))setExpanded(false);
 }
+function leaveLesson(move){
+ const go=actions?.[move],index=startIndex;
+ if(!go||root.billiardsTourBridge?.snapshot().busy)return;
+ close();go(index);
+}
 function build(){
  if(layer)return;
  layer=el('div','drillCoachLayer');layer.hidden=true;
@@ -54,9 +58,13 @@ function build(){
  minimize=btn('−',()=>setExpanded(false,true),'Minimize lesson text');minimize.title='Minimize lesson text';
  minimize.classList.add('drillCoachMinimize');minimize.setAttribute('aria-controls','drillCoachDetails');minimize.hidden=true;
  const x=btn('×',close,'Close lesson coaching');x.title='Close lesson coaching';x.classList.add('drillCoachClose');
- header.append(heading,next,minimize,x);
+ returnButton=btn('↩ Lesson',()=>leaveLesson('onReturn'),'Return to Learning Lab lesson');
+ returnButton.title='Return to this lesson and position';returnButton.classList.add('drillCoachReturn');
+ header.append(heading,next,returnButton,minimize,x);
  detail=el('div','drillCoachDetails');detail.id='drillCoachDetails';detail.hidden=true;
  rows=el('div','drillCoachCopy');
+ guideKey=el('details','drillCoachGuideKey');guideText=el('div','drillCoachGuideText');
+ guideKey.append(el('summary','','Reading the guides'),guideText);
  metrics=el('span','drillCoachMetrics');
  tip=el('canvas','drillCoachTip');tip.width=80;tip.height=80;tip.setAttribute('role','img');
  const stroke=el('div','drillCoachShot');stroke.append(tip,metrics);
@@ -64,21 +72,22 @@ function build(){
  const controls=el('div','drillCoachActions');
  reset=btn('Reset position',()=>load(startIndex));
  aidsButton=btn('Hide table aids',()=>{aids=!aids;draw();root.Billiards3D?.refreshLessonAids?.();});
- returnButton=btn('Learning Lab',()=>{const go=actions?.onLibrary;close();go?.();},'Return to Learning Lab');
+ nextLesson=btn('Next lesson ›',()=>leaveLesson('onNext'),'Next Learning Lab lesson');
  placeButton=btn('Place cue ball',()=>setPlacement(!placing));placeButton.hidden=true;
  placeStatus=el('p','drillCoachPlacement');placeStatus.setAttribute('role','status');placeStatus.hidden=true;
  respot=btn('Respot object balls',()=>{
   setPlacement(false,root.billiardsTourBridge.respotLessonObjects(lesson.number,layout.balls.filter(b=>b.id!==0))||'Object balls respotted. Your cue-ball leave is unchanged.');
  });respot.hidden=true;
- controls.append(reset,aidsButton,placeButton,respot,returnButton);
- detail.append(rows,stroke,meter,controls,placeStatus);
+ controls.append(reset,aidsButton,placeButton,respot,nextLesson);
+ detail.append(rows,stroke,meter,controls,placeStatus,guideKey);
  panel.append(header,detail);layer.append(paint,panel);stage.append(layer);
  document.addEventListener('pointerdown',dismissOutside,true);
  document.addEventListener('keydown',event=>{if(placing&&event.key==='Escape'){setPlacement(false);event.stopImmediatePropagation();event.preventDefault();}},true);
 }
 function refreshCopy(){
- heading.textContent='#'+lesson.number+' · '+lesson.title;
- const copy=[['Focus',lesson.focus],['What',lesson.what],['How',lesson.how],['Why',lesson.why],['Try this',lesson.hint],...(lesson.seed?[['Starting stroke',lesson.seed]]:[]),...(lesson.proTip?[['Pro Tips',lesson.proTip]]:[]),...(lesson.adaptation?[['About this setup',lesson.adaptation]]:[])];
+ const rewrite=lesson.rewritten;
+ heading.textContent='#'+lesson.number+' · '+(rewrite?.title||lesson.title);
+ const copy=rewrite?[['Shot',rewrite.shot],['Coach',rewrite.coach]]:[['Focus',lesson.focus],['What',lesson.what],['How',lesson.how],['Why',lesson.why],['Try this',lesson.hint],...(lesson.proTip?[['Pro Tips',lesson.proTip]]:[])];
  const markers=[...new Set(lesson.guides.filter(g=>g.shape==='label').map(g=>g.text))];
  if(lesson.guides.some(g=>g.shape==='zone'&&g.role==='leave'))markers.push('Purple shading shows the cue-ball leave zone.');
  if(lesson.ballInHand)copy.push(['Ball in hand','The white ball starts in a suggested spot. Use Place cue ball to choose your own start without moving the object balls.']);
@@ -87,9 +96,16 @@ function refreshCopy(){
  if(lesson.guides.some(g=>g.role==='landing'))markers.push('The purple circle is the scoring target. The cyan ring is the predicted finish.');
  if(lesson.guides.some(g=>g.role==='objectZone'))markers.push('Orange shading is the object-ball target.');
  if(lesson.requiredPocket)markers.push('Use the marked corner for every pot in this start.');
- if(markers.length)copy.push(['Table aids',markers.join(' · ')]);
- copy.push(['Reading the guides',root.BilliardsDrillVisuals.styles[lesson.visuals]]);
+ const legend=root.BilliardsDrillVisuals.styles[lesson.visuals];
+ guideKey.hidden=!rewrite;guideKey.open=false;
+ if(rewrite){
+  guideText.replaceChildren(...[markers.join(' · '),legend].filter(Boolean).map(s=>el('p','',s)));
+ }else{
+  if(markers.length)copy.push(['Table aids',markers.join(' · ')]);
+  copy.push(['Reading the guides',legend]);
+ }
  rows.replaceChildren(...copy.map(([title,body])=>{const row=el('p');row.append(el('b','',title+' · '),document.createTextNode(body));return row;}));
+ updateTip(lesson.recommendation);
  meter.replaceChildren();meter.hidden=!Number.isFinite(lesson.difficulty);
  if(!meter.hidden){
   const gauge=el('meter');gauge.max=10;gauge.value=lesson.difficulty;gauge.setAttribute('aria-label','Estimated lesson difficulty');
@@ -106,7 +122,7 @@ function load(index){
 }
 function open(coach,initial,positions={}){
  build();setPlacement(false);lesson=coach;layout=initial;actions=positions;expanded=false;aids=true;
- startIndex=positions.index||0;signature='';clothKey='';refreshCopy();draw();root.Billiards3D?.refreshLessonAids?.();
+ startIndex=positions.index||0;clothKey='';refreshCopy();draw();root.Billiards3D?.refreshLessonAids?.();
 }
 function close(){
  const wasOpen=!!lesson;
@@ -114,12 +130,13 @@ function close(){
  if(layer)layer.hidden=true;
  if(wasOpen)root.Billiards3D?.refreshLessonAids?.();
 }
-function updateTip(f){
- const offset=(n,pos,neg,zero)=>n>.005?Math.round(n*100)+'% '+pos:n<-.005?Math.round(-n*100)+'% '+neg:zero;
- const {follow,side,sideR,followR}=f.tip;
- const value='Live '+f.speed.toFixed(2)+' m/s · '+offset(follow,'follow','draw','level')+' · '+offset(side,'right','left','no side');
- if(signature===value)return;
- signature=value;metrics.textContent=value;tip.setAttribute('aria-label','Current cue-tip position. '+value);
+function updateTip(r){
+ metrics.textContent=root.BilliardsDrillStrokes.format(r,!!lesson.rewritten);
+ tip.hidden=!r;
+ if(!r)return;
+ tip.setAttribute('aria-label','Recommended cue-tip position');
+ const limit=.50/Math.max(1,Math.hypot(r.sideSpin,r.follow));
+ const sideR=r.sideSpin*limit,followR=r.follow*limit;
  const c=tip.getContext('2d');
  c.clearRect(0,0,80,80);c.fillStyle='#f3fafd';c.beginPath();c.arc(40,40,35,0,2*Math.PI);c.fill();
  c.strokeStyle='#77939e';c.lineWidth=1.5;c.beginPath();c.moveTo(10,40);c.lineTo(70,40);c.moveTo(40,10);c.lineTo(40,70);c.stroke();
@@ -134,7 +151,8 @@ function draw(){
  const flat=!root.Billiards3D?.active;
  layer.hidden=false;paint.hidden=!flat||!f.guides||!aids||f.busy||!f.showTable;detail.hidden=!expanded;minimize.hidden=!expanded;
  heading.setAttribute('aria-expanded',String(expanded));
- next.hidden=actions.count<2;next.disabled=reset.disabled=placeButton.disabled=respot.disabled=f.busy;
+ next.hidden=actions.count<2;returnButton.hidden=!actions.onReturn;nextLesson.hidden=!actions.onNext;
+ next.disabled=reset.disabled=placeButton.disabled=respot.disabled=returnButton.disabled=nextLesson.disabled=f.busy;
  respot.hidden=!lesson.respot;
  placeButton.hidden=!lesson.ballInHand;
  if(f.busy&&placing)setPlacement(false);
@@ -145,7 +163,6 @@ function draw(){
  aidsButton.disabled=!f.guides;
  aidsButton.textContent=f.guides?(aids?'Hide':'Show')+' table aids':'Guides are off';
  aidsButton.setAttribute('aria-pressed',String(f.guides&&aids));
- if(expanded)updateTip(f);
  if(paint.hidden)return;
  const w=stage.clientWidth,h=stage.clientHeight;
  if(w<100||h<55)return;

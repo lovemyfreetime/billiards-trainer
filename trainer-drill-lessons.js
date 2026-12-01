@@ -1,5 +1,7 @@
 (function(root){
 'use strict';
+const rewrite=typeof module==='object'&&module.exports?require('./trainer-drill-rewrite.js'):root.BilliardsDrillRewrite;
+const strokes=typeof module==='object'&&module.exports?require('./trainer-drill-strokes.js'):root.BilliardsDrillStrokes;
 const editorial=typeof module==='object'&&module.exports?require('./trainer-drill-editorial.js'):root.BilliardsDrillEditorial;
 const recovery=typeof module==='object'&&module.exports?require('./trainer-drill-recovery.js'):root.BilliardsDrillRecovery;
 const visuals=typeof module==='object'&&module.exports?require('./trainer-drill-visuals.js'):root.BilliardsDrillVisuals;
@@ -212,17 +214,20 @@ function available(d){
 function coaching(d,v){
  const {variants,...base}=content(d);
  const c=v.labTip?{...base,...v.labCopy,proTip:v.labTip,adaptation:v.labNote||base.adaptation}:base;
- const guides=v.guides||[],restored=updates(number(d));
+ const guides=v.guides||[],restored=updates(number(d)),strokeIndex=variants.indexOf(v);
+ const recommendation=start=>strokes.forPosition(number(d),strokeIndex,start);
+ const rewritten=rewrite.copy(number(d),strokeIndex);
  const kind=v.visuals||restored?.profile||visuals.profile(d);
  const rule={visuals:kind,ballInHand:!!v.ballInHand,rotation:restored?.rotation??(d.skill==='Nine-ball pattern'||d.catalog==='papus'&&d.sourceId>=161&&d.sourceId<=168),
   group:restored?.group,respot:!!v.respot,objectTarget:v.objectTarget,pairs:v.pairs,routeBall:v.routeBall||(d.skill==='Object-ball bank'?'object':/Cue-ball kick|Cushion route|Sidespin and rail response/.test(d.skill)?'cue':null)};
  if(d.id==='papus-1'||d.id==='papus-9'){
   const [[,x,y],[,bx,by]]=v.balls;
   const sy=by+.045;
-  return {...c,...rule,start:{speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0},aim:[bx,sy],
+  const start={speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0};
+  return {...c,...rule,rewritten,start,recommendation:recommendation(null),aim:[bx,sy],
    seed:'Try 1.45 m/s · center tip',guides:[path('route',[x,y],[bx,sy]),path('target',[bx,by],[.5,.012]),ring(bx,sy,.010,'contact')]};
  }
- return {...c,...rule,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed,requiredPocket:v.requiredPocket};
+ return {...c,...rule,rewritten,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed,requiredPocket:v.requiredPocket,recommendation:recommendation(v.start)};
 }
 const api={number,content,baseContent,baseLead,coaching,lead,isLead,collection,available};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;

@@ -108,8 +108,9 @@ function mount(container,onSent){
  });
  preview.addEventListener('cancel',e=>{e.preventDefault();if(isLesson()||preview.dataset.screen==='catalog')showHub(true);else close();});
  preview.addEventListener('pointerdown',e=>{
-  if(!isLesson()||e.isPrimary===false||e.button!==0||e.target.closest('select,input,textarea'))return;
+  if(e.isPrimary===false||e.button!==0)return;
   suppressSwipeClick=0;handledTap=null;
+  if(!isLesson()||e.target.closest('select,input,textarea'))return;
   const details=e.target.closest('.drillLessonText');
   lessonSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),category:!details,
    button:e.target.closest('button'),details,scrollTop:details?.scrollTop||0,axis:null};
@@ -134,7 +135,7 @@ function mount(container,onSent){
    // A touch tap must still activate its control even when the browser withholds a click after dragging.
    const control=start.button;
    if(e.pointerType==='touch'&&control&&!control.disabled&&control.isConnected&&control.contains(e.target)&&Math.hypot(dx,dy)<=10){
-    e.preventDefault();handledTap={control,until:performance.now()+420};control.click();
+    e.preventDefault();handledTap={control,x:e.clientX,y:e.clientY,until:performance.now()+420};control.click();
    }
    if(!control&&Math.hypot(dx,dy)<=10&&!e.target.closest('.drillSceneCopy')){
     preview.querySelector('.drillPreviewMinimize:not([hidden])')?.click();
@@ -145,7 +146,10 @@ function mount(container,onSent){
  });
  preview.addEventListener('click',e=>{
   const now=performance.now();
-  if(e.detail&&(now<suppressSwipeClick||(handledTap&&now<handledTap.until&&handledTap.control.contains(e.target)))){
+  // A manual touch activation can move controls before the browser sends its click.
+  // Match the release point, even if that click lands on a different control.
+  if(e.detail&&(now<suppressSwipeClick||(handledTap&&now<handledTap.until&&
+    (handledTap.control.contains(e.target)||Math.hypot(e.clientX-handledTap.x,e.clientY-handledTap.y)<=10)))){
    e.preventDefault();e.stopImmediatePropagation();
   }
  },true);
@@ -199,12 +203,16 @@ function mount(container,onSent){
   }
  }
  function segment(heading,text){const s=element('section','drillTeaching');s.append(element('h3','',heading),element('p','',text));return s;}
- function show(d){
+ function show(d,{index,reading=false,step=0}={}){
   restoreFocus=true;lessonSwipe=null;
   const catalog=data.find(item=>lessons.number(item)===lessons.lead(d))?.catalog||d.catalog;
   lessonCatalog=data.filter(item=>item.catalog===catalog&&lessons.available(item)&&lessons.isLead(item)).sort((a,b)=>a.sourceId-b.sourceId);
   lessonIndex=lessonCatalog.findIndex(item=>lessons.number(item)===lessons.lead(d));
-  renderLesson(d);openOverlay();
+  if(step&&lessonIndex>=0&&lessonCatalog.length>1){
+   lessonIndex=view.wrap(lessonIndex+step,lessonCatalog.length);
+   d=lessonCatalog[lessonIndex];index=undefined;reading=false;
+  }
+  renderLesson(d,index,reading);openOverlay();
   preview.querySelector('.drillBackToHub')?.focus({preventScroll:true});
  }
  function openCategory(key){
@@ -217,7 +225,7 @@ function mount(container,onSent){
   else if(lessonCatalog.length>1){lessonIndex=view.wrap(lessonIndex+step,lessonCatalog.length);renderLesson(lessonCatalog[lessonIndex]);}
   if(focus)preview.querySelector('#drillLessonTitle')?.focus({preventScroll:true});
  }
- function renderLesson(d){
+ function renderLesson(d,startIndex,reading=false){
   const selection=lessons.collection(d,data),activeCatalog=selection.lead.catalog,style=view.scenes[activeCatalog],lesson=lessons.content(selection.lead),variants=selection.choices;
   remember(d);
   preview.dataset.screen='lesson';preview.dataset.scene=activeCatalog;
@@ -230,12 +238,15 @@ function mount(container,onSent){
   const caption=element('figcaption','drillVisuallyHidden');figure.append(diagram,caption);
   const controls=element('div','drillSceneControls');
   const dismiss=button('×',()=>close());dismiss.className='drillLessonClose';dismiss.setAttribute('aria-label','Close lesson preview');
-  controls.append(learningButton(),dismiss);
+  const nextLesson=button('Next lesson ›',()=>navigate('lesson',1,true));
+  nextLesson.className='drillPreviewNext';nextLesson.hidden=lessonCatalog.length<2;
+  controls.append(learningButton(),nextLesson,dismiss);
   const copy=element('article','drillSceneCopy');
   const tag=element('p','drillCategoryTag',CATALOGS[activeCatalog]+' · Lesson #'+lesson.number);
   const title=element('h2','',lesson.title);title.id='drillLessonTitle';title.tabIndex=-1;
+  const hook=element('p','drillLessonHook');hook.hidden=true;
   const challenge=element('p','drillChallenge',lesson.what);
-  let file=null,variantIndex=selection.initial,revision=0;
+  let file=null,variantIndex=Number.isInteger(startIndex)&&startIndex>=0&&startIndex<variants.length?startIndex:selection.initial,revision=0;
   const notice=element('p','drillNotice');notice.setAttribute('role','status');
   const text=element('div','drillLessonText');
   text.id='drillLessonDetails';text.hidden=true;text.tabIndex=0;text.setAttribute('role','region');text.setAttribute('aria-label','Lesson details');
@@ -256,10 +267,11 @@ function mount(container,onSent){
   const cycle=button('',()=>{variantIndex=view.wrap(variantIndex+1,variants.length);render();});
   cycle.className='drillTextAction drillStartingPosition';cycle.hidden=variants.length<2;
   const howSection=segment('How',lesson.how), whySection=segment('Why',lesson.why), focusSection=segment('What to notice',lesson.focus);
-  const proTip=segment('Pro Tips',''),adaptation=segment('About this setup','');
-  proTip.hidden=adaptation.hidden=true;
-  text.replaceChildren(howSection,cycle,whySection,focusSection,proTip,hint,adaptation);
-  copy.append(tag,title,challenge,directions,minimize,text,notice);
+  const proTip=segment('Pro Tips','');
+  proTip.hidden=true;
+  const missionSection=segment('The Mission',''),cueSection=segment('Cue Control Key',''),microSection=segment('Micro-Win Goal',''),realSection=segment('On a Real Table','');
+  text.replaceChildren(cycle,missionSection,cueSection,microSection,realSection,howSection,whySection,focusSection,proTip,hint);
+  copy.append(tag,title,hook,challenge,directions,minimize,text,notice);
   function loadStart(index,prepared){
    const {d:origin,v}=variants[index],nextFile=prepared||layoutFile(origin,v);
    const teaching=lessons.coaching(origin,v);
@@ -286,7 +298,9 @@ function mount(container,onSent){
    try{
     const first=loadStart(variantIndex,file);
     if(!first)throw Error('Wait for the balls to stop, then try again.');
-    root.BilliardsDrillCoach?.open(first.lesson,first.layout,{index:variantIndex,count:variants.length,load:loadStart,onLibrary:()=>showHub(true)});
+    const wasReading=!text.hidden;
+    root.BilliardsDrillCoach?.open(first.lesson,first.layout,{index:variantIndex,count:variants.length,load:loadStart,
+     onReturn:index=>show(d,{index,reading:wasReading}),onNext:lessonCatalog.length<2?null:()=>show(d,{step:1})});
     close(false);onSent?.();
    }catch(e){notice.textContent=e.message;}
   });
@@ -301,15 +315,19 @@ function mount(container,onSent){
    if(variants.length>1&&origin!==d)remember(origin);
    tag.textContent=CATALOGS[activeCatalog]+' · Lesson #'+lesson.number;
    if(live.number!==lesson.number)tag.textContent+=' · Start #'+live.number;
-   title.textContent=live.title;
-   challenge.textContent=live.what;
+   const rw=live.rewritten;
+   title.textContent=rw?.title||live.title;
+   hook.hidden=!rw;hook.textContent=rw?.hook||'';
+   challenge.textContent=rw?.mission||live.what;
+   for(const [section,key] of [[missionSection,'mission'],[cueSection,'cue'],[microSection,'micro'],[realSection,'real']]){
+    section.hidden=!rw;section.lastChild.textContent=rw?.[key]||'';
+   }
+   for(const section of [howSection,whySection,focusSection,hint])section.hidden=!!rw;
    howSection.lastChild.textContent=live.how;
    whySection.lastChild.textContent=live.why;
    focusSection.lastChild.textContent=live.focus;
    hintCopy.textContent=live.hint;
-   proTip.hidden=!live.proTip;proTip.lastChild.textContent=live.proTip||'';
-   adaptation.hidden=!live.adaptation&&!selection.related;
-   adaptation.lastChild.textContent=[selection.related,live.adaptation].filter(Boolean).join(' ');
+   proTip.hidden=!!rw||!live.proTip;proTip.lastChild.textContent=live.proTip||'';
    if(selection.related)tag.textContent+=' · Related practice';
    else if(live.adaptation)tag.textContent+=' · Trainer adaptation';
    file=null;send.disabled=true;notice.textContent=lesson.readOnly?'Setup study only':v?.ballInHand?'Ball in hand · the cue-ball position is suggested':'';
@@ -328,6 +346,7 @@ function mount(container,onSent){
    }
   }
   render();
+  if(reading)showDirections(true);
  }
  function change(){page=0;list();}
  search.addEventListener('input',change);

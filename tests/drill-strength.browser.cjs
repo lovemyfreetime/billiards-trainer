@@ -43,7 +43,10 @@ const proxy=origin.startsWith('https:')&&process.env.HTTPS_PROXY?new URL(process
    assert(await marks.isVisible());assert.deepEqual((await snap()).map(b=>b.id),[0,3,4,5,6,7,8,9]);
    assert.equal(await p.evaluate(()=>billiardsTourBridge.lessonFrame().hit.objId),3);
    await act(coach.locator('.drillCoachTitle'));
+   const guide=coach.locator('.drillCoachGuideKey summary');
+   if(await guide.isVisible())await act(guide);
    assert(await coach.getByText(/one possible leave/).isVisible());
+   if(await guide.isVisible())await act(guide);
    const place=coach.getByRole('button',{name:'Place cue ball',exact:true});
    const tapPoint=async(u,v,three=false)=>{
     const target=await p.evaluate(({u,v,three})=>{
@@ -70,18 +73,30 @@ const proxy=origin.startsWith('https:')&&process.env.HTTPS_PROXY?new URL(process
    await tapPoint(.14,.68);const legal=await snap();assert(legal[0].x<2.54*.25);
    assert.deepEqual(legal.slice(1),restricted.slice(1));
    await menu();await choose(870);
+   if(touch)await modal.evaluate(d=>d.addEventListener('pointerup',e=>{
+    d.__releasedLessonTap={clientX:e.clientX,clientY:e.clientY};
+   },{capture:true,once:true}));
    await act(modal.getByRole('button',{name:'Directions',exact:true}));
+   if(touch)await modal.evaluate(d=>{
+    // Opening Directions reflows the pane. Exercise a delayed click at the
+    // same tap point, retargeted by the browser onto the newly visible button.
+    if(!d.__releasedLessonTap)throw Error('Directions touch release not recorded');
+    d.querySelector('.drillStartingPosition').dispatchEvent(new MouseEvent('click',{
+     bubbles:true,cancelable:true,detail:1,...d.__releasedLessonTap
+    }));
+   });
    assert.match(await modal.locator('.drillStartingPosition').textContent(),/Shot 1/);
    await act(modal.locator('.drillStartingPosition'));
    assert.match(await modal.locator('.drillStartingPosition').textContent(),/Shot 2/);
    await send();assert.match(await coach.locator('.drillCoachNext').getAttribute('aria-label'),/Position 2 of 10/);
    await menu();await choose(242);
    await act(modal.getByRole('button',{name:'Directions',exact:true}));
-   assert(await modal.getByRole('heading',{name:'Pro Tips',exact:true}).isVisible());
+   assert(await modal.getByRole('heading',{name:'Micro-Win Goal',exact:true}).isVisible());
+   assert(await modal.getByText(/all 7 progressively longer stops/).isVisible());
    assert.match(await modal.locator('.drillStartingPosition').textContent(),/Rung 1/);
    await send();await act(coach.locator('.drillCoachTitle'));
    assert.match(await coach.locator('.drillCoachTitle').textContent(),/#242/);
-   assert(await coach.getByText('Pro Tips ·',{exact:true}).isVisible());
+   assert(await coach.getByText('Shot ·',{exact:true}).isVisible());
    await menu();await choose(738);await send();
    await act(coach.locator('.drillCoachTitle'));
    const respot=coach.getByRole('button',{name:'Respot object balls'});
