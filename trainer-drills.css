@@ -171,29 +171,31 @@
  }
 }
 
-/* Coaching is a separate, transparent table layer, not a change to physics guides. */
+/* One collapsed lesson overlay. Its diagram is a separate, click-through paint layer. */
 .drillCoachLayer { position:absolute; inset:0; z-index:46; pointer-events:none; color:#f3fcff; font:600 12px/1.4 system-ui,sans-serif }
 .drillCoachLayer [hidden],.drillCoachLayer[hidden],.drillSend[hidden] { display:none!important }
 .drillCoachMarks { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
-.drillCoachBar { position:absolute; top:6px; left:50%; translate:-50% 0; max-width:calc(100% - 136px); display:flex; align-items:center; gap:.55em; white-space:nowrap }
-.drillCoachTitle { overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 3px #020b12,0 1px 8px #020b12; color:#e9fdff; font-size:clamp(11px,1.25vw,17px) }
-.drillCoachToggle,.drillCoachMore { pointer-events:auto; cursor:pointer; color:#bdf7f2; background:#103039f2; border:1px solid #5dd9d899; padding:4px 8px; border-radius:999px; min-height:28px; font:inherit }
-.drillCoachReadout { position:absolute; pointer-events:none; box-sizing:border-box; width:min(260px,41%); padding:7px 9px; text-shadow:0 1px 3px #001116; color:#f3fcff; background:linear-gradient(120deg,#081826ef,#071a2690); border-radius:8px; border-left:2px solid #67e5d5; line-height:1.3 }
-.drillCoachFocus { margin:0 0 3px; font-size:clamp(10px,1.2vw,14px) }
-.drillCoachShot,.drillCoachDifficulty { display:flex; align-items:center; gap:6px }
-.drillCoachTip { position:static; inset:auto; width:29px; height:29px; flex:none }
-.drillCoachMetrics { color:#c4f8ef; font-size:clamp(9px,1vw,12px) }
+.drillCoachPanel { pointer-events:auto; position:absolute; top:7px; left:clamp(8px,13vw,180px); max-width:min(430px,calc(100% - 200px)); border-radius:11px; overflow:hidden; border:1px solid #62d1d86e; background:#0b2332f5; box-shadow:0 2px 10px #0004 }
+.drillCoachHeader { display:flex; align-items:center; min-width:0; gap:3px; padding:2px 3px }
+.drillCoachButton { font:inherit; color:#c9f7fa; background:#18404a; border:1px solid #5ac2ce44; border-radius:7px; min-height:26px; padding:3px 6px; cursor:pointer; white-space:nowrap }
+.drillCoachButton:hover { background:#205563 }
+.drillCoachTitle { overflow:hidden; text-overflow:ellipsis; flex:1 1 auto; min-width:36px; text-align:left; background:transparent; border:0; max-width:300px }
+.drillCoachTitle::before { content:'▸'; margin-right:.38em; color:#80d9df }
+.drillCoachTitle[aria-expanded=true]::before { content:'▾' }
+.drillCoachNext { flex:none }
+.drillCoachClose { line-height:1; font-size:17px; padding-inline:6px; background:transparent; border:0 }
+.drillCoachDetails { padding:5px 8px 7px; border-top:1px solid #61d2d756; max-height:min(38vh,245px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.drillCoachCopy p { margin:.32em 0 }.drillCoachCopy b { color:#a9f7ea }
+.drillCoachShot,.drillCoachDifficulty,.drillCoachActions { display:flex; align-items:center; gap:5px }
+.drillCoachActions { flex-wrap:wrap; margin-top:5px }
+.drillCoachTip { position:static; inset:auto; width:24px; height:24px; flex:none }
+.drillCoachMetrics { color:#c4f8ef; font-size:11px }
 .drillCoachDifficulty { margin:3px 0; color:#ffda96; font-size:11px }
 .drillCoachDifficulty meter { width:58px; height:7px; accent-color:#ffcb78 }
-.drillCoachMore { min-height:23px; padding:2px 7px; margin-top:3px }
-.drillCoachDetails { pointer-events:auto; max-height:min(26vh,175px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
-.drillCoachDetails p { margin:.45em 0 }
-.drillCoachDetails b { color:#a9f7ea }
-.drillCoachReadMode { left:8px!important; top:42px!important; width:min(310px,55%); background:#071b28f7 }
-@media(max-height:480px){
- .drillCoachReadout { width:min(214px,38%); padding:4px 7px }
- .drillCoachTip { width:20px; height:20px }
- .drillCoachToggle { min-height:24px; padding:2px 6px }
+@media(max-height:480px),(max-width:550px){
+ .drillCoachPanel { left:6px; top:4px; max-width:min(300px,calc(100% - 14px)) }
+ .drillCoachHeader { gap:2px; padding:1px 2px }
+ .drillCoachButton { min-height:23px; padding:2px 4px; font-size:10px }
+ .drillCoachClose { font-size:16px }
+ .drillCoachDetails { max-height:min(31vh,170px) }
 }
-.drillCoachNext { white-space:nowrap }
-@media(max-width:550px){.drillCoachBar{max-width:calc(100% - 70px);gap:3px}.drillCoachToggle{font-size:10px;padding-inline:5px}}

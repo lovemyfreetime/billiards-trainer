@@ -42,3 +42,26 @@ test('the two reframed scenes show the whole field and all loadable starts',()=>
   assert(variants>30);
  }
 });
+test('photographic rail layouts keep each painted disk on the visual cloth',()=>{
+ const record=data.find(d=>d.id==='pusc-449');
+ const {layout}=drills.layoutFile(record,record.variants[0]);
+ const w=1672,h=941,corners=scenes.scenes.pusc.corners.map(p=>p.map(k=>k*w/528));
+ const disks=scenes.sprites(layout,'pusc',w,h);
+ assert.equal(disks.length,9);
+ for(const q of disks)for(const [i,a] of corners.entries()){
+  const b=corners[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1];
+  const inset=(dx*(q.y-a[1])-dy*(q.x-a[0]))/Math.hypot(dx,dy);
+  assert(inset>=q.r-.001,'painted disk on a cushion: '+q.b.id);
+ }
+});
+test('all effective photographic layouts remain visible and without overlapping painted balls',()=>{
+ const content=require('../trainer-drill-lessons.js').content;let n=0;
+ for(const d of data)for(const start of content(d).variants){
+  const sprites=scenes.sprites(drills.layoutFile(d,start).layout,d.catalog,1672,941);n+=sprites.length;
+  for(const [i,p] of sprites.entries()){
+   assert(p.visible,d.id+' has a clipped ball');
+   assert(sprites.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=p.r+q.r-1e-6),d.id+' has overlapping painted balls');
+  }
+ }
+ assert.equal(n,11906);
+});

@@ -6,7 +6,7 @@ const scenes={
  pa1us:{art:'stroke-spin',copy:'right',color:'#58dbdc',featured:'pa1us-175',
   corners:[[648,320],[122,501],[773,552],[1007,339]],scale:1672,fullField:true},
  pa2us:{art:'rail-escape',copy:'left',color:'#b292ff',featured:'pa2us-1',corners:[[188,87],[290,193],[484,164],[312,75]]},
- pusc:{art:'closing-runouts',copy:'below',color:'#61d895',featured:'pusc-435',corners:[[116,28],[410,28],[437,134],[91,134]]},
+ pusc:{art:'closing-runouts',copy:'below',color:'#61d895',featured:'pusc-435',corners:[[116,30.8],[412,30.8],[440,134.6],[88,134.6]]},
  papus:{art:'pocket-lines',copy:'left',color:'#78aeff',featured:'papus-1',corners:[[258,94],[215,194],[462,194],[409,94]]},
  p120ts:{art:'flash-flair',copy:'above',color:'#ff9c88',featured:'p120ts-121',corners:[[96,130],[434,130],[463,211],[58,209]]},
  pats:{art:'level-up',copy:'right',color:'#ffc971',featured:'pats-50',
@@ -35,12 +35,30 @@ function plane([a,b,c,d]){
 function sprites(layout,key,width,height){
  const scene=scenes[key],scale=width/(scene.scale||528);
  const project=plane(scene.corners.map(p=>p.map(x=>x*scale)));
- return layout.balls.map(b=>{
+ const corners=scene.corners.map(p=>p.map(x=>x*scale));
+ const mid=corners.reduce(([x,y],p)=>[x+p[0]/4,y+p[1]/4],[0,0]);
+ const edges=corners.map((a,i)=>{
+  const b=corners[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);
+  const sign=Math.sign((mid[0]-a[0])*-dy+(mid[1]-a[1])*dx);
+  return {a,nx:-dy/d*sign,ny:dx/d*sign};
+ });
+ const stamps=layout.balls.map(b=>{
   const u=b.x/layout.tableL,v=b.y/layout.tableW;
-  const [x,ground]=project(u,v),[ax,ay]=project(u+layout.ballR/layout.tableL,v),[bx,by]=project(u,v+layout.ballR/layout.tableW);
-  const r=Math.max(width*.0036,Math.hypot(ax-x,ay-ground),Math.hypot(bx-x,by-ground));
-  const y=ground-r*.83;
-  return {b,x,y,ground,r,visible:x-r>=0&&y-r>=0&&x+r<=width&&y+r<=height};
+  const [gx,ground]=project(u,v),[ax,ay]=project(u+layout.ballR/layout.tableL,v),[bx,by]=project(u,v+layout.ballR/layout.tableW);
+  const r=Math.max(width*.0036,Math.hypot(ax-gx,ay-ground),Math.hypot(bx-gx,by-ground));
+  let x=gx,y=ground-r*.57;
+  // A photo has no depth buffer. Keep the painted sphere clear of the visible
+  // cushion edge without changing its logical coordinates or shadow contact.
+  for(let pass=0;pass<3;pass++)for(const {a,nx,ny} of edges){
+   const short=r+.4-((x-a[0])*nx+(y-a[1])*ny);
+   if(short>0){x+=short*nx;y+=short*ny;}
+  }
+  return {b,x,y,gx,ground,r};
+ });
+ return stamps.map((p,i)=>{
+  const separation=Math.min(Infinity,...stamps.filter((_,j)=>j!==i).map(q=>Math.hypot(p.x-q.x,p.y-q.y)));
+  const r=Math.min(p.r,separation*.49);
+  return {...p,r,visible:r>0&&p.x-r>=0&&p.y-r>=0&&p.x+r<=width&&p.y+r<=height};
  }).sort((a,b)=>a.ground-b.ground);
 }
 const images=new Map();
@@ -57,9 +75,9 @@ async function renderScene(canvas,layout,key,ballArt){
  const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
  if(!layout){canvas.dataset.ballCount='0';return {clipped:0};}
  const balls=sprites(layout,key,canvas.width,canvas.height);
- for(const {b,x,y,ground,r,visible}of balls){
+ for(const {b,x,y,gx,ground,r,visible}of balls){
   if(!visible)continue;
-  ctx.fillStyle='rgba(0,0,0,.27)';ctx.beginPath();ctx.ellipse(x+r*.24,ground,r*1.04,r*.32,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.27)';ctx.beginPath();ctx.ellipse(gx+r*.13,ground,r*.84,r*.26,0,0,Math.PI*2);ctx.fill();
   const stamp=ballArt?.image(b.id,layout.ballSet);
   if(stamp)ctx.drawImage(stamp,x-r/.92,y-r/.92,r*2/.92,r*2/.92);
  }

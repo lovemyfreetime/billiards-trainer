@@ -202,7 +202,14 @@
   }
   byId('phoneControls').addEventListener('click', () => window.dispatchEvent(new Event('resize')));
   for (const details of panel.querySelectorAll('details')) details.addEventListener('toggle', () => window.dispatchEvent(new Event('resize')));
-  if (!panel.querySelector(':scope > .section.open')) byId('shotSection').querySelector(':scope > .sectionToggle').click();
+  function collapseBallSection() {
+    const section=byId('tableSection');
+    section.classList.remove('open');
+    section.querySelector(':scope > .sectionToggle').setAttribute('aria-expanded','false');
+    for(const item of section.querySelectorAll('details[open]'))item.open=false;
+  }
+  collapseBallSection();
+  window.addEventListener('billiards:tools-visibility',e=>{if(!e.detail.open)collapseBallSection();});
   window.BilliardsTrainerMenu = {reveal};
   window.billiardsMenuReady = true;
 })();

@@ -515,7 +515,7 @@ body.trainer-workspace.phone-focus:not(.zen-mode) #phoneActions > [data-trainer-
  body.trainer-workspace #workspaceTopActions { position:fixed; top:60px; right:60px; }
  body.trainer-workspace:has(#workspace-picker[open]) #workspaceTopActions { visibility:hidden; }
  body.trainer-workspace.phone-controls-open:not(.zen-mode) { --workspace-top:64px; }
- body.trainer-workspace.phone-controls-open #workspaceTopActions { top:8px; }
+ body.trainer-workspace.phone-controls-open #workspaceTopActions { top:8px; z-index:4; }
  body.trainer-workspace.phone-focus:not(.zen-mode) #phoneActions > [data-trainer-action=animate] { width:82px!important; }
 }
 

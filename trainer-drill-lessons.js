@@ -6,9 +6,41 @@ const points=(...p)=>p;
 const path=(role,...p)=>({shape:'arrow',role,points:points(...p)});
 const zone=(...p)=>({shape:'zone',role:'leave',points:points(...p)});
 const ring=(x,y,r,role='leave')=>({shape:'circle',role,points:[[x,y]],radius:r});
-const square=(x,y,w,h,role='leave')=>({shape:'square',role,points:[[x-w/2,y-h/2],[x+w/2,y+h/2]]});
+const label=(text,x,y)=>({shape:'label',text,role:'contact',points:[[x,y]]});
 const make=(label,balls,guides)=>({label,balls,guides});
 const special={
+ 'pa1us-200':{
+  title:'Bank the 1 to the side',what:'Bank the 1 off the far long cushion into the near side pocket.',
+  how:'Call the bank point and the near side pocket. Count a make only if the cue ball stays on the cloth.',
+  why:'A bank has two jobs: send the object ball to the right cushion point and keep the cue ball out of trouble.',
+  focus:'Watch where the 1 hits the cushion. Correct that checkpoint before changing your speed.',
+  hint:'The gold line shows the diagram route. The live cushion marker shows where the Trainer predicts contact with your current stroke.',
+  variants:[{...make('Bank the 1',[[0,.625,.75],[1,.625,.5]],[
+   path('target',[.625,.5],[.579,.023],[.5,.977]),ring(.579,.031,.011,'rail'),
+   label('Diagram bank point',.579,.044),label('Target · side pocket',.5,.955)
+  ]),target:1,bank:[.579,.023],aim:[1.5957894115768785/2.54,.6915456289708507/1.27],start:{speed:2.7,follow:0,sideSpin:0,cueElevationDeg:0},seed:'Try 2.70 m/s · center tip'}]
+ },
+ 'pa2us-2':{
+  title:'Bridge over a ball from both sides',what:'Reach over the striped blocker and pocket the ball across from you.',
+  how:'Build a steady elevated bridge above the blocker. Shoot five times from each side without touching the blocker with the cue.',
+  why:'A good elevated bridge keeps you on line when another ball takes away your normal bridge position.',
+  focus:'Set your bridge before you aim. Finish the stroke quietly and watch whether the ball held its line.',
+  hint:'Raise the cue only as much as needed to clear the blocker.',
+  variants:[false,true].map(lower=>{
+   const y=lower?.75:.25,ty=lower?.25:.75,id=lower?1:3,blocker=lower?13:14,by=lower?.97:.03;
+   return {...make(lower?'Bridge over the 13':'Bridge over the 14',[[0,.5,y],[1,.16625,.25],[3,.16625,.75],[13,.65,.97],[14,.65,.03]],[
+    path('route',[.5,y],[.184,lower?.279:.721]),path('target',[.16625,ty],[.01,lower?.02:.98]),
+    ring(.65,by,.015,'rail'),label('Bridge over the '+blocker,.65,lower?.93:.07)
+   ]),target:id,pocket:[0,lower?0:1]};
+  })
+ },
+ 'pusc-449':{
+  title:'Nine-ball along the cushions',what:'Start with the 2 and clear the table in rotation. Several balls are deliberately tight to the cushions.',
+  how:'Choose a pocket for the 2 and call where the cue ball needs to finish for the 3. Continue in order until you miss or foul.',
+  why:'Balls near the cushions narrow your options. A planned leave gives you more choices on the next shot.',
+  focus:'Before each stroke, find a clear approach to the next ball. A make with a bad leave is useful feedback.',
+  hint:'Look at the 8-to-9 leave first, then work backward to see which early shot can put you on the right side.'
+ },
  'pa2us-42':{
   title:'One rail, two directions',what:'Pot the corner ball and bring the cue ball across into the shaded leave zone.',
   how:'Start on the left or right. Call the first cushion. Use five tries per side and count only a pot with a leave in the zone.',
@@ -105,7 +137,7 @@ function coaching(d,v){
   return {...c,start:{speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0},aim:[bx,sy],
    seed:'Try 1.45 m/s · center tip',guides:[path('route',[x,y],[bx,sy]),path('target',[bx,by],[.5,.012]),ring(bx,sy,.010,'contact')]};
  }
- return {...c,guides};
+ return {...c,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed};
 }
 const api={number,content,coaching};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;

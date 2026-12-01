@@ -1,6 +1,7 @@
 (function(root){
 'use strict';
-const L=2.54,W=1.27,R=.028575,PAGE=24;
+const geometry=typeof module==='object'&&module.exports?require('./trainer-drill-geometry.js'):root.BilliardsDrillGeometry;
+const {L,W,R}=geometry.TABLE,PAGE=24;
 const DATA='./guide/drill-catalogs.json';
 const CATALOGS={pa1us:'Stroke & Spin',pa2us:'Rail & Escape',pusc:'Closing & Runouts',papus:'Pocket Lines',p120ts:'Flash & Flair',pats:'Level-Up Shots'};
 const lessons=typeof module==='object'&&module.exports?require('./trainer-drill-lessons.js'):root.BilliardsDrillLessons;
@@ -79,10 +80,7 @@ function checkBalls(balls){
 }
 function layoutFile(d,variant){
  checkBalls(variant.balls);
- const balls=variant.balls.map(([id,nx,ny])=>({id,n:id?String(id):'CB',
-  x:Math.min(L-R,Math.max(R,nx*L)),y:Math.min(W-R,Math.max(R,ny*W)),active:true}));
- for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++)if(Math.hypot(balls[i].x-balls[j].x,balls[i].y-balls[j].y)<2*R-.0035)
-   throw Error('Two source ball positions are too close to load safely.');
+ const {balls}=geometry.checkedStarts(variant.balls.map(([id,nx,ny])=>({id,n:id?String(id):'CB',x:nx*L,y:ny*W,active:true})));
  const cue=balls.find(b=>!b.id),ob=balls.find(b=>b.id);
  const name=lessons.content(d).title.slice(0,60);
  return {format:'billiards-trainer',version:1,kind:'layout',name,layout:{name,tableL:L,tableW:W,ballR:R,
@@ -111,7 +109,8 @@ function mount(container,onSent){
  box.append(heading,intro,catalogs,filters,message,result,nav);
  const preview=element('dialog','drillLessonDialog');
  preview.id='drillLessonPreview';preview.setAttribute('aria-labelledby','drillLessonTitle');preview.dataset.learningNavigation='1';preview.dataset.ownWindowControls='';
- container.append(preview);
+ // A lesson can reopen the hub while the Tools drawer is inert.
+ document.body.append(preview);
  const view=root.BilliardsDrillScenes;
  let data=[],page=0,category='',focusReturn=null,restoreFocus=true;
  let lessonCatalog=[],lessonIndex=0,lessonSwipe=null,suppressSwipeClick=0,handledTap=null;
@@ -292,8 +291,13 @@ function mount(container,onSent){
   function loadStart(index,prepared){
    const v=variants[index],nextFile=prepared||layoutFile(d,v);
    const teaching=lessons.coaching(d,v);
-   if(teaching.aim)nextFile.layout.freeAim={x:teaching.aim[0]*nextFile.layout.tableL,y:teaching.aim[1]*nextFile.layout.tableW};
-   const scene={file:nextFile,drill:true,controls:{shot2Enabled:false}};
+   if(teaching.aim)nextFile.layout.freeAim={x:teaching.aim[0]*L,y:teaching.aim[1]*W};
+   const mark=teaching.bank||teaching.pocket,object=nextFile.layout.balls.find(b=>b.id===teaching.target);
+   if(!teaching.aim&&mark&&object){
+    const dx=mark[0]*L-object.x,dy=mark[1]*W-object.y,length=Math.hypot(dx,dy);
+    if(length>R)nextFile.layout.freeAim={x:object.x-2*R*dx/length,y:object.y-2*R*dy/length};
+   }
+   const scene={file:nextFile,drill:true,lessonNumber:lesson.number,controls:{shot2Enabled:false}};
    if(teaching.start)Object.assign(scene.controls,teaching.start);
    const ok=root.billiardsTourBridge?.loadLesson(scene);
    if(!ok)return null;
@@ -304,7 +308,7 @@ function mount(container,onSent){
    try{
     const first=loadStart(variantIndex,file);
     if(!first)throw Error('Wait for the balls to stop, then try again.');
-    root.BilliardsDrillCoach?.open(first.lesson,first.layout,{index:variantIndex,count:variants.length,load:loadStart});
+    root.BilliardsDrillCoach?.open(first.lesson,first.layout,{index:variantIndex,count:variants.length,load:loadStart,onLibrary:()=>showHub(true)});
     close(false);onSent?.();
    }catch(e){notice.textContent=e.message;}
   });

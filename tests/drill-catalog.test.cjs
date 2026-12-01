@@ -79,3 +79,29 @@ test('reviewed rail and trick setups exclude nonphysical contact and later posit
   }
  }
 });
+test('all effective layouts have physical separation, cushion clearance and pocket clearance',()=>{
+ const lessons=require('../trainer-drill-lessons.js'),g=require('../trainer-drill-geometry.js');
+ const D=g.domain(g.TABLE);let n=0,balls=0,moved=0,maxShift=0;
+ for(const d of data.drills)for(const v of lessons.content(d).variants){
+  const layout=drills.layoutFile(d,v),{balls:live}=layout.layout;n++;
+  for(const [i,b] of live.entries()){
+   assert(g.contains(b,D),d.id+' ball '+b.id+' must start on cloth clear of pocket');
+   assert(live.slice(0,i).every(a=>Math.hypot(a.x-b.x,a.y-b.y)>=2*D.R-1e-9),d.id+' physically overlaps');
+   const [id,u,y]=v.balls[i];assert.equal(b.id,id);
+   const shift=Math.hypot(b.x-u*D.L,b.y-y*D.W);
+   if(shift>1e-8)moved++;maxShift=Math.max(maxShift,shift);balls++;
+  }
+ }
+ assert.equal(n,2745);assert(balls>11000);
+ assert(moved>0&&maxShift<.0629);
+ console.log({checkedStarts:n,physicalBalls:balls,safetyAdjustedBalls:moved,maxAdjustmentMM:Math.round(maxShift*10000)/10});
+});
+test('the source-checked bank and bridge have the right physical balls and separate target routes',()=>{
+ const l=require('../trainer-drill-lessons.js');
+ for(const [id,count,ids] of [['pa1us-200',1,[0,1]],['pa2us-2',2,[0,1,3,13,14]],['pusc-449',1,[0,2,3,4,5,6,7,8,9]]]){
+  const d=data.drills.find(d=>d.id===id);const set=l.content(d).variants;
+  assert.equal(set.length,count);
+  for(const start of set)assert.deepEqual(drills.layoutFile(d,start).layout.balls.map(b=>b.id),ids);
+  if(id!=='pusc-449')for(const v of set)assert(l.coaching(d,v).guides.some(g=>g.role==='target'&&g.shape==='arrow'));
+ }
+});
