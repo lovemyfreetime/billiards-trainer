@@ -3,11 +3,13 @@
 const editorial=typeof module==='object'&&module.exports?require('./trainer-drill-editorial.js'):root.BilliardsDrillEditorial;
 const recovery=typeof module==='object'&&module.exports?require('./trainer-drill-recovery.js'):root.BilliardsDrillRecovery;
 const visuals=typeof module==='object'&&module.exports?require('./trainer-drill-visuals.js'):root.BilliardsDrillVisuals;
+const adapted=typeof module==='object'&&module.exports?require('./trainer-drill-adaptations.js'):root.BilliardsDrillAdaptations;
+const updates=n=>adapted.lessons[n]||recovery[n];
 const offsets={pa1us:0,pa2us:247,pusc:497,papus:975,p120ts:1175,pats:1296};
 const number=d=>offsets[d.catalog]+d.sourceId;
 const families=editorial.groups, alias={};
 for(const [lead,members] of Object.entries(families))for(const m of members)alias[m.number]=+lead;
-const lead=d=>alias[number(d)]||number(d);
+const lead=d=>adapted.alias[number(d)]?.lead||alias[number(d)]||number(d);
 const isLead=d=>lead(d)===number(d);
 const points=(...p)=>p;
 const path=(role,...p)=>({shape:'arrow',role,points:points(...p)});
@@ -128,8 +130,8 @@ const angles={
 const clean=s=>String(s||'').replace(/(?:^|(?<=\. ))Review the source before assigning[^.]*\.?/gi,'').trim();
 const suitable=s=>s&&!/\b(?:source|reference|unverified|draft|needs review|indexed|diagram|reconstructed)\b/i.test(s);
 function content(d){
- const restored=recovery[number(d)];
- if(restored)return {number:number(d),...restored.copy,variants:restored.variants};
+ const restored=updates(number(d));
+ if(restored)return {number:number(d),...restored.copy,variants:restored.variants,proTip:restored.proTip,adaptation:restored.adjustment,verified:restored.verified};
  const tuned=editorial.copy[number(d)];
  const preferred=special[d.id]||{};
  if(tuned)return {number:number(d),...tuned,difficulty:preferred.difficulty,variants:preferred.variants||d.variants};
@@ -147,8 +149,12 @@ function content(d){
   difficulty:s.difficulty,variants:s.variants||d.variants};
 }
 function collection(d,items){
- const key=lead(d), family=families[key];
- if(!family)return {lead:d,initial:0,choices:content(d).variants.map(v=>({d,v,label:v.label}))};
+ const key=lead(d),newGroup=adapted.groups[key], redirect=adapted.alias[number(d)];
+ const family=families[key]||newGroup?.map(number=>({number}));
+ if(!family){
+  const resolved=redirect?items.find(x=>number(x)===key)||d:d;
+  return {lead:resolved,initial:0,choices:content(resolved).variants.map(v=>({d:resolved,v,label:v.label})),related:redirect&&!redirect.variant?redirect.reason:null};
+ }
  const selected=number(d),byNumber=new Map(items.map(item=>[number(item),item]));
  const choices=[],first=new Map(),exact=new Map();
  for(const m of family){
@@ -163,7 +169,7 @@ function collection(d,items){
    }
    if(!first.has(m.number))first.set(m.number,choices.length);
    if(!exact.has(coordinateKey))exact.set(coordinateKey,choices.length);
-   let label='Lesson #'+m.number+(variants.length>1?' · Start '+(index+1):'');
+   let label='Lesson #'+m.number+(newGroup?' · '+v.label:variants.length>1?' · Start '+(index+1):'');
    if(key===976){
     const side=m.number===976||m.number===984;
     label=(side?'Side':'Corner')+' pocket'+(m.number===984||m.number===1000?' · Mirror':'')+' · '+(index+1)+' of '+variants.length;
@@ -171,17 +177,17 @@ function collection(d,items){
    choices.push({d:row,v,label});
   }
  }
- return {lead:byNumber.get(key)||d,initial:first.get(selected)||0,choices};
+ return {lead:byNumber.get(key)||d,initial:first.get(selected)||0,choices,related:redirect&&!redirect.variant?redirect.reason:null};
 }
 function available(d){
- return content(d).variants.length>0;
+ return content(d).variants.length>0||!!adapted.alias[number(d)];
 }
 function coaching(d,v){
  const {variants,...c}=content(d);
- const guides=v.guides||[],restored=recovery[number(d)];
+ const guides=v.guides||[],restored=updates(number(d));
  const kind=v.visuals||restored?.profile||visuals.profile(d);
  const rule={visuals:kind,ballInHand:!!v.ballInHand,rotation:restored?.rotation??(d.skill==='Nine-ball pattern'||d.catalog==='papus'&&d.sourceId>=161&&d.sourceId<=168),
-  group:restored?.group,pairs:v.pairs,routeBall:v.routeBall||(d.skill==='Object-ball bank'?'object':/Cue-ball kick|Cushion route|Sidespin and rail response/.test(d.skill)?'cue':null)};
+  group:restored?.group,respot:!!v.respot,objectTarget:v.objectTarget,pairs:v.pairs,routeBall:v.routeBall||(d.skill==='Object-ball bank'?'object':/Cue-ball kick|Cushion route|Sidespin and rail response/.test(d.skill)?'cue':null)};
  if(d.id==='papus-1'||d.id==='papus-9'){
   const [[,x,y],[,bx,by]]=v.balls;
   const sy=by+.045;

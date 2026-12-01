@@ -201,7 +201,8 @@ function mount(container,onSent){
  function segment(heading,text){const s=element('section','drillTeaching');s.append(element('h3','',heading),element('p','',text));return s;}
  function show(d){
   restoreFocus=true;lessonSwipe=null;
-  lessonCatalog=data.filter(item=>item.catalog===d.catalog&&lessons.available(item)&&lessons.isLead(item)).sort((a,b)=>a.sourceId-b.sourceId);
+  const catalog=data.find(item=>lessons.number(item)===lessons.lead(d))?.catalog||d.catalog;
+  lessonCatalog=data.filter(item=>item.catalog===catalog&&lessons.available(item)&&lessons.isLead(item)).sort((a,b)=>a.sourceId-b.sourceId);
   lessonIndex=lessonCatalog.findIndex(item=>lessons.number(item)===lessons.lead(d));
   renderLesson(d);openOverlay();
   preview.querySelector('.drillBackToHub')?.focus({preventScroll:true});
@@ -255,7 +256,9 @@ function mount(container,onSent){
   const cycle=button('',()=>{variantIndex=view.wrap(variantIndex+1,variants.length);render();});
   cycle.className='drillTextAction drillStartingPosition';cycle.hidden=variants.length<2;
   const howSection=segment('How',lesson.how), whySection=segment('Why',lesson.why), focusSection=segment('What to notice',lesson.focus);
-  text.replaceChildren(howSection,cycle,whySection,focusSection,hint);
+  const proTip=segment('Pro Tips',''),adaptation=segment('About this setup','');
+  proTip.hidden=adaptation.hidden=true;
+  text.replaceChildren(howSection,cycle,whySection,focusSection,proTip,hint,adaptation);
   copy.append(tag,title,challenge,directions,minimize,text,notice);
   function loadStart(index,prepared){
    const {d:origin,v}=variants[index],nextFile=prepared||layoutFile(origin,v);
@@ -303,6 +306,11 @@ function mount(container,onSent){
    whySection.lastChild.textContent=live.why;
    focusSection.lastChild.textContent=live.focus;
    hintCopy.textContent=live.hint;
+   proTip.hidden=!live.proTip;proTip.lastChild.textContent=live.proTip||'';
+   adaptation.hidden=!live.adaptation&&!selection.related;
+   adaptation.lastChild.textContent=[selection.related,live.adaptation].filter(Boolean).join(' ');
+   if(selection.related)tag.textContent+=' · Related practice';
+   else if(live.adaptation)tag.textContent+=' · Trainer adaptation';
    file=null;send.disabled=true;notice.textContent=lesson.readOnly?'Setup study only':v?.ballInHand?'Ball in hand · the cue-ball position is suggested':'';
    const canvas=element('canvas','drillPreviewCanvas');canvas.setAttribute('role','img');
    const count=(v?.balls.length||0)+' balls';canvas.setAttribute('aria-label','Trainer table preview with '+count);

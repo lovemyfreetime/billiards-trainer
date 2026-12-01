@@ -75,6 +75,27 @@ const proxy=origin.startsWith('https:')&&process.env.HTTPS_PROXY?new URL(process
    await act(modal.locator('.drillStartingPosition'));
    assert.match(await modal.locator('.drillStartingPosition').textContent(),/Shot 2/);
    await send();assert.match(await coach.locator('.drillCoachNext').getAttribute('aria-label'),/Position 2 of 10/);
+   await menu();await choose(242);
+   await act(modal.getByRole('button',{name:'Directions',exact:true}));
+   assert(await modal.getByRole('heading',{name:'Pro Tips',exact:true}).isVisible());
+   assert.match(await modal.locator('.drillStartingPosition').textContent(),/Rung 1/);
+   await send();await act(coach.locator('.drillCoachTitle'));
+   assert.match(await coach.locator('.drillCoachTitle').textContent(),/#242/);
+   assert(await coach.getByText('Pro Tips ·',{exact:true}).isVisible());
+   await menu();await choose(738);await send();
+   await act(coach.locator('.drillCoachTitle'));
+   const respot=coach.getByRole('button',{name:'Respot object balls'});
+   const original=await snap();await act(respot);
+   assert(await coach.getByText(/Clear the remaining object balls/).isVisible());
+   await p.locator('#animate').evaluate(e=>e.click());
+   await p.waitForFunction(()=>{const state=billiardsTourBridge.snapshot();return !state.busy&&state.pocketed.includes(1);});
+   const leaveBefore=(await snap()).find(b=>b.id===0);assert.notDeepEqual(leaveBefore,original[0]);
+   if(!await respot.isVisible())await act(coach.locator('.drillCoachTitle'));
+   await act(respot);
+   assert(await coach.getByText(/cue-ball leave is unchanged/).isVisible());
+   assert.deepEqual((await snap()).find(b=>b.id===0),leaveBefore);
+   assert.deepEqual((await snap()).find(b=>b.id===1),original[1]);
+   assert(!((await p.evaluate(()=>billiardsTourBridge.snapshot())).pocketed.includes(1)));
    if(!touch){
     if(await p.locator('#appViewHint [data-display-dismiss]').isVisible())await act(p.locator('#appViewHint [data-display-dismiss]'));
     await act(p.locator('#table3DToggle'));await p.waitForFunction(()=>Billiards3D.active);

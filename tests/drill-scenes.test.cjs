@@ -70,7 +70,7 @@ test('every original lesson and start uses only its own room, with unchanged lay
    if(oldFallbacks.includes(c.number))checked.add(c.number);
   }
  }
- assert.equal(starts,2893);assert.equal(n,12412);assert.equal(empty,93);assert.equal(checked.size,5);assert.equal(catalog.size,6);
+ assert.equal(starts,3036);assert.equal(n,12922);assert.equal(empty,29);assert.equal(checked.size,5);assert.equal(catalog.size,6);
 });
 test('the actual preview renderer uses room artwork for all positions and lessons without presets',async()=>{
  const lessons=require('../trainer-drill-lessons.js'),loaded=new Set();
@@ -96,6 +96,6 @@ test('the actual preview renderer uses room artwork for all positions and lesson
    }
   }
   assert.deepEqual([...loaded].sort(),scenes.order.map(scenes.scenePath).sort());
-  assert.equal(backgrounds,2986);assert.equal(stamps,12412);
+  assert.equal(backgrounds,3065);assert.equal(stamps,12922);
  }finally{if(previous===undefined)delete global.Image;else global.Image=previous;}
 });

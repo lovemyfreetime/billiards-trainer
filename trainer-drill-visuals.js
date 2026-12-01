@@ -2,6 +2,7 @@
 'use strict';
 const rad=Math.PI/180, EPS=1e-9;
 const styles={
+ object:'Gold marks the object ball’s predicted finish. Orange is its target. The cyan ring shows the cue ball’s finish for comparison.',
  aim:'Gold marks the intended object-ball line when known. Use the contact ring to check thickness before changing your stroke.',
  throw:'Gold is the intended line when known. The fine dashed line follows the predicted departure. Compare them at the same contact before changing aim.',
  stroke:'Cyan shows the predicted cue-ball route. Its end ring is where this stroke would finish, not a scoring target.',
@@ -122,6 +123,9 @@ function build(lesson,f){
    if(cue)trace([cue,...cueRails.slice(0,3)],'route');
    if(line===objRails&&hit)trace([hit.objPos,...objRails.slice(0,3)],'target');
   }
+  end(0,'finish');
+ }else if(kind==='object'){
+  if(lesson.objectTarget)end(lesson.objectTarget,'objectFinish',1.35);
   end(0,'finish');
  }else if(kind==='safety'){
   end(0,'finish',1.6);

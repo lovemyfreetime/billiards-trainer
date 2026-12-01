@@ -32,7 +32,7 @@ const expected=n=>layoutFile(source(n),model.content(source(n)).variants[0]).lay
    const goHome=async()=>{await choose('Return to Learning home');await choose('Browse all drills');};
    const balls=()=>page.evaluate(()=>billiardsTourBridge.capture().state.balls.filter(b=>b.active!==false).map(b=>[b.id,b.x,b.y]));
    await open();
-   a.match(await modal.getByRole('status').innerText(),/1150 exercises/);
+   a.match(await modal.getByRole('status').innerText(),/1188 exercises/);
    await find('#1000');
    a.match(await modal.locator('.drillCategoryTag').textContent(),/Lesson #976 · Start #1000/);
    await choose('Directions');
