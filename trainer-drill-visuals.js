@@ -237,7 +237,7 @@ function teaching(lesson,f,{sameStart=true,authored=lesson.guides||[]}={}){
   mark('pocket','target',q,1.06,{example,toward:xy(p)});
  };
  const badge=(b,role,n)=>mark(n?'step':'focus',role,b,1.48,{step:n,ball:b.id});
- const cushion=(b,n,example=false)=>mark('diamond','rail',onCloth(b,R*1.03),.66,{step:n,example});
+ const cushion=(b,n,example=false)=>mark('checkpoint','rail',onCloth(b,R*1.03),.66,{step:n,example});
  const sorted=objects.filter(b=>!lesson.group||b.id===8||(lesson.group==='solids'?b.id<8:b.id>8));
  let activePair=null;
  if(lesson.pairs){
@@ -345,7 +345,7 @@ function teaching(lesson,f,{sameStart=true,authored=lesson.guides||[]}={}){
  if(plan.mode==='kick'&&!own('route')){
   const n=plan.count||1,choice=rebounding(white,target,balls,[0,target.id],f,n).find(r=>clearance(white,r.pts[0],[target],[])>2.04*R);
   if(choice){line('route',[white,...choice.pts,target],true);choice.pts.forEach((q,i)=>cushion(q,i+1,true));}
-  else mark('diamond','rail',onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.4,white.y+(white.y<W/2?1:-1)*R*1.5)),.88,{example:true,step:n>1?n:null});
+  else mark('checkpoint','rail',onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.4,white.y+(white.y<W/2?1:-1)*R*1.5)),.88,{example:true,step:n>1?n:null});
   return out;
  }
  if(plan.mode==='bank'&&!own('target')){
@@ -358,7 +358,7 @@ function teaching(lesson,f,{sameStart=true,authored=lesson.guides||[]}={}){
    // A hollow cushion symbol calls for a bank without prescribing a path
    // when no unobstructed one-rail reference fits this opening layout.
    const q=onCloth(point(target.x+(target.x<L/2?1:-1)*R*3.25,target.y+(target.y<W/2?1:-1)*R*2.15));
-   mark('diamond','rail',q,.84,{example:true});
+   mark('checkpoint','rail',q,.84,{example:true});
   }
   return out;
  }
@@ -374,7 +374,7 @@ function teaching(lesson,f,{sameStart=true,authored=lesson.guides||[]}={}){
     const starts=rebounding(white,target,balls,[0,target.id],f,plan.count||1)
      .filter(r=>clearance(white,r.pts[0],[target],[])>2.04*R);
     if(starts.length){const a=starts[0].pts;line('route',[white,...a,target],true);a.forEach((q,i)=>cushion(q,i+1,true));}
-    else mark('diamond','rail',onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.4,white.y+(white.y<W/2?1:-1)*R*1.5)),.68,{example:true});
+    else mark('checkpoint','rail',onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.4,white.y+(white.y<W/2?1:-1)*R*1.5)),.68,{example:true});
    }
   }
   return out;

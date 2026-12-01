@@ -39,12 +39,12 @@ test('shot objectives and geometric examples stay distinct',()=>{
   a(!marks.some(g=>g.shape==='teachingArrow'),'uncalibrated flight/curve is not drawn as a path');
  }
  a.equal(load(by(1349)).lesson.intent.id,1);
- const diamond=get(1349).filter(g=>g.shape==='diamond');
+ const diamond=get(1349).filter(g=>g.shape==='checkpoint');
  if(diamond.length>1)a.deepEqual(diamond.map(m=>m.step),[1,2,3,4]);
  a(diamond.every(d=>d.example));
  a.equal(find(849,'stop').role,'leave');
  for(const [n,shape] of [[850,'follow'],[851,'draw']])a(find(n,shape)?.toward);
- a(find(289,'pocket'));a(find(289,'diamond'));
+ a(find(289,'pocket'));a(find(289,'checkpoint'));
  a.equal(get(1353).filter(g=>g.shape==='pocket').length,6);
  a.equal(find(1352,'step').ball,2);
 });

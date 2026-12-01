@@ -2134,7 +2134,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script defer src="./trainer-rack-reader.js"></script>
 <script src="./trainer-international.js?v=snooker-corners-1"></script>
 <script src="./trainer-zen-shapes.js?v=1"></script>
-<script src="./trainer-table-construction.js?v=snooker-corners-1"></script>
+<script src="./trainer-table-construction.js?v=pool-sights-1"></script>
 <script src="./trainer-snooker-boundary.js?v=snooker-corners-1"></script>
 <script src="./trainer-cue-clearance.js?v=1"></script>
 <script src="./trainer-ball-contacts.js?v=1"></script>
@@ -7654,6 +7654,17 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         // instead of directly on the playing-surface boundary. This matches the
         // original APK artwork and the reference table photos more closely.
         if (S.showDiamonds && !window.Billiards3D?.active) {
+            const onLesson=!isProjector&&S.activeDrillNumber!=null,WSC=window.BilliardsTableConstruction;
+            if(onLesson){
+                const A=ORIGINAL_ASSET_GEOM,longOffset=(A.y0-41)*W/(A.y1-A.y0),endOffset=(A.x0-40)*L/(A.x1-A.x0);
+                for(const sight of WSC.poolRailSights(L,W,longOffset,endOffset)){
+                    const q=map(sight),p=map({x:sight.x+.009,y:sight.y});
+                    const r=Math.min(4.5,Math.max(1.7,Math.abs(p.x-q.x)));
+                    ctx.beginPath();ctx.moveTo(q.x,q.y-r);ctx.lineTo(q.x+r,q.y);ctx.lineTo(q.x,q.y+r);ctx.lineTo(q.x-r,q.y);ctx.closePath();
+                    ctx.fillStyle='#f5efd8';ctx.fill();
+                }
+                return;
+            }
             const dr = isProjector ? 4.4 : 4.0;
             const diamondOffset = 0.041; // ≈ 1.61 in from cushion nose into the rail cap.
             ctx.save();
@@ -9300,7 +9311,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 }
                 live.splice(0,live.length,...leave);
             }
-            window.Billiards3D.update({shotMap,cuePose:animation?.cuePose||nextPose||cuePoseFor3D(),showRealCue:!reviewingMap&&S.showCueStick!==false&&S.showTable&&shotGuidesVisible(animation?1:second?2:1),cueStrokeTime:animation?.visualTime,followPlan:animation?.followPlan,playbackTime:animation?.time,pocketFeedback:guides&&(!clean||recordingGuides)&&S.showPocketGlow!==false?currentPocketFeedback():[],cameraLabels,showBankKickNumbers:guides&&!!(S.showBankKickNumbers||S.bankKick?.mode)&&S.showTable&&!clean,trainingBallStyle:S.trainingBallStyle,ballSet:S.ballSet,L:S.tableL,W:S.tableW,R:S.ballR,G:pocketModel(),showDiamonds:S.showDiamonds&&['pool','carom'].includes(S.tableType),animating:!!animation,overlayEditing:guides&&!!compassState().enabled,railEditing:guides&&!!S.bankKick?.mode&&!!S.bankKick.phase,cueTips:(!guides||clean||S.showCueStick===false)?[]:(animation?.cueTips||cueTipsFor3D()).filter(tip=>tip.id!=='CB2'||!S.shot2CueBallOnly),balls:live,ghostBalls:!guides||clean&&!recordingGuides?[]:ghostBallsFor3D(),map,aim:!clean&&cb?{cue:{x:cb.x,y:cb.y},target:{...(second?S.shot2.freeAim:S.freeAim)}}:null});
+            window.Billiards3D.update({shotMap,cuePose:animation?.cuePose||nextPose||cuePoseFor3D(),showRealCue:!reviewingMap&&S.showCueStick!==false&&S.showTable&&shotGuidesVisible(animation?1:second?2:1),cueStrokeTime:animation?.visualTime,followPlan:animation?.followPlan,playbackTime:animation?.time,pocketFeedback:guides&&(!clean||recordingGuides)&&S.showPocketGlow!==false?currentPocketFeedback():[],cameraLabels,showBankKickNumbers:guides&&!!(S.showBankKickNumbers||S.bankKick?.mode)&&S.showTable&&!clean,trainingBallStyle:S.trainingBallStyle,ballSet:S.ballSet,L:S.tableL,W:S.tableW,R:S.ballR,G:pocketModel(),showDiamonds:S.showDiamonds&&['pool','carom'].includes(S.tableType),lessonSights:S.tableType==='pool'&&S.activeDrillNumber!=null,animating:!!animation,overlayEditing:guides&&!!compassState().enabled,railEditing:guides&&!!S.bankKick?.mode&&!!S.bankKick.phase,cueTips:(!guides||clean||S.showCueStick===false)?[]:(animation?.cueTips||cueTipsFor3D()).filter(tip=>tip.id!=='CB2'||!S.shot2CueBallOnly),balls:live,ghostBalls:!guides||clean&&!recordingGuides?[]:ghostBallsFor3D(),map,aim:!clean&&cb?{cue:{x:cb.x,y:cb.y},target:{...(second?S.shot2.freeAim:S.freeAim)}}:null});
         }
     }
     function tipDescription() { return tipDescriptionValues(S.sideSpin, S.follow); }
@@ -15369,7 +15380,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./phone-play.js?v=docked-picker-1"></script>
   <link rel="stylesheet" href="./trainer-3d.css?v=position-speed-r2">
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
-  <script src="./trainer-3d.js?v=lesson-cloth-1"></script>
+  <script src="./trainer-3d.js?v=lesson-sights-2"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=tools-close-2">
   <link rel="stylesheet" href="./trainer-shot-map.css?v=docked-picker-1">
   <script src="./trainer-workspace.js?v=map-clear-1"></script>
@@ -15399,7 +15410,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./guide/lesson-practice.js?v=resources-v1"></script>
   <link rel="stylesheet" href="./trainer-learning.css?v=learning-lab-v1">
   <link rel="stylesheet" href="./trainer-drills.css?v=drill-coach-6">
-  <script src="./trainer-drill-scenes.js?v=5"></script>
+  <script src="./trainer-drill-scenes.js?v=6"></script>
   <script src="./trainer-drill-geometry.js?v=1"></script>
   <script src="./trainer-drill-editorial.js?v=1"></script>
   <script src="./trainer-drill-recovery.js?v=1"></script>

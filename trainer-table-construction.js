@@ -3,6 +3,17 @@
 const reference=typeof module==='object'&&module.exports?require('./trainer-zen-shapes.js'):null;
 const equipment=reference?require('./trainer-international.js'):root.BilliardsInternational;
 const railWidth=.154;
+// A pocket table has six sights per long rail and three per short rail.
+// Positions are measured along the cushion-nose span, not the wood end.
+const longStations=Object.freeze([1,2,3,5,6,7].map(i=>i/8));
+const shortStations=Object.freeze([.25,.50,.75]);
+const sightStations=longRail=>longRail?longStations:shortStations;
+function poolRailSights(L,W,longOffset,endOffset){
+ return [
+  ...[-longOffset,W+longOffset].flatMap(y=>longStations.map(u=>({x:u*L,y,along:'x'}))),
+  ...[-endOffset,L+endOffset].flatMap(x=>shortStations.map(v=>({x,y:v*W,along:'y'})))
+ ];
+}
 function roundedJaws(G){
  if(G.type!=='snooker')return [];
  const {L,W,sideMouth,sideThroat,sideJawOut:so}=G;
@@ -161,7 +172,9 @@ function plan(f){
  const cushionWidth=rails.reduce((n,r)=>n+r.depth,0)/6;
  const profile=[[0,noseHeight],[.02,noseHeight+.0017],[.07,noseHeight+.0030],[.25,noseHeight+.0049],[1,capHeight],[1,.003],[.18,.008],[.05,noseHeight-.004],[.01,noseHeight-.0015]];
  const outer=ref.outer.map(p=>pixel(p)),margin=Math.max(...outer.map(v=>Math.max(Math.abs(v[0])-f.L/2,Math.abs(v[2])-f.W/2)));
- return {L:f.L,W:f.W,R:f.R,G,reference:ref,pixel,outer,railWidth:margin,cushionWidth,capHeight,noseHeight,rails,pockets,inside,profile,linerWidth:ref.rimWidth*f.L/(A.x1-A.x0),linerInset:.0003,edgeRadius:.0012,sights:ref.sights.map(p=>pixel(p,capHeight+.0003)),sightRadius:ref.sightRadius*f.L/(A.x1-A.x0)};
+ return {L:f.L,W:f.W,R:f.R,G,reference:ref,pixel,outer,railWidth:margin,cushionWidth,capHeight,noseHeight,rails,pockets,inside,profile,linerWidth:ref.rimWidth*f.L/(A.x1-A.x0),linerInset:.0003,edgeRadius:.0012,sights:f.lessonSights&&(!G.type||G.type==='pool')?
+   poolRailSights(f.L,f.W,.071*f.W,.0365*f.L).map(({x,y})=>[x-f.L/2,capHeight+.0003,y-f.W/2]):
+   ref.sights.map(p=>pixel(p,capHeight+.0003)),sightRadius:ref.sightRadius*f.L/(A.x1-A.x0)};
 }
-const api={plan,railWidth,roundedJaws,jawSections};if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsTableConstruction=api;
+const api={plan,railWidth,roundedJaws,jawSections,sightStations,poolRailSights};if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsTableConstruction=api;
 })(typeof window==='object'?window:globalThis);

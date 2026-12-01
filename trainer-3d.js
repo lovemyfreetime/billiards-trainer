@@ -685,7 +685,7 @@
   const pocketLiner=new T.MeshStandardMaterial({color:0x0b0d0e,roughness:.85,side:T.DoubleSide,envMapIntensity:.08});
   const pocketLip=new T.MeshStandardMaterial({color:0x111416,roughness:.8,side:T.DoubleSide,envMapIntensity:.12});
   const sightMaterial=new T.MeshStandardMaterial({color:0xddd9c9,roughness:.32,envMapIntensity:.45});
-  function tableKey(f){return [f.L,f.W,f.R,JSON.stringify(f.G||{}),f.showDiamonds].join(':');}
+  function tableKey(f){return [f.L,f.W,f.R,JSON.stringify(f.G||{}),f.showDiamonds,!!f.lessonSights].join(':');}
   function polygon(points){const s=new T.Shape();points.forEach((p,i)=>i?s.lineTo(p[0],-p[2]):s.moveTo(p[0],-p[2]));s.closePath();return s;}
   function addMesh(vertices,indices,material,tag,uvs=null){
    const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);if(uvs)geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geometry.computeVertexNormals();
@@ -835,7 +835,11 @@
    for(const r of plan.rails)addCushion(r,plan);
    for(const jaw of window.BilliardsTableConstruction.roundedJaws(plan.G))addRoundedJaw(jaw,plan);
    if(f.showDiamonds!==false)for(const point of plan.sights){
-    const shape=new T.Shape();shape.absarc(0,0,plan.sightRadius,0,Math.PI*2,false);const geometry=new T.ShapeGeometry(shape,16);geometry.rotateX(-Math.PI/2);const mesh=new T.Mesh(geometry,sightMaterial);mesh.position.fromArray(point);mesh.userData.sight=true;mesh.userData.radius=plan.sightRadius;table.add(mesh);
+    const shape=new T.Shape();
+    if(f.lessonSights){
+     const r=plan.sightRadius;shape.moveTo(0,-r);shape.lineTo(r,0);shape.lineTo(0,r);shape.lineTo(-r,0);shape.closePath();
+    }else shape.absarc(0,0,plan.sightRadius,0,Math.PI*2,false);
+    const geometry=new T.ShapeGeometry(shape,16);geometry.rotateX(-Math.PI/2);const mesh=new T.Mesh(geometry,sightMaterial);mesh.position.fromArray(point);mesh.userData.sight=true;mesh.userData.radius=plan.sightRadius;table.add(mesh);
    }
    for(const p of pocketSpecs)addPocket(p,plan);
    for(const x of [-w*.36,w*.36])for(const z of [-d*.31,d*.31])box(.12,.54,.12,x,-.54,z,legMaterial);

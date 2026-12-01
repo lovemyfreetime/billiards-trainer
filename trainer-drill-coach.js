@@ -101,7 +101,7 @@ function refreshCopy(){
  if(lesson.guides.some(g=>g.role==='objectZone'))markers.push('Orange shading is the object-ball target.');
  if(lesson.requiredPocket)markers.push('Use the marked corner for every pot in this start.');
  const legend=root.BilliardsDrillVisuals.styles[lesson.visuals];
- const symbols='Arrows show travel, diamonds show cushion contacts, and shaded areas show goals. Hollow pocket markers and fine arrows are examples.';
+ const symbols='Arrows show travel, numbered blue circles show cushion contacts, and shaded areas show goals. Hollow pocket markers and fine arrows are examples.';
  guideKey.hidden=!rewrite;guideKey.open=false;
  if(rewrite){
   guideText.replaceChildren(...[markers.join(' · '),legend,symbols].filter(Boolean).map(s=>el('p','',s)));
@@ -262,9 +262,9 @@ function paintGuides(c,f,p,flat){
      !badgeCenters.some(other=>Math.hypot(m.x-other.x,m.y-other.y)<b*2.25));
     if(m){badgeCenters.push(m);numeric(g.step,m,b,inkColor);}
    }
-  }else if(g.shape==='diamond'){
-   ink(polygon(q,r,4),inkColor,{...opts,fill:optional?null:'#315886'});
-   if(g.step)numeric(g.step,q,r*.73,inkColor);
+  }else if(g.shape==='checkpoint'){
+   ink(polygon(q,r,20),inkColor,{...opts,fill:optional?null:'#315886'});
+   if(g.step)numeric(g.step,q,r*.70,inkColor);
   }else if(g.shape==='crosshair'){
    c.setLineDash([]);c.beginPath();c.arc(q.x,q.y,r*.7,0,2*Math.PI);c.lineWidth=1.5;c.strokeStyle=inkColor;c.stroke();
    ink([{x:q.x-r,y:q.y},{x:q.x-r*.57,y:q.y}],inkColor,{width:1.3});
@@ -303,7 +303,7 @@ function paintGuides(c,f,p,flat){
   if(g.shape==='circle'){
    const e=px([g.points[0][0]+g.radius,g.points[0][1]]);
    const r=e?Math.max(5,Math.hypot(e.x-pts[0].x,e.y-pts[0].y)):6;
-   if(g.role==='rail'&&shown.includes(g)){glyph({...g,shape:'diamond'},pts[0],colors.rail);}
+   if(g.role==='rail'&&shown.includes(g)){glyph({...g,shape:'checkpoint'},pts[0],colors.rail);}
    else{
     ring(pts[0],r,color);
     if(g.role==='landing'){

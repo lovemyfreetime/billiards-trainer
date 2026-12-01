@@ -2,9 +2,9 @@
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const origin=process.env.LESSON_TEST_ORIGIN||'http://127.0.0.1:8898/';
-const samples=[[242,['bullseye','arrow']],[995,['pocket','arrow']],[289,['pocket','zone','diamond']],
+const samples=[[242,['bullseye','arrow']],[995,['pocket','arrow']],[289,['pocket','zone','checkpoint']],
  [849,['stop','pocket']],[850,['follow']],[851,['draw']],[941,['step','zone']],[443,['shield']],
- [200,['pocket','diamond']],[207,['diamond','arrow']],[1325,['curve','hazard']],
+ [200,['pocket','checkpoint']],[207,['checkpoint','arrow']],[1325,['curve','hazard']],
  [1352,['step','stop']],[1353,['burst','pocket']]];
 (async()=>{
  let browser,server;

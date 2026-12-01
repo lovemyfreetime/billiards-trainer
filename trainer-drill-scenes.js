@@ -50,6 +50,133 @@ function plane([a,b,c,d]){
  return (u,v)=>{const w=1+g*u+h*v;return [(a[0]+(b[0]*(1+g)-a[0])*u+(d[0]*(1+h)-a[0])*v)/w,
   (a[1]+(b[1]*(1+g)-a[1])*u+(d[1]*(1+h)-a[1])*v)/w];};
 }
+// Measured on each room's rail-cap plane at a 1366 px reference width.
+// Axis 0 is the far rail, then right, near, and left. A side-pocket
+// transverse coordinate fixes the vanishing ratio on each long rail.
+const railRegistration={
+ pa1us:{axes:[[611,249,746,257],[831.6,283.6,700.1,409.4],[207.3,427.5,470.1,450.1],[178.8,360.1,470.3,261.5]],middles:[null,[752,346],null,[365,295]],old:[
+  [[612,249,6,2.5],[678,253,6,2.5],[746,257,6,2.5]],
+  [[832,284,5,3],[814,300,5,3],[792,320,5,3],[733,377,6,4],[700,409,6,4]],
+  [[207,427,8,4],[335,438,8,4],[470,450,8,4]],
+  [[179,360,8,3],[244,337,7,3],[271,327,7,3],[306,314,6,3],[333,301,8.5,4],[428,275,7,3],[470,262,6,3]]
+ ]},
+ pa2us:{axes:[[485,203,807,178],[851,193,1118,339],[933,498,1134,467],[494,242,618,386]],middles:[null,[992,279],null,[571,322]],old:[
+  [[591,192,8,2.5],[696,183,9,2.4],[730,183,5,2]],
+  [[851,193,4,2.5],[867,202,4,2.5],[889,213,8,4.8],[910,226,8,4.8],[946,245,8,4],[1117,339,11,6]],
+  [[927,499,6,3],[940,497,6,3],[1128,469,6,3],[1140,466,6,3]],
+  [[495,242,5,5],[522,274,6,6],[617,386,8,8]]
+ ]},
+ pusc:{axes:[[289,44,1076,44],[1116.4,121.9,1160.2,271.4],[202,383,1168,383],[250.2,121.5,205.4,271.5]],middles:[[684,44],null,[684,383],null],old:[
+  [410,501,591,780,870,960].map(x=>[x,44,6,5]),
+  [[1116,122,7,6],[1137,193,7,7],[1160,271,7,7]],
+  [345,459,573,804,918,1032].map(x=>[x,383,7,7]),
+  [[250,121,7,6],[228,193,7,7],[205,272,7,7]]
+ ]},
+ papus:{axes:[[674,229,1050,229],[1089.4,261.1,1192.9,438.2],[536,520,1217,520],[643.8,261.1,547.4,438.3]],middles:[null,[1127,340],null,[608,340]],old:[
+  [[806,229,5,2.5],[938,229,5,2.5]],
+  [[1089,261,5,3],[1112,299,6,3],[1163,387,7,4],[1193,438,7,4]],
+  [[748,520,9,5],[996,520,9,5]],
+  [[644,261,5,3],[622,299,6,3],[575,387,7,4],[547,438,7,4]]
+ ]},
+ p120ts:{axes:[[224,313,1130,313],[1214,425,1269,541],[109,566,1257,566],[150,425,99,539]],middles:[[682,313],null,[683,566],null],old:[
+  [[461,313,7,4],[902,313,7,4]],
+  [[1214,425,10,4],[1189,378,4,2]],
+  [[391,565,8,6],[973,565,8,6]],
+  [[150,425,10,4],[138,454,4,2],[172,382,4,2]]
+ ]},
+ pats:{axes:[[222,196,575,196],[609.5,232.3,705.7,456.4],[137,520,698,520],[197,238.5,126.9,454.2]],middles:[null,[639,313],null,[180,312]],old:[
+  [[326,196,4,2],[405,195,4,2],[479,196,4,2]],
+  [[606,224,4,2],[610,232,4,2.4],[614,243,4,2.4],[619,251,4,2.4],[625,268,4,2.4],[632,282,4,2.4],[655,335,4,2.4],[663,350,4,2.4],[673,375,5,2.5],[680,394,5,2.5],[689,414,5,2.5],[706,456,5,4]],
+  [[287,520,6,4],[418,520,6,4],[554,520,6,4]],
+  [[202,229,4,2],[197,239,4,2],[192,255,4,2],[183,277,4,2],[164,338,4,2.5],[158,356,4,2.5],[145,396,4,2.5],[137,424,4,2.5],[129,444,5,3],[127,454,5,3]]
+ ]}
+};
+const railWidth=1366;
+function crossing([x,y,X,Y],[a,b,A,B]){
+ const dx=X-x,dy=Y-y,ex=A-a,ey=B-b,t=((a-x)*ey-(b-y)*ex)/(dx*ey-dy*ex);
+ return [x+dx*t,y+dy*t];
+}
+function railSights(key,width){
+ const {axes,middles}=railRegistration[key],corners=axes.map((p,i)=>crossing(axes[(i+3)%4],p)),scale=width/railWidth;
+ const project=plane(corners),uv=[t=>[t,0],t=>[1,t],t=>[1-t,1],t=>[0,1-t]];
+ const geometry=typeof module==='object'&&module.exports?require('./trainer-table-construction.js'):root.BilliardsTableConstruction;
+ return axes.flatMap((_,edge)=>{
+  const mid=middles[edge],long=!!mid,a=corners[edge],b=corners[(edge+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],span=Math.hypot(dx,dy);
+  const skew=mid?((mid[0]-a[0])*dx+(mid[1]-a[1])*dy)/(span*span):.5;
+  const k=(1-skew)/skew;
+  const at=t=>{
+   if(!long)return project(...uv[edge](t));
+   const u=t/(k+(1-k)*t);return [a[0]+dx*u,a[1]+dy*u];
+  };
+  return geometry.sightStations(long).map(t=>{
+   const p=at(t),q=at(t+.02),d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+   const along=Math.max(2.1,Math.min(5.1,d*(long?.37:.33)));
+   const across=along*(Math.abs(dy)>Math.abs(dx)*.55?.69:.54);
+   return {edge,t,center:p.map(v=>v*scale),
+    points:[[p[0]+dx/span*along,p[1]+dy/span*along],[p[0]-dy/span*across,p[1]+dx/span*across],
+     [p[0]-dx/span*along,p[1]-dy/span*along],[p[0]+dy/span*across,p[1]-dx/span*across]].map(xy=>xy.map(v=>v*scale))};
+  });
+ });
+}
+const cleanScenes=new Map();
+function railArt(img,key){
+ if(!root.document)return img;
+ if(cleanScenes.has(key))return cleanScenes.get(key);
+ const canvas=document.createElement('canvas'),tile=document.createElement('canvas');
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const scale=canvas.width/railWidth,ctx=canvas.getContext('2d');
+ ctx.drawImage(img,0,0);
+ // Sample the wood only a few pixels along the same cap grain. The patch
+ // fades to zero at the edge, preserving the rest of the room photograph.
+ const {axes,old}=railRegistration[key],raw=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+ const luminance=(x,y)=>{
+  const i=4*(Math.round(y*scale)*canvas.width+Math.round(x*scale));
+  return raw[i]*.22+raw[i+1]*.69+raw[i+2]*.09;
+ };
+ for(const [i,row] of old.entries()){
+  const [a,b,A,B]=axes[i],len=Math.hypot(A-a,B-b),ux=(A-a)/len,uy=(B-b)/len;
+  for(const [x,y,rx,ry] of row){
+   const pad=1.8,ex=rx+pad,ey=ry+pad;
+   const isInlay=(x,y,pad=0)=>row.some(([a,b,r,s])=>Math.hypot((a-x)/(r+pad),(b-y)/(s+pad))<1.1);
+   const at=(n,k=0)=>[x+ux*n-uy*k,y+uy*n+ux*k];
+   const neighbors=[-17,-14,-11,-8,-5,5,8,11,14,17].flatMap(n=>[-1,0,1].map(k=>at(n,k)))
+    .filter(([x,y])=>!isInlay(x,y,1)).map(([x,y])=>luminance(x,y)).filter(Number.isFinite).sort((a,b)=>a-b);
+   const tone=neighbors[Math.floor(neighbors.length/2)]??luminance(...at(rx+10));
+   // Avoid dark pocket openings and nearby bright inlays when choosing the
+   // piece of adjacent rail. Score an area rather than just its center.
+   const candidates=[7,-7,10,-10,13,-13,16,-16,20,-20,25,-25,31,-31,39,-39];
+   const ranked=candidates.map(d=>{
+    const n=Math.sign(d)*(Math.abs(d)+rx),[cx,cy]=at(n);
+    if(cx-ex<1||cy-ey<1||(cx+ex)*scale>=canvas.width||(cy+ey)*scale>=canvas.height)
+     return {n,cost:Infinity};
+    let cost=Math.abs(n)*.21;
+    for(const i of [-.62,0,.62])for(const j of [-.65,0,.65]){
+     const px=cx+ex*i,py=cy+ey*j,d=luminance(px,py)-tone;
+     cost+=Math.abs(d)/6+(d<Math.min(-16,-tone*.26)?12:0)+(d>29?9:0)+(isInlay(px,py,1.8)?24:0);
+    }
+    return {n,cost};
+   }).sort((a,b)=>a.cost-b.cost);
+   const shift=ranked[0]?.n||rx+11;
+   tile.width=Math.ceil(2*ex*scale);tile.height=Math.ceil(2*ey*scale);
+   const temp=tile.getContext('2d'),tw=tile.width,th=tile.height;
+   const left=(x-ex)*scale,top=(y-ey)*scale;
+   temp.drawImage(img,left+ux*shift*scale,top+uy*shift*scale,tw,th,0,0,tw,th);
+   temp.globalCompositeOperation='destination-in';
+   temp.translate(tw/2,th/2);temp.scale(tw/2,th/2);
+   const feather=temp.createRadialGradient(0,0,.58,0,0,1);
+   feather.addColorStop(0,'#000');feather.addColorStop(.78,'#000');feather.addColorStop(1,'#0000');
+   temp.fillStyle=feather;temp.fillRect(-1,-1,2,2);
+   ctx.drawImage(tile,left,top);
+  }
+ }
+ for(const {points} of railSights(key,canvas.width)){
+  ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+  ctx.lineWidth=.54*scale;ctx.strokeStyle='#331f168c';ctx.stroke();
+  ctx.fillStyle=key==='pa1us'||key==='pats'?'#eee1b9':'#eee8d4';ctx.fill();
+ }
+ cleanScenes.set(key,canvas);return canvas;
+}
+
 function sprites(layout,key,width,height){
  const scene=scenes[key],scale=width/(scene.scale||528);
  const corners=scene.corners.map(p=>p.map(x=>x*scale));
@@ -118,7 +245,7 @@ function loadArt(key){
 async function renderScene(canvas,layout,key,ballArt){
  const img=await loadArt(key);
  canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
- const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);canvas.dataset.scene=key;
+ const ctx=canvas.getContext('2d');ctx.drawImage(railArt(img,key),0,0);canvas.dataset.scene=key;canvas.dataset.railSights='18';
  if(!layout){canvas.dataset.ballCount='0';return {clipped:0};}
  const balls=sprites(layout,key,canvas.width,canvas.height);
  for(const {b,x,y,r,visible}of balls){
@@ -131,6 +258,6 @@ async function renderScene(canvas,layout,key,ballArt){
  canvas.dataset.ballCount=String(balls.length-clipped);canvas.dataset.scene=key;
  return {clipped};
 }
-const api={scenes,order,wrap,moveCategory,swipeCommand,plane,sprites,renderScene,scenePath,hubArt};
+const api={scenes,order,wrap,moveCategory,swipeCommand,plane,sprites,railSights,renderScene,scenePath,hubArt};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillScenes=api;
 })(typeof window!=='undefined'?window:globalThis);
