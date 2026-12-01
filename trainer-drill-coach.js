@@ -1,10 +1,10 @@
 (function(root){
 'use strict';
-const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff'};
+const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff',finish:'#8afdf5',objectFinish:'#ffcc80',next:'#dcddfa',example:'#c7a6fb',landing:'#d5a9ff',scratch:'#f48488',placement:'#63d8b7',lane:'#8bcfff',reference:'#ffeab1',setup:'#d7e3ed'};
 const stage=document.getElementById('stageWrap');
 if(!stage)return;
-let lesson,layout,actions,startIndex=0,expanded=false,aids=true,loadingStart=false;
-let layer,paint,panel,detail,heading,next,minimize,reset,aidsButton,returnButton,metrics,tip,rows,meter;
+let lesson,layout,actions,startIndex=0,expanded=false,aids=true,loadingStart=false,placing=false;
+let layer,paint,panel,detail,heading,next,minimize,reset,aidsButton,returnButton,metrics,tip,rows,meter,placeButton,placeStatus;
 let signature='';
 let clothKey='';
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;};
@@ -15,11 +15,31 @@ function btn(text,fn,label){
 }
 function setExpanded(value,focus=false){
  if(!lesson||expanded===value)return;
+ if(!value)setPlacement(false);
  expanded=value;
  if(focus)heading.focus({preventScroll:true});
  draw();
 }
+function setPlacement(active,message=''){
+ placing=active;
+ if(!placeStatus)return;
+ placeStatus.textContent=message||(active?'Tap a clear spot on the cloth to place only the cue ball.':'');
+ placeStatus.hidden=!placeStatus.textContent;
+ placeButton.textContent=active?'Cancel cue-ball placement':'Place cue ball';
+}
 function dismissOutside(event){
+ if(placing&&event.isPrimary!==false&&event.button===0&&event.target.matches?.('#canvas, #table3DCanvas')){
+  event.stopImmediatePropagation();event.preventDefault();
+  const bridge=root.billiardsTourBridge;
+  const frame=bridge.lessonFrame();
+  const flat=!root.Billiards3D?.active;
+  const p=flat?bridge.annotationFrame().inverse({x:event.clientX,y:event.clientY}):root.Billiards3D.tablePoint(event);
+  const point=p&&flat?{x:p.x*frame.L,y:p.y*frame.W}:p;
+  const zones=lesson.guides.filter(g=>g.role==='placement'&&g.shape==='zone').map(g=>g.points);
+  if(bridge.placeLessonCue(lesson.number,point,zones))setPlacement(false,'Cue ball placed. Set your aim when ready.');
+  else setPlacement(true,zones.length?'Choose a clear spot inside the marked area.':'Choose a clear spot away from balls, cushions and pockets.');
+  return;
+ }
  if(expanded&&lesson&&event.isPrimary!==false&&!event.composedPath().includes(panel))setExpanded(false);
 }
 function build(){
@@ -45,17 +65,26 @@ function build(){
  reset=btn('Reset position',()=>load(startIndex));
  aidsButton=btn('Hide table aids',()=>{aids=!aids;draw();root.Billiards3D?.refreshLessonAids?.();});
  returnButton=btn('Learning Lab',()=>{const go=actions?.onLibrary;close();go?.();},'Return to Learning Lab');
- controls.append(reset,aidsButton,returnButton);
- detail.append(rows,stroke,meter,controls);
+ placeButton=btn('Place cue ball',()=>setPlacement(!placing));placeButton.hidden=true;
+ placeStatus=el('p','drillCoachPlacement');placeStatus.setAttribute('role','status');placeStatus.hidden=true;
+ controls.append(reset,aidsButton,placeButton,returnButton);
+ detail.append(rows,stroke,meter,controls,placeStatus);
  panel.append(header,detail);layer.append(paint,panel);stage.append(layer);
  document.addEventListener('pointerdown',dismissOutside,true);
+ document.addEventListener('keydown',event=>{if(placing&&event.key==='Escape'){setPlacement(false);event.stopImmediatePropagation();event.preventDefault();}},true);
 }
 function refreshCopy(){
  heading.textContent='#'+lesson.number+' · '+lesson.title;
  const copy=[['Focus',lesson.focus],['What',lesson.what],['How',lesson.how],['Why',lesson.why],['Try this',lesson.hint],...(lesson.seed?[['Starting stroke',lesson.seed]]:[])];
  const markers=[...new Set(lesson.guides.filter(g=>g.shape==='label').map(g=>g.text))];
  if(lesson.guides.some(g=>g.shape==='zone'))markers.push('Purple shading shows the cue-ball leave zone.');
+ if(lesson.ballInHand)copy.push(['Ball in hand','The white ball starts in a suggested spot. Use Place cue ball to choose your own start without moving the object balls.']);
+ if(lesson.guides.some(g=>g.role==='placement'))markers.push('The green strip marks where you may place the cue ball.');
+ if(lesson.guides.some(g=>g.role==='lane'))markers.push('The shaded lane is the line to stay inside.');
+ if(lesson.guides.some(g=>g.role==='landing'))markers.push('The purple circle is the scoring target. The cyan ring is the predicted finish.');
+ if(lesson.requiredPocket)markers.push('Use the marked corner for every pot in this start.');
  if(markers.length)copy.push(['Table aids',markers.join(' · ')]);
+ copy.push(['Reading the guides',root.BilliardsDrillVisuals.styles[lesson.visuals]]);
  rows.replaceChildren(...copy.map(([title,body])=>{const row=el('p');row.append(el('b','',title+' · '),document.createTextNode(body));return row;}));
  meter.replaceChildren();meter.hidden=!Number.isFinite(lesson.difficulty);
  if(!meter.hidden){
@@ -69,15 +98,15 @@ function load(index){
  loadingStart=true;
  try{start=actions.load(index);}finally{loadingStart=false;}
  if(!start)return;
- lesson=start.lesson;layout=start.layout;startIndex=index;refreshCopy();draw();
+ setPlacement(false);lesson=start.lesson;layout=start.layout;startIndex=index;refreshCopy();draw();
 }
 function open(coach,initial,positions={}){
- build();lesson=coach;layout=initial;actions=positions;expanded=false;aids=true;
+ build();setPlacement(false);lesson=coach;layout=initial;actions=positions;expanded=false;aids=true;
  startIndex=positions.index||0;signature='';clothKey='';refreshCopy();draw();root.Billiards3D?.refreshLessonAids?.();
 }
 function close(){
  const wasOpen=!!lesson;
- lesson=null;layout=null;actions=null;expanded=false;clothKey='';
+ setPlacement(false);lesson=null;layout=null;actions=null;expanded=false;clothKey='';
  if(layer)layer.hidden=true;
  if(wasOpen)root.Billiards3D?.refreshLessonAids?.();
 }
@@ -101,7 +130,9 @@ function draw(){
  const flat=!root.Billiards3D?.active;
  layer.hidden=false;paint.hidden=!flat||!f.guides||!aids||f.busy||!f.showTable;detail.hidden=!expanded;minimize.hidden=!expanded;
  heading.setAttribute('aria-expanded',String(expanded));
- next.hidden=actions.count<2;next.disabled=reset.disabled=f.busy;
+ next.hidden=actions.count<2;next.disabled=reset.disabled=placeButton.disabled=f.busy;
+ placeButton.hidden=!lesson.ballInHand;
+ if(f.busy&&placing)setPlacement(false);
  if(!next.hidden){
   next.textContent='Position '+(startIndex+1)+' / '+actions.count+' ›';
   next.setAttribute('aria-label','Position '+(startIndex+1)+' of '+actions.count+'. Load next starting position');
@@ -126,7 +157,7 @@ function paintCloth(canvas){
  if(!f||f.number!==lesson.number||!f.guides||!aids||f.busy||!f.showTable)return {visible:false};
  // World coordinates are independent of camera angle. Reuse the cloth paint
  // while orbiting until aim, ball positions or the active shot changes.
- const key=JSON.stringify([f.number,startIndex,f.L,f.W,f.R,f.balls.map(b=>[b.id,b.x,b.y]),f.nativeTrajectories,f.paths,f.hit,f.rails]);
+ const key=JSON.stringify([f.number,startIndex,f.L,f.W,f.R,f.balls.map(b=>[b.id,b.x,b.y]),f.nativeTrajectories,f.paths,f.hit,f.rails,f.ends,f.potted,f.pockets]);
  if(key===clothKey)return {visible:true,changed:false};
  clothKey=key;
  const w=1440,h=Math.round(w*f.W/f.L);
@@ -163,16 +194,20 @@ function paintGuides(c,f,p,flat){
  const sameStart=layout.balls.every(a=>f.balls.some(b=>a.id===b.id&&Math.hypot(a.x-b.x,a.y-b.y)<f.R*.5));
  c.save();if(fullCloth){chain(poly,true);c.clip();}
  c.lineJoin='round';c.lineCap='round';
- for(const g of lesson.guides){
-  if(!sameStart&&g.role!=='leave')continue;
-  const pts=g.points.map(px),color=colors[g.role]||colors.route;
+ const shown=lesson.guides.filter(g=>sameStart||g.role==='leave'||g.role==='placement'||g.role==='lane'||g.role==='landing');
+ const liveGuides=root.BilliardsDrillVisuals.build({...lesson,guides:shown},f);
+ for(const g of [...shown,...liveGuides]){
+  if(g.shape==='label')continue;
+  const pts=g.points.map(px),color=g.role==='rail'&&shown.includes(g)?colors.target:colors[g.role]||colors.route;
   if(pts.some(q=>!q))continue;
   if(g.shape==='circle'){
    const e=px([g.points[0][0]+g.radius,g.points[0][1]]);
    ring(pts[0],e?Math.max(5,Math.hypot(e.x-pts[0].x,e.y-pts[0].y)):6,color);
   }else if(g.shape==='zone'){
-   c.fillStyle=color;c.strokeStyle=color;c.lineWidth=1.6;c.setLineDash([]);
-   chain(pts,true);c.globalAlpha=.2;c.fill();c.globalAlpha=1;c.stroke();markers++;
+   c.fillStyle=color;c.strokeStyle=color;c.lineWidth=1.6;c.setLineDash(g.role==='example'?[5,5]:[]);
+   chain(pts,true);c.globalAlpha=g.role==='example'?.09:.2;c.fill();c.globalAlpha=1;c.stroke();markers++;
+  }else if(g.shape==='trace'){
+   dash(pts,color,1.6,[2.5,4]);
   }else if(g.shape==='arrow'){
    dash(pts,color,2,[5,5]);
    for(let i=1;i<pts.length;i++)arrow(pts[i-1],pts[i],color,true);
@@ -196,7 +231,7 @@ function paintGuides(c,f,p,flat){
  live(0,colors.route);
  if(f.hit)live(f.hit.objId,colors.target);
  const rail=f.rails.find(e=>e.id===(lesson.bank?lesson.target:0))||f.rails[0];
- if(rail){
+ if(rail&&lesson.visuals!=='rail'){
   const a=p(rail.x,rail.y);
   ring(a,6,colors.rail);
  }
@@ -206,7 +241,7 @@ function paintGuides(c,f,p,flat){
   const theta=Math.atan2(Math.sin(end-from),Math.cos(end-from)),radius=3.4*f.R;
   const sample=(angle,r=radius)=>p(hit.cuePos.x+r*Math.cos(angle),hit.cuePos.y+r*Math.sin(angle));
   const arc=Array.from({length:21},(_,i)=>sample(from+theta*i/20)).filter(Boolean);
-  if(Math.abs(theta)>.09&&arc.length>3){
+  if((lesson.visuals==='aim'||lesson.visuals==='throw')&&Math.abs(theta)>.09&&arc.length>3){
    dash(arc,'#fff0c7',1.45,[]);
    for(let i=0;i<=Math.ceil(Math.abs(theta)/(Math.PI/18));i++){
     const angle=from+Math.sign(theta)*Math.min(Math.abs(theta),i*Math.PI/18),a=sample(angle,.93*radius),b=sample(angle,1.08*radius);

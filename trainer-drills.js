@@ -76,7 +76,7 @@ function mount(container,onSent){
   if(!data.length){
    data=await getData();
    const counts={};let total=0;
-   for(const d of data)if(lessons.isLead(d)){counts[d.catalog]=(counts[d.catalog]||0)+1;total++;}
+   for(const d of data)if(lessons.available(d)&&lessons.isLead(d)){counts[d.catalog]=(counts[d.catalog]||0)+1;total++;}
    for(const [key,b] of catalogButtons)b.lastChild.textContent=String(key?counts[key]:total);
   }
   return data;
@@ -166,7 +166,7 @@ function mount(container,onSent){
    b.dataset.catalog=key;hub.append(b);
   }
   const first=button('Start Here',run(()=>go(view.order[0])));first.className='drillHubHotspot drillHubStart';
-  const resume=button('Continue Practice',run(()=>{const d=data.find(x=>x.id===lastId());if(d)show(d);else go(view.order[0]);}));resume.className='drillHubHotspot drillHubResume';
+  const resume=button('Continue Practice',run(()=>{const d=data.find(x=>x.id===lastId()&&lessons.available(x));if(d)show(d);else go(view.order[0]);}));resume.className='drillHubHotspot drillHubResume';
   const browse=button('Browse all drills',run(showCatalog));browse.className='drillHubBrowse';
   const dismiss=button('Close',()=>close());dismiss.className='drillLessonClose';dismiss.setAttribute('aria-label','Close Learning');
   hub.append(first,resume,visibleError);
@@ -184,7 +184,7 @@ function mount(container,onSent){
  function list(){
   const query=search.value.trim().toLowerCase();
   const exactNumber=/^(?:lesson\s*|#\s*)?\d+$/.test(query);
-  const found=data.filter(d=>(!category||category===d.catalog)&&(exactNumber||lessons.isLead(d))&&(!query||matches(d,query)));
+  const found=data.filter(d=>lessons.available(d)&&(!category||category===d.catalog)&&(exactNumber||lessons.isLead(d))&&(!query||matches(d,query)));
   const max=Math.max(1,Math.ceil(found.length/PAGE));page=Math.min(page,max-1);
   message.textContent=found.length+' '+(found.length===1?'exercise':'exercises')+(found.length>PAGE?' · '+(page+1)+' of '+max+' pages':'');
   for(const [key,b]of catalogButtons)b.setAttribute('aria-pressed',String(key===category));
@@ -201,13 +201,13 @@ function mount(container,onSent){
  function segment(heading,text){const s=element('section','drillTeaching');s.append(element('h3','',heading),element('p','',text));return s;}
  function show(d){
   restoreFocus=true;lessonSwipe=null;
-  lessonCatalog=data.filter(item=>item.catalog===d.catalog&&lessons.isLead(item)).sort((a,b)=>a.sourceId-b.sourceId);
+  lessonCatalog=data.filter(item=>item.catalog===d.catalog&&lessons.available(item)&&lessons.isLead(item)).sort((a,b)=>a.sourceId-b.sourceId);
   lessonIndex=lessonCatalog.findIndex(item=>lessons.number(item)===lessons.lead(d));
   renderLesson(d);openOverlay();
   preview.querySelector('.drillBackToHub')?.focus({preventScroll:true});
  }
  function openCategory(key){
-  const saved=data.find(d=>d.id===remembered.get(key))||data.find(d=>d.id===view.scenes[key].featured)||data.find(d=>d.catalog===key&&d.variants.length);
+  const saved=data.find(d=>d.id===remembered.get(key)&&lessons.available(d))||data.find(d=>d.id===view.scenes[key].featured&&lessons.available(d))||data.find(d=>d.catalog===key&&lessons.available(d));
   if(saved)show(saved);
  }
  function navigate(axis,step,focus=false){
@@ -266,6 +266,12 @@ function mount(container,onSent){
     const dx=mark[0]*L-object.x,dy=mark[1]*W-object.y,length=Math.hypot(dx,dy);
     if(length>R)nextFile.layout.freeAim={x:object.x-2*R*dx/length,y:object.y-2*R*dy/length};
    }
+   if(teaching.ballInHand&&!teaching.aim&&!teaching.bank&&!teaching.pocket){
+    const live=nextFile.layout, objects=live.balls.slice(1).filter(b=>!teaching.group||(teaching.group==='solids'?b.id<8:b.id>8));
+    const cb=live.balls.find(b=>b.id===0),options=objects.map(ob=>({ob,plan:root.BilliardsDrillVisuals.opening(ob,cb,{L,W,R,balls:live.balls})}));
+    const chosen=teaching.rotation?options.sort((a,b)=>a.ob.id-b.ob.id)[0]:options.filter(o=>o.plan).sort((a,b)=>a.plan.score-b.plan.score)[0];
+    if(chosen?.plan)live.freeAim=chosen.plan.impact;
+   }
    const scene={file:nextFile,drill:true,lessonNumber:teaching.number,controls:{shot2Enabled:false}};
    if(teaching.start)Object.assign(scene.controls,teaching.start);
    const ok=root.billiardsTourBridge?.loadLesson(scene);
@@ -297,7 +303,7 @@ function mount(container,onSent){
    whySection.lastChild.textContent=live.why;
    focusSection.lastChild.textContent=live.focus;
    hintCopy.textContent=live.hint;
-   file=null;send.disabled=true;notice.textContent=lesson.readOnly?'Setup study only':!variants.length?'No playable preset':'';
+   file=null;send.disabled=true;notice.textContent=lesson.readOnly?'Setup study only':v?.ballInHand?'Ball in hand · the cue-ball position is suggested':'';
    const canvas=element('canvas','drillPreviewCanvas');canvas.setAttribute('role','img');
    const count=(v?.balls.length||0)+' balls';canvas.setAttribute('aria-label','Trainer table preview with '+count);
    diagram.replaceChildren(canvas);

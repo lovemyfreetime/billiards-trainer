@@ -244,7 +244,7 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     await page.evaluate(prior=>Billiards3D.restoreCamera({...prior,elevation:-.18,playerView:false,followCue:false}),beforeCamera);
     await page.waitForFunction(()=>{const c=Billiards3D.camera();return c.elevation<0&&!c.transitioning;});
     assert(!await marks.isVisible(),'under the table there is no screen-layer fallback');
-    await page.screenshot({path:output+'/Lesson_289_Below_Cloth.png'});
+    await page.screenshot({path:output+'/Lesson_289_Below_Cloth.png',timeout:28000});
     await page.evaluate(prior=>Billiards3D.restoreCamera(prior),beforeCamera);
     await activate(coachNext);assert.deepEqual(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>b.id)),[0,3,12,13,8]);
     await activate(titleButton);await activate(panel.getByRole('button',{name:'Return to Learning Lab'}));

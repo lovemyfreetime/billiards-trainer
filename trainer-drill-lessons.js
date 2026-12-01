@@ -1,6 +1,8 @@
 (function(root){
 'use strict';
 const editorial=typeof module==='object'&&module.exports?require('./trainer-drill-editorial.js'):root.BilliardsDrillEditorial;
+const recovery=typeof module==='object'&&module.exports?require('./trainer-drill-recovery.js'):root.BilliardsDrillRecovery;
+const visuals=typeof module==='object'&&module.exports?require('./trainer-drill-visuals.js'):root.BilliardsDrillVisuals;
 const offsets={pa1us:0,pa2us:247,pusc:497,papus:975,p120ts:1175,pats:1296};
 const number=d=>offsets[d.catalog]+d.sourceId;
 const families=editorial.groups, alias={};
@@ -86,8 +88,8 @@ const special={
  'pats-56':{
   // Reconciled against the original plan. The 4 and 7 are solids and the
   // 9 starts just above the 10. The coordinate system is normalized cloth.
-  variants:[make('Five pairs',[[0,.25,.5],[1,.7325,.4675],[2,.75,.5],[3,.48125,.75],[4,.4875,.795],
-   [5,.2375,.725],[6,.225,.685],[7,.51875,.25],[8,.5125,.205],[9,.2375,.275],[10,.2275,.315]],[])]
+  variants:[{...make('Five pairs',[[0,.25,.5],[1,.7325,.4675],[2,.75,.5],[3,.48125,.75],[4,.4875,.795],
+   [5,.2375,.725],[6,.225,.685],[7,.51875,.25],[8,.5125,.205],[9,.2375,.275],[10,.2275,.315]],[]),visuals:'pairs',pairs:[[1,2],[3,4],[5,6],[7,8],[9,10]]}]
  },
  'papus-1':{
   what:'Same cut. Five distances. See if you can keep the same contact as the cue ball moves back.',
@@ -126,6 +128,8 @@ const angles={
 const clean=s=>String(s||'').replace(/(?:^|(?<=\. ))Review the source before assigning[^.]*\.?/gi,'').trim();
 const suitable=s=>s&&!/\b(?:source|reference|unverified|draft|needs review|indexed|diagram|reconstructed)\b/i.test(s);
 function content(d){
+ const restored=recovery[number(d)];
+ if(restored)return {number:number(d),...restored.copy,variants:restored.variants};
  const tuned=editorial.copy[number(d)];
  const preferred=special[d.id]||{};
  if(tuned)return {number:number(d),...tuned,difficulty:preferred.difficulty,variants:preferred.variants||d.variants};
@@ -169,17 +173,23 @@ function collection(d,items){
  }
  return {lead:byNumber.get(key)||d,initial:first.get(selected)||0,choices};
 }
+function available(d){
+ return content(d).variants.length>0;
+}
 function coaching(d,v){
  const {variants,...c}=content(d);
- const guides=v.guides||[];
+ const guides=v.guides||[],restored=recovery[number(d)];
+ const kind=v.visuals||restored?.profile||visuals.profile(d);
+ const rule={visuals:kind,ballInHand:!!v.ballInHand,rotation:restored?.rotation??(d.skill==='Nine-ball pattern'||d.catalog==='papus'&&d.sourceId>=161&&d.sourceId<=168),
+  group:restored?.group,pairs:v.pairs,routeBall:v.routeBall||(d.skill==='Object-ball bank'?'object':/Cue-ball kick|Cushion route|Sidespin and rail response/.test(d.skill)?'cue':null)};
  if(d.id==='papus-1'||d.id==='papus-9'){
   const [[,x,y],[,bx,by]]=v.balls;
   const sy=by+.045;
-  return {...c,start:{speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0},aim:[bx,sy],
+  return {...c,...rule,start:{speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0},aim:[bx,sy],
    seed:'Try 1.45 m/s · center tip',guides:[path('route',[x,y],[bx,sy]),path('target',[bx,by],[.5,.012]),ring(bx,sy,.010,'contact')]};
  }
- return {...c,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed};
+ return {...c,...rule,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed,requiredPocket:v.requiredPocket};
 }
-const api={number,content,coaching,lead,isLead,collection};
+const api={number,content,coaching,lead,isLead,collection,available};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -67,7 +67,7 @@ test('all effective layouts have physical separation, cushion clearance and pock
    if(shift>1e-8)moved++;maxShift=Math.max(maxShift,shift);balls++;
   }
  }
- assert.equal(n,2745);assert(balls>11000);
+ assert.equal(n,2893);assert(balls>11000);
  assert(moved>0&&maxShift<.0629);
  console.log({checkedStarts:n,physicalBalls:balls,safetyAdjustedBalls:moved,maxAdjustmentMM:Math.round(maxShift*10000)/10});
 });
