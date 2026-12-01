@@ -1,4 +1,4 @@
-const CACHE_NAME = 'billiards-trainer-4-12-offline-c470a77d230a5726';
+const CACHE_NAME = 'billiards-trainer-4-12-offline-e135301e78cb74c6';
 const CACHE_PREFIX = 'billiards-trainer-4-12-';
 const APP_SHELL = [
   './play-narration-data.js?v=3',
@@ -19,10 +19,6 @@ const APP_SHELL = [
   './welcome.html',
   './play.html',
   './companion.html',
-  './companion-core.js?v=1',
-  './companion.js?v=1',
-  './companion.css?v=1',
-  './companion.webmanifest',
   './tournament.html',
   './tournament-engine.js?v=1',
   './tournament-ui.js?v=1',
@@ -135,7 +131,15 @@ async function cachedResponse(request){
   return (await cache.match(request))||(await cache.match(request,{ignoreSearch:true}))||
     (request.mode==='navigate'?await cache.match(navigationShell(request.url)):null);
 }
+function retiredCompanionResource(url){
+  const path=new URL(url).pathname;
+  return /(?:^|\/)companion(?:-[a-z-]+)?\.(?:js|css|webmanifest)$/.test(path)||
+    /(?:^|\/)play-audio\/companion(?:\/|$)/.test(path)||
+    /(?:^|\/)icons\/companion-shot-paths\.svg$/.test(path);
+}
 async function respond(request){
+  // Do not let a retained older release serve the removed feature modules.
+  if(retiredCompanionResource(request.url))return new Response(null,{status:410});
   // A dead connection can still report online. Cached app content must never
   // wait for DNS, TLS or an internet timeout, including during page navigation.
   const cached=await cachedResponse(request);if(cached)return cached;

@@ -273,24 +273,6 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
     return r.width && r.height && getComputedStyle(el).visibility !== 'hidden' ? r : null;
   };
   function update() {
-    const play = document.querySelector('.play-home-companion');
-    if (canLaunch && play && play.dataset.cueChat !== '1') {
-      play.dataset.cueChat = '1';
-      play.removeAttribute('href');
-      play.setAttribute('role', 'button');
-      play.setAttribute('aria-label', 'Cue Chat');
-      play.tabIndex = 0;
-      const playMark = crest.replace('width:27px;height:27px','width:clamp(34px,4.3vw,54px);height:clamp(34px,4.3vw,54px)').replace('-8px -4px/44px 44px','-0.41em -0.22em/2.22em 2.22em;font-size:clamp(25.2px,3.2vw,40px)').replace(' no-repeat',';background-repeat:no-repeat');
-      // One centered logo-and-label lockup in the existing Play card.
-      Object.assign(play.style, {display:'flex',alignItems:'center',justifyContent:'center',gap:'clamp(8px,1.5vw,18px)'});
-      play.innerHTML = playMark + '<span style="font:500 clamp(30px,4.2vw,46px)/1.1 Georgia,serif">Cue Chat</span>';
-      play.onclick = event => { event.preventDefault(); open(); };
-      play.onkeydown = event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault(); play.click();
-        }
-      };
-    }
     const classes = document.body.classList;
     const zen = classes.contains('zen-mode');
     const trainer = classes.contains('trainer-workspace');
@@ -298,7 +280,7 @@ body:not(.trainer-workspace) #cue-trainer-picker,body.zen-mode #cue-trainer-pick
     wordmark.style.display = 'none';
     if (oldWordmark) oldWordmark.hidden = false;
     if (classes.contains('play-mode')) {
-      // Play only uses its own home card. Never add a floating or footer shortcut.
+      // Do not add a Cue Chat shortcut to Play.
       button.remove();
       return;
     }

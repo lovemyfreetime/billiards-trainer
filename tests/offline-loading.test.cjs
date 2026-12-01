@@ -7,10 +7,10 @@ test('the browser release covers every packaged audio/model/runtime and matches 
 const audio = Object.keys(manifest.files).filter(name => name.startsWith('play-audio/') && name.endsWith('.mp3'));
 const rackDirectory = 'play-audio/rack-rules/';
 const rackAudio = audio.filter(name => name.startsWith(rackDirectory));
-assert.equal(audio.length - rackAudio.length, 334);
+assert.equal(audio.length - rackAudio.length, 243);
 assert.equal(rackAudio.length, 19);
 assert.deepEqual(rackAudio.sort(), fs.readdirSync(rackDirectory).filter(name => name.endsWith('.mp3')).map(name => rackDirectory + name).sort());
-assert.equal(Object.keys(manifest.files).filter(n=>n.startsWith('play-audio/companion/')&&n.endsWith('.mp3')).length,91);});
+assert.equal(Object.keys(manifest.files).filter(n=>n.startsWith('play-audio/companion/')&&n.endsWith('.mp3')).length,0);});
 
 test("bundled Windows entry points use the shared update guard",()=>{assert.match(fs.readFileSync("app-updates.js","utf8"),/BilliardsBundledWindows/);for(const name of ["welcome.html","index.html","play.html"])assert.match(fs.readFileSync(name,"utf8"),/app-updates\.js/);assert.match(fs.readFileSync("play-viewport.js","utf8"),/BilliardsBundledWindows/);assert.match(fs.readFileSync("install/assets/installer.js","utf8"),/app-updates\.js/);});
 

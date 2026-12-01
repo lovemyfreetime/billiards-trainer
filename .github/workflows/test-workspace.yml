@@ -18,7 +18,7 @@ jobs:
         run: |
           node tests/experience-entry.test.cjs
           node tests/experience-narration.test.cjs
-          node tests/companion-sessions.test.cjs
+          node --test tests/play-companion-removal.test.cjs
           node tests/shot-redo.test.cjs
           node tests/phone-play.test.cjs
           node tests/trainer-3d-gesture-routing.test.cjs

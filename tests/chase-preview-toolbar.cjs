@@ -46,14 +46,13 @@ const ids = {
 };
 ids.workspaceTools.append(new Element('workspace-picker', 80, 66));
 ids.workspaceTools.append(ids.workspaceTopActions);
-let play, oldWordmark;
+let oldWordmark;
 body.classList = new Set(['trainer-workspace']);
 body.classList.contains = body.classList.has;
 const document = {
     body,
     getElementById(id) { return ids[id]; },
     querySelector(selector) {
-        if (selector === '.play-home-companion') return play;
         if (selector === '#panel .btg-pool-title h1') return oldWordmark;
         assert.fail(selector);
     },
@@ -119,23 +118,12 @@ assert.equal(wordmark.style.display,'none');
 button.click();
 assert.equal(ids.zenModeBtn.getAttribute('aria-expanded'),'false');
 body.classList.add('play-mode');
-play = new Element();
-play.href = './companion.html';
-frame.resize();
-assert.equal(button.parentNode, null);
-assert.equal(play.href, undefined);
-assert.match(play.innerHTML, /46px\)\/1\.1 Georgia,serif">Cue Chat/);
-assert.doesNotMatch(play.innerHTML,/Chat with Chase/);
-assert.equal(play.style.justifyContent,'center');
-play.click = () => play.onclick({preventDefault(){}});
-play.onkeydown({key:'Enter', preventDefault(){}});
-play = null;
 frame.resize();
 assert.equal(button.parentNode, null);
 run();
 assert.equal(body.children.length, 1);
-assert.deepEqual(messages, ['open','open']);
-console.log('Cue Chat placements passed for 2D, open sidebar, 3D, compact, Zen, and home-only in Play.');
+assert.deepEqual(messages, ['open']);
+console.log('Cue Chat placements passed for 2D, open sidebar, 3D, compact, Zen, and no Play shortcut.');
 
 const speech = {
     'private-coach': new Element(),
@@ -157,11 +145,12 @@ vm.runInNewContext(source('DICTATION_SCRIPT'), {document:{getElementById:id=>spe
 assert.equal(mic.disabled, false);
 assert.equal(send.disabled, false);
 const click = isTrusted => mic.click({isTrusted, preventDefault(){}, stopImmediatePropagation(){}});
+const beforeDictation=messages.length;
 click(false);
-assert.equal(messages.length, 2);
+assert.equal(messages.length,beforeDictation);
 click(true);
 click(true);
-assert.equal(messages.length, 3);
+assert.equal(messages.length,beforeDictation+1);
 window.cueChatDictationResult('  8-ball  ', false);
 assert.equal(input.value, 'APA 8-ball');
 assert.equal(submits, 0);
