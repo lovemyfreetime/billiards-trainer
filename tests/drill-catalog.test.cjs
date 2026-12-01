@@ -67,7 +67,7 @@ test('all effective layouts have physical separation, cushion clearance and pock
    if(shift>1e-8)moved++;maxShift=Math.max(maxShift,shift);balls++;
   }
  }
- assert.equal(n,3036);assert(balls>11000);
+ assert.equal(n,2940);assert(balls>11000);
  assert(moved>0&&maxShift<.0629);
  console.log({checkedStarts:n,physicalBalls:balls,safetyAdjustedBalls:moved,maxAdjustmentMM:Math.round(maxShift*10000)/10});
 });
@@ -83,13 +83,13 @@ test('the source-checked bank and bridge have the right physical balls and separ
 test('consolidation preserves original IDs and puts useful variants under one card',()=>{
  const l=require('../trainer-drill-lessons.js'),e=require('../trainer-drill-editorial.js');
  const all=data.drills, at=n=>all.find(d=>l.number(d)===n);
- assert.equal(all.filter(l.isLead).length,1204);
+ assert.equal(all.filter(l.isLead).length,1059);
  assert.equal(Object.keys(e.groups).length,108);
  for(const [n,items] of Object.entries(e.groups)){
-  assert.equal(l.number(l.collection(at(+n),all).lead),+n);
+  assert.equal(l.number(l.collection(at(+n),all).lead),l.lead(at(+n)));
   for(const m of items){
    const d=at(m.number), c=l.collection(d,all), first=c.choices[c.initial];
-   assert.equal(l.number(c.lead),+n);
+   assert.equal(l.number(c.lead),l.lead(d));
    assert.deepEqual(first.v.balls.slice().sort((a,b)=>a[0]-b[0]),l.content(d).variants[0].balls.slice().sort((a,b)=>a[0]-b[0]));
    for(const v of l.content(d).variants)
     assert(c.choices.some(x=>JSON.stringify(x.v.balls.slice().sort((a,b)=>a[0]-b[0]))===JSON.stringify(v.balls.slice().sort((a,b)=>a[0]-b[0]))));

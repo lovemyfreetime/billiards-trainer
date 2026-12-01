@@ -4,12 +4,21 @@ const editorial=typeof module==='object'&&module.exports?require('./trainer-dril
 const recovery=typeof module==='object'&&module.exports?require('./trainer-drill-recovery.js'):root.BilliardsDrillRecovery;
 const visuals=typeof module==='object'&&module.exports?require('./trainer-drill-visuals.js'):root.BilliardsDrillVisuals;
 const adapted=typeof module==='object'&&module.exports?require('./trainer-drill-adaptations.js'):root.BilliardsDrillAdaptations;
+const labTips=typeof module==='object'&&module.exports?loadLabTips():root.BilliardsLabTips;
+function loadLabTips(){
+ try{return require('./trainer-learning-lab-tips.js');}
+ catch(e){if(e.code==='MODULE_NOT_FOUND')return {entries:{},series:{},aliases:{},excluded:{}};throw e;}
+}
 const updates=n=>adapted.lessons[n]||recovery[n];
 const offsets={pa1us:0,pa2us:247,pusc:497,papus:975,p120ts:1175,pats:1296};
 const number=d=>offsets[d.catalog]+d.sourceId;
 const families=editorial.groups, alias={};
 for(const [lead,members] of Object.entries(families))for(const m of members)alias[m.number]=+lead;
-const lead=d=>adapted.alias[number(d)]?.lead||alias[number(d)]||number(d);
+const baseLead=d=>adapted.alias[number(d)]?.lead||alias[number(d)]||number(d);
+const lead=d=>{
+ const n=number(d),before=baseLead(d);
+ return labTips.aliases[n]?.lead||labTips.aliases[before]?.lead||before;
+};
 const isLead=d=>lead(d)===number(d);
 const points=(...p)=>p;
 const path=(role,...p)=>({shape:'arrow',role,points:points(...p)});
@@ -129,7 +138,7 @@ const angles={
 };
 const clean=s=>String(s||'').replace(/(?:^|(?<=\. ))Review the source before assigning[^.]*\.?/gi,'').trim();
 const suitable=s=>s&&!/\b(?:source|reference|unverified|draft|needs review|indexed|diagram|reconstructed)\b/i.test(s);
-function content(d){
+function baseContent(d){
  const restored=updates(number(d));
  if(restored)return {number:number(d),...restored.copy,variants:restored.variants,proTip:restored.proTip,adaptation:restored.adjustment,verified:restored.verified};
  const tuned=editorial.copy[number(d)];
@@ -148,12 +157,30 @@ function content(d){
   focus,hint:s.hint||(suitable(hint)?hint:'Pick the first place the shot differed from your plan. Start there.'),
   difficulty:s.difficulty,variants:s.variants||d.variants};
 }
+const cache=new WeakMap();
+function content(d){
+ const remembered=cache.get(d);
+ if(remembered)return remembered;
+ const fresh=baseContent(d),n=fresh.number;
+ const data=labTips.entries[n];
+ let result=fresh;
+ if(labTips.excluded[n]||labTips.aliases[n]?.mode==='duplicate')result={...fresh,variants:[]};
+ else if(data){
+  const variants=data.starts.map(a=>({...fresh.variants[a.i],...a.options,labTip:a.tip,labCopy:a.copy,labNote:a.note}));
+  const first=variants[0];
+  result={...fresh,title:data.title||fresh.title,...first.labCopy,proTip:first.labTip,adaptation:first.labNote||fresh.adaptation,variants};
+ }
+ cache.set(d,result);
+ return result;
+}
 function collection(d,items){
- const key=lead(d),newGroup=adapted.groups[key], redirect=adapted.alias[number(d)];
- const family=families[key]||newGroup?.map(number=>({number}));
+ const n=number(d),key=lead(d),newGroup=adapted.groups[key], redirect=adapted.alias[n], merged=labTips.aliases[n];
+ const progression=labTips.series[key];
+ const family=progression?.map(number=>({number}))||families[key]||newGroup?.map(number=>({number}));
+ const related=merged?.mode==='duplicate'?merged.note:redirect&&!redirect.variant?redirect.reason:null;
  if(!family){
-  const resolved=redirect?items.find(x=>number(x)===key)||d:d;
-  return {lead:resolved,initial:0,choices:content(resolved).variants.map(v=>({d:resolved,v,label:v.label})),related:redirect&&!redirect.variant?redirect.reason:null};
+  const resolved=redirect||merged?items.find(x=>number(x)===key)||d:d;
+  return {lead:resolved,initial:0,choices:content(resolved).variants.map(v=>({d:resolved,v,label:v.label})),related};
  }
  const selected=number(d),byNumber=new Map(items.map(item=>[number(item),item]));
  const choices=[],first=new Map(),exact=new Map();
@@ -169,7 +196,7 @@ function collection(d,items){
    }
    if(!first.has(m.number))first.set(m.number,choices.length);
    if(!exact.has(coordinateKey))exact.set(coordinateKey,choices.length);
-   let label='Lesson #'+m.number+(newGroup?' · '+v.label:variants.length>1?' · Start '+(index+1):'');
+   let label='Lesson #'+m.number+(progression?' · '+content(row).title+(variants.length>1?' · '+(index+1)+'/'+variants.length:''):newGroup?' · '+v.label:variants.length>1?' · Start '+(index+1):'');
    if(key===976){
     const side=m.number===976||m.number===984;
     label=(side?'Side':'Corner')+' pocket'+(m.number===984||m.number===1000?' · Mirror':'')+' · '+(index+1)+' of '+variants.length;
@@ -177,13 +204,14 @@ function collection(d,items){
    choices.push({d:row,v,label});
   }
  }
- return {lead:byNumber.get(key)||d,initial:first.get(selected)||0,choices,related:redirect&&!redirect.variant?redirect.reason:null};
+ return {lead:byNumber.get(key)||d,initial:first.get(selected)||0,choices,related};
 }
 function available(d){
- return content(d).variants.length>0||!!adapted.alias[number(d)];
+ const n=number(d);return content(d).variants.length>0||!!adapted.alias[n]||labTips.aliases[n]?.mode==='duplicate';
 }
 function coaching(d,v){
- const {variants,...c}=content(d);
+ const {variants,...base}=content(d);
+ const c=v.labTip?{...base,...v.labCopy,proTip:v.labTip,adaptation:v.labNote||base.adaptation}:base;
  const guides=v.guides||[],restored=updates(number(d));
  const kind=v.visuals||restored?.profile||visuals.profile(d);
  const rule={visuals:kind,ballInHand:!!v.ballInHand,rotation:restored?.rotation??(d.skill==='Nine-ball pattern'||d.catalog==='papus'&&d.sourceId>=161&&d.sourceId<=168),
@@ -196,6 +224,6 @@ function coaching(d,v){
  }
  return {...c,...rule,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed,requiredPocket:v.requiredPocket};
 }
-const api={number,content,coaching,lead,isLead,collection,available};
+const api={number,content,baseContent,baseLead,coaching,lead,isLead,collection,available};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;
 })(typeof window!=='undefined'?window:globalThis);

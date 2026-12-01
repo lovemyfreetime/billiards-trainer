@@ -55,7 +55,7 @@ test('photographic rail layouts keep each painted disk on the visual cloth',()=>
  }
 });
 test('every original lesson and start uses only its own room, with unchanged layouts',()=>{
- const lessons=require('../trainer-drill-lessons.js');let n=0,starts=0,empty=0;const catalog=new Set(),oldFallbacks=[1177,1178,1179,1180,1352],checked=new Set();
+ const lessons=require('../trainer-drill-lessons.js');let n=0,starts=0,empty=0;const catalog=new Set(),oldFallbacks=[1178,1180,1352],checked=new Set();
  assert.equal(data.length,1353);
  for(const d of data){
   catalog.add(d.catalog);assert.match(scenes.scenePath(d.catalog),/^\.\/guide\/drill-scenes\/[\w-]+\.webp$/);
@@ -70,7 +70,7 @@ test('every original lesson and start uses only its own room, with unchanged lay
    if(oldFallbacks.includes(c.number))checked.add(c.number);
   }
  }
- assert.equal(starts,3036);assert.equal(n,12922);assert.equal(empty,29);assert.equal(checked.size,5);assert.equal(catalog.size,6);
+ assert.equal(starts,2940);assert.equal(n,12496);assert.equal(empty,98);assert.equal(checked.size,3);assert.equal(catalog.size,6);
 });
 test('the actual preview renderer uses room artwork for all positions and lessons without presets',async()=>{
  const lessons=require('../trainer-drill-lessons.js'),loaded=new Set();
@@ -96,6 +96,6 @@ test('the actual preview renderer uses room artwork for all positions and lesson
    }
   }
   assert.deepEqual([...loaded].sort(),scenes.order.map(scenes.scenePath).sort());
-  assert.equal(backgrounds,3065);assert.equal(stamps,12922);
+  assert.equal(backgrounds,3038);assert.equal(stamps,12496);
  }finally{if(previous===undefined)delete global.Image;else global.Image=previous;}
 });

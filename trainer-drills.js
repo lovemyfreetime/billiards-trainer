@@ -218,12 +218,12 @@ function mount(container,onSent){
   if(focus)preview.querySelector('#drillLessonTitle')?.focus({preventScroll:true});
  }
  function renderLesson(d){
-  const style=view.scenes[d.catalog],selection=lessons.collection(d,data),lesson=lessons.content(selection.lead),variants=selection.choices;
+  const selection=lessons.collection(d,data),activeCatalog=selection.lead.catalog,style=view.scenes[activeCatalog],lesson=lessons.content(selection.lead),variants=selection.choices;
   remember(d);
-  preview.dataset.screen='lesson';preview.dataset.scene=d.catalog;
+  preview.dataset.screen='lesson';preview.dataset.scene=activeCatalog;
   preview.style.setProperty('--drill-accent',style.color);
   const stage=element('div','drillLessonStage');stage.dataset.copy=style.copy;
-  stage.style.setProperty('--room-art','url("'+view.scenePath(d.catalog)+'")');
+  stage.style.setProperty('--room-art','url("'+view.scenePath(activeCatalog)+'")');
   if(style.fullField)stage.dataset.fullField='';
   const figure=element('figure','drillSceneFigure');
   const diagram=element('div','drillBoard');
@@ -232,7 +232,7 @@ function mount(container,onSent){
   const dismiss=button('×',()=>close());dismiss.className='drillLessonClose';dismiss.setAttribute('aria-label','Close lesson preview');
   controls.append(learningButton(),dismiss);
   const copy=element('article','drillSceneCopy');
-  const tag=element('p','drillCategoryTag',CATALOGS[d.catalog]+' · Lesson #'+lesson.number);
+  const tag=element('p','drillCategoryTag',CATALOGS[activeCatalog]+' · Lesson #'+lesson.number);
   const title=element('h2','',lesson.title);title.id='drillLessonTitle';title.tabIndex=-1;
   const challenge=element('p','drillChallenge',lesson.what);
   let file=null,variantIndex=selection.initial,revision=0;
@@ -296,11 +296,12 @@ function mount(container,onSent){
    const ticket=++revision;
    const current=()=>ticket===revision&&diagram.isConnected;
    const choice=variants[variantIndex],v=choice?.v,origin=choice?.d??d;
-   const live=lessons.content(origin);
+   const live=v?lessons.coaching(origin,v):lessons.content(origin);
    if(!cycle.hidden)cycle.textContent=(choice?.label&&!/^Page/.test(choice.label)?choice.label:'Starting position '+(variantIndex+1)+' of '+variants.length)+' · Change';
    if(variants.length>1&&origin!==d)remember(origin);
-   tag.textContent=CATALOGS[d.catalog]+' · Lesson #'+lesson.number;
+   tag.textContent=CATALOGS[activeCatalog]+' · Lesson #'+lesson.number;
    if(live.number!==lesson.number)tag.textContent+=' · Start #'+live.number;
+   title.textContent=live.title;
    challenge.textContent=live.what;
    howSection.lastChild.textContent=live.how;
    whySection.lastChild.textContent=live.why;
@@ -318,7 +319,7 @@ function mount(container,onSent){
    try{
     if(v)file=layoutFile(origin,v);
     send.disabled=!file;
-    await view.renderScene(canvas,file?.layout,d.catalog,root.BilliardsBallArt);
+    await view.renderScene(canvas,file?.layout,activeCatalog,root.BilliardsBallArt);
     if(current())caption.textContent=file?count+' · Category setup':'No playable preset';
    }catch(e){
     if(!current())return;

@@ -271,13 +271,13 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     await start();await locate(946);await ready('pusc');
     assert.equal(await canvas.getAttribute('data-ball-count'),'9');
     await modal.screenshot({path:output+'/Nine_Ball_Lesson_946.png'});
-    for(const lesson of [1177,1178,1179,1180,1352]){
+    for(const lesson of [1178,1180,1352]){
      await modal.getByRole('button',{name:'Return to Learning home',exact:true}).click();
      await locate(lesson);
      const scene=lesson===1352?'pats':'p120ts',balls=lesson===1352?11:5;
      await modal.locator('canvas[data-scene="'+scene+'"][data-ball-count="'+balls+'"]').waitFor();
      assert.equal(await modal.getByText('Overhead setup',{exact:true}).count(),0);
-     if(lesson===1352||lesson===1179)await modal.screenshot({path:output+'/Lesson_'+lesson+'_Room.png'});
+     if(lesson===1352||lesson===1178)await modal.screenshot({path:output+'/Lesson_'+lesson+'_Room.png'});
     }
 
 

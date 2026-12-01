@@ -12,9 +12,9 @@ const states=(d,s)=>{
 };
 test('catalog preserves source IDs and normal practice exposes no empty tables',()=>{
  assert.equal(Object.keys(restored).length,42);
- assert.equal(catalog.filter(model.available).length,1337);
- assert.equal(catalog.filter(d=>model.available(d)&&model.isLead(d)).length,1188);
- assert.equal(catalog.filter(d=>!model.available(d)).length,16);
+ assert.equal(catalog.filter(model.available).length,1270);
+ assert.equal(catalog.filter(d=>model.available(d)&&model.isLead(d)).length,976);
+ assert.equal(catalog.filter(d=>!model.available(d)).length,83);
  for(const key of Object.keys(restored)){
   const n=+key,d=by(n),lesson=model.content(d);
   assert.equal(d.variants.length,0,'only missing starts are overridden');
@@ -53,7 +53,7 @@ test('staged cuts, speed targets and start restrictions are kept separate',()=>{
  assert(sides.every(x=>x.ballInHand&&x.guides.length===1&&x.guides[0].role==='placement'));
  assert(sides[0].guides[0].points[0][0]<.5&&sides[1].guides[0].points[0][0]>.5);
 });
-test('all 3,036 usable starts get appropriate guides with finite world coordinates and no canvas copy',()=>{
+test('all 2,940 usable starts get appropriate guides with finite world coordinates and no canvas copy',()=>{
  const types=new Set();let count=0;
  for(const d of catalog)for(const s of model.content(d).variants){
   const c=model.coaching(d,s),frames=states(d,s);
@@ -67,5 +67,5 @@ test('all 3,036 usable starts get appropriate guides with finite world coordinat
    }
   }
  }
- assert.equal(count,3036);assert.equal(types.size,Object.keys(v.styles).length);
+ assert.equal(count,2940);assert.equal(types.size,Object.keys(v.styles).length);
 });
