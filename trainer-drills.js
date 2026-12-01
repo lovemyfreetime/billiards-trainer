@@ -119,7 +119,15 @@ function mount(container,onSent){
  const storeKey='billiards-drill-last-lesson';
  const isLesson=()=>preview.dataset.screen==='lesson';
  function announceError(error){message.textContent=error.message;}
- async function ensureData(){if(!data.length)data=await getData();return data;}
+ async function ensureData(){
+  if(!data.length){
+   data=await getData();
+   const counts={};let total=0;
+   for(const d of data)if(lessons.isLead(d)){counts[d.catalog]=(counts[d.catalog]||0)+1;total++;}
+   for(const [key,b] of catalogButtons)b.lastChild.textContent=String(key?counts[key]:total);
+  }
+  return data;
+ }
  function openOverlay(){if(!preview.open)preview.showModal();}
  function remember(d){
   remembered.set(d.catalog,d.id);latest=d.id;
@@ -219,7 +227,8 @@ function mount(container,onSent){
  }
  function list(){
   const query=search.value.trim().toLowerCase();
-  const found=data.filter(d=>(!category||category===d.catalog)&&(!query||matches(d,query)));
+  const exactNumber=/^(?:lesson\s*|#\s*)?\d+$/.test(query);
+  const found=data.filter(d=>(!category||category===d.catalog)&&(exactNumber||lessons.isLead(d))&&(!query||matches(d,query)));
   const max=Math.max(1,Math.ceil(found.length/PAGE));page=Math.min(page,max-1);
   message.textContent=found.length+' '+(found.length===1?'exercise':'exercises')+(found.length>PAGE?' · '+(page+1)+' of '+max+' pages':'');
   for(const [key,b]of catalogButtons)b.setAttribute('aria-pressed',String(key===category));
@@ -236,8 +245,8 @@ function mount(container,onSent){
  function segment(heading,text){const s=element('section','drillTeaching');s.append(element('h3','',heading),element('p','',text));return s;}
  function show(d){
   restoreFocus=true;lessonSwipe=null;
-  lessonCatalog=data.filter(item=>item.catalog===d.catalog).sort((a,b)=>a.sourceId-b.sourceId);
-  lessonIndex=lessonCatalog.findIndex(item=>item.id===d.id);
+  lessonCatalog=data.filter(item=>item.catalog===d.catalog&&lessons.isLead(item)).sort((a,b)=>a.sourceId-b.sourceId);
+  lessonIndex=lessonCatalog.findIndex(item=>lessons.number(item)===lessons.lead(d));
   renderLesson(d);openOverlay();
   preview.querySelector('.drillBackToHub')?.focus({preventScroll:true});
  }
@@ -252,7 +261,8 @@ function mount(container,onSent){
   if(focus)preview.querySelector('#drillLessonTitle')?.focus({preventScroll:true});
  }
  function renderLesson(d){
-  const style=view.scenes[d.catalog],lesson=lessons.content(d),variants=lesson.variants;remember(d);
+  const style=view.scenes[d.catalog],selection=lessons.collection(d,data),lesson=lessons.content(selection.lead),variants=selection.choices;
+  remember(d);
   preview.dataset.screen='lesson';preview.dataset.scene=d.catalog;
   preview.style.setProperty('--drill-accent',style.color);
   const stage=element('div','drillLessonStage');stage.dataset.copy=style.copy;
@@ -269,7 +279,7 @@ function mount(container,onSent){
   const title=element('h2','',lesson.title);title.id='drillLessonTitle';title.tabIndex=-1;
   const challenge=element('p','drillChallenge',lesson.what);
   const diagramLabel=element('p','drillDiagramLabel','Overhead setup');diagramLabel.hidden=true;
-  let file=null,forceFull=false,mediaClipped=false,overhead=false,variantIndex=0,revision=0;
+  let file=null,forceFull=false,mediaClipped=false,overhead=false,variantIndex=selection.initial,revision=0;
   const notice=element('p','drillNotice');notice.setAttribute('role','status');
   const text=element('div','drillLessonText');
   text.id='drillLessonDetails';text.hidden=true;text.tabIndex=0;text.setAttribute('role','region');text.setAttribute('aria-label','Lesson details');
@@ -287,18 +297,19 @@ function mount(container,onSent){
   cycle.className='drillTextAction drillStartingPosition';cycle.hidden=variants.length<2;
   const full=button('See full setup',()=>{forceFull=!forceFull;render();});
   full.className='drillTextAction drillFullLayoutButton';full.hidden=true;full.setAttribute('aria-pressed','false');
-  text.replaceChildren(segment('How',lesson.how),cycle,full,segment('Why',lesson.why),segment('What to notice',lesson.focus),hint);
+  const howSection=segment('How',lesson.how), whySection=segment('Why',lesson.why), focusSection=segment('What to notice',lesson.focus);
+  text.replaceChildren(howSection,cycle,full,whySection,focusSection,hint);
   copy.append(tag,title,challenge,diagramLabel,directions,text,notice);
   function loadStart(index,prepared){
-   const v=variants[index],nextFile=prepared||layoutFile(d,v);
-   const teaching=lessons.coaching(d,v);
+   const {d:origin,v}=variants[index],nextFile=prepared||layoutFile(origin,v);
+   const teaching=lessons.coaching(origin,v);
    if(teaching.aim)nextFile.layout.freeAim={x:teaching.aim[0]*L,y:teaching.aim[1]*W};
    const mark=teaching.bank||teaching.pocket,object=nextFile.layout.balls.find(b=>b.id===teaching.target);
    if(!teaching.aim&&mark&&object){
     const dx=mark[0]*L-object.x,dy=mark[1]*W-object.y,length=Math.hypot(dx,dy);
     if(length>R)nextFile.layout.freeAim={x:object.x-2*R*dx/length,y:object.y-2*R*dy/length};
    }
-   const scene={file:nextFile,drill:true,lessonNumber:lesson.number,controls:{shot2Enabled:false}};
+   const scene={file:nextFile,drill:true,lessonNumber:teaching.number,controls:{shot2Enabled:false}};
    if(teaching.start)Object.assign(scene.controls,teaching.start);
    const ok=root.billiardsTourBridge?.loadLesson(scene);
    if(!ok)return null;
@@ -313,7 +324,7 @@ function mount(container,onSent){
     close(false);onSent?.();
    }catch(e){notice.textContent=e.message;}
   });
-  send.className='drillSend';send.hidden=!variants.length;
+  send.className='drillSend';send.hidden=!variants.length||lesson.readOnly===true;
   stage.append(figure,copy,controls,send);preview.replaceChildren(stage);
   function fullState(){
    full.hidden=overhead||!(file&&(mediaClipped||forceFull));
@@ -323,16 +334,25 @@ function mount(container,onSent){
   async function render(){
    const ticket=++revision;
    const current=()=>ticket===revision&&diagram.isConnected;
-   const v=variants[variantIndex];
-   if(!cycle.hidden)cycle.textContent=(v?.label&&!/^Page/.test(v.label)?v.label:'Starting position '+(variantIndex+1)+' of '+variants.length)+' · Change';
-   file=null;send.disabled=true;notice.textContent='';
+   const choice=variants[variantIndex],v=choice?.v,origin=choice?.d??d;
+   const live=lessons.content(origin);
+   if(!cycle.hidden)cycle.textContent=(choice?.label&&!/^Page/.test(choice.label)?choice.label:'Starting position '+(variantIndex+1)+' of '+variants.length)+' · Change';
+   if(variants.length>1&&origin!==d)remember(origin);
+   tag.textContent=CATALOGS[d.catalog]+' · Lesson #'+lesson.number;
+   if(live.number!==lesson.number)tag.textContent+=' · Start #'+live.number;
+   challenge.textContent=live.what;
+   howSection.lastChild.textContent=live.how;
+   whySection.lastChild.textContent=live.why;
+   focusSection.lastChild.textContent=live.focus;
+   hintCopy.textContent=live.hint;
+   file=null;send.disabled=true;notice.textContent=lesson.readOnly?'Setup study only':!variants.length?'No playable preset':'';
    overhead=false;diagramLabel.hidden=true;
    stage.classList.toggle('drillFullLayout',forceFull);stage.classList.remove('drillOverhead');
    const canvas=element('canvas','drillPreviewCanvas');canvas.setAttribute('role','img');
    const count=(v?.balls.length||0)+' balls';canvas.setAttribute('aria-label','Trainer table preview with '+count);
    diagram.replaceChildren(canvas);
    try{
-    if(v)file=layoutFile(d,v);
+    if(v)file=layoutFile(origin,v);
     overhead=!!file&&view.needsOverhead(file.layout,d.catalog);
     send.disabled=!file;fullState();
     if(overhead){
@@ -345,7 +365,7 @@ function mount(container,onSent){
     const {clipped}=await view.renderScene(canvas,file?.layout,d.catalog,root.BilliardsBallArt);
     if(!current())return;
     mediaClipped=Boolean(clipped);fullState();
-    caption.textContent=file?count+' · Category setup':'Practice with a setup of your choice';
+    caption.textContent=file?count+' · Category setup':'No playable preset';
    }catch(e){
     if(!current())return;
     if(file&&!forceFull){

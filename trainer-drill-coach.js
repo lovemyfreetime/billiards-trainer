@@ -3,7 +3,7 @@
 const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff'};
 const stage=document.getElementById('stageWrap');
 if(!stage)return;
-let lesson,layout,actions,startIndex=0,expanded=false,aids=true;
+let lesson,layout,actions,startIndex=0,expanded=false,aids=true,loadingStart=false;
 let layer,paint,panel,detail,heading,next,reset,aidsButton,returnButton,metrics,tip,rows,meter;
 let signature='';
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;};
@@ -49,7 +49,9 @@ function refreshCopy(){
 }
 function load(index){
  if(!actions?.load||root.billiardsTourBridge?.snapshot().busy)return;
- const start=actions.load(index);
+ let start;
+ loadingStart=true;
+ try{start=actions.load(index);}finally{loadingStart=false;}
  if(!start)return;
  lesson=start.lesson;layout=start.layout;startIndex=index;refreshCopy();draw();
 }
@@ -86,7 +88,9 @@ function lineHits(a,b,r){
  return true;
 }
 function draw(){
- if(!lesson||!layer)return;
+ // Loading a grouped start redraws the table synchronously. Its original
+ // lesson ID changes before this panel receives the new coaching copy.
+ if(!lesson||!layer||loadingStart)return;
  const f=root.billiardsTourBridge?.lessonFrame?.();
  if(!f||f.number!==lesson.number){close();return;}
  layer.hidden=false;paint.hidden=!f.guides||!aids||f.busy||!f.showTable;detail.hidden=!expanded;

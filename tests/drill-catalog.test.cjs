@@ -105,3 +105,36 @@ test('the source-checked bank and bridge have the right physical balls and separ
   if(id!=='pusc-449')for(const v of set)assert(l.coaching(d,v).guides.some(g=>g.role==='target'&&g.shape==='arrow'));
  }
 });
+test('consolidation preserves original IDs and puts useful variants under one card',()=>{
+ const l=require('../trainer-drill-lessons.js'),e=require('../trainer-drill-editorial.js');
+ const all=data.drills, at=n=>all.find(d=>l.number(d)===n);
+ assert.equal(all.filter(l.isLead).length,1243);
+ assert.equal(Object.keys(e.groups).length,108);
+ for(const [n,items] of Object.entries(e.groups)){
+  assert.equal(l.number(l.collection(at(+n),all).lead),+n);
+  for(const m of items){
+   const d=at(m.number), c=l.collection(d,all), first=c.choices[c.initial];
+   assert.equal(l.number(c.lead),+n);
+   assert.deepEqual(first.v.balls.slice().sort((a,b)=>a[0]-b[0]),l.content(d).variants[0].balls.slice().sort((a,b)=>a[0]-b[0]));
+   for(const v of l.content(d).variants)
+    assert(c.choices.some(x=>JSON.stringify(x.v.balls.slice().sort((a,b)=>a[0]-b[0]))===JSON.stringify(v.balls.slice().sort((a,b)=>a[0]-b[0]))));
+  }
+ }
+ const half=l.collection(at(1000),all);
+ assert.equal(half.choices.length,20);
+ assert(half.choices[half.initial].label.includes('Corner pocket · Mirror'));
+ for(const n of [318,319,406,410,556,565,849,850,851,1326,1327,1333,1334])assert(l.isLead(at(n)),n);
+});
+test('rewritten coaching separates all five fields and repairs the ten-ball rack',()=>{
+ const l=require('../trainer-drill-lessons.js'),e=require('../trainer-drill-editorial.js');
+ const at=n=>data.drills.find(d=>l.number(d)===n);
+ const fields=['what','how','why','focus','hint'];
+ assert.equal(Object.keys(e.copy).length,313);
+ for(const row of Object.values(e.copy))assert.equal(new Set(fields.map(k=>row[k])).size,5);
+ const final=l.content(at(1352));
+ assert.deepEqual(final.variants[0].balls.map(b=>b[0]),Array.from({length:11},(_,i)=>i));
+ assert.match(final.what,/1 through 10/);
+ assert.match(l.content(at(1351)).what,/three cushions/);
+ assert.match(l.content(at(1353)).what,/six-ball cluster/);
+ assert.equal(l.content(at(1323)).readOnly,true);
+});

@@ -1,7 +1,12 @@
 (function(root){
 'use strict';
+const editorial=typeof module==='object'&&module.exports?require('./trainer-drill-editorial.js'):root.BilliardsDrillEditorial;
 const offsets={pa1us:0,pa2us:247,pusc:497,papus:975,p120ts:1175,pats:1296};
 const number=d=>offsets[d.catalog]+d.sourceId;
+const families=editorial.groups, alias={};
+for(const [lead,members] of Object.entries(families))for(const m of members)alias[m.number]=+lead;
+const lead=d=>alias[number(d)]||number(d);
+const isLead=d=>lead(d)===number(d);
 const points=(...p)=>p;
 const path=(role,...p)=>({shape:'arrow',role,points:points(...p)});
 const zone=(...p)=>({shape:'zone',role:'leave',points:points(...p)});
@@ -78,6 +83,12 @@ const special={
    path('route',[.4,.5],[.715,.468]),path('target',[.735,.468],[.985,.04]),path('target',[.75,.5],[.985,.96])
   ])]
  },
+ 'pats-56':{
+  // Reconciled against the original plan. The 4 and 7 are solids and the
+  // 9 starts just above the 10. The coordinate system is normalized cloth.
+  variants:[make('Five pairs',[[0,.25,.5],[1,.7325,.4675],[2,.75,.5],[3,.48125,.75],[4,.4875,.795],
+   [5,.2375,.725],[6,.225,.685],[7,.51875,.25],[8,.5125,.205],[9,.2375,.275],[10,.2275,.315]],[])]
+ },
  'papus-1':{
   what:'Same cut. Five distances. See if you can keep the same contact as the cue ball moves back.',
   how:'Pot the 1 in the side pocket. Make five attempts from each start. Move back when you can find the same contact without a last-second aim change.',
@@ -115,7 +126,10 @@ const angles={
 const clean=s=>String(s||'').replace(/(?:^|(?<=\. ))Review the source before assigning[^.]*\.?/gi,'').trim();
 const suitable=s=>s&&!/\b(?:source|reference|unverified|draft|needs review|indexed|diagram|reconstructed)\b/i.test(s);
 function content(d){
- const s=special[d.id]||{},unknown=!angles[d.skill];
+ const tuned=editorial.copy[number(d)];
+ const preferred=special[d.id]||{};
+ if(tuned)return {number:number(d),...tuned,difficulty:preferred.difficulty,variants:preferred.variants||d.variants};
+ const s=preferred,unknown=!angles[d.skill];
  const title=s.title||(d.status==='reference'?'Read the table before you shoot':unknown?'Pick the first checkpoint':d.title.replace(/\s*·\s*\d+\s*$/,''));
  const hasSetup=!!(s.variants||d.variants).length;
  const focus=s.focus||angles[d.skill]||'Call one result you can see. Stay down through the stroke and check that result before changing anything.';
@@ -128,10 +142,37 @@ function content(d){
   focus,hint:s.hint||(suitable(hint)?hint:'Pick the first place the shot differed from your plan. Start there.'),
   difficulty:s.difficulty,variants:s.variants||d.variants};
 }
+function collection(d,items){
+ const key=lead(d), family=families[key];
+ if(!family)return {lead:d,initial:0,choices:content(d).variants.map(v=>({d,v,label:v.label}))};
+ const selected=number(d),byNumber=new Map(items.map(item=>[number(item),item]));
+ const choices=[],first=new Map(),exact=new Map();
+ for(const m of family){
+  const row=byNumber.get(m.number);
+  if(!row)continue;
+  const variants=content(row).variants;
+  for(const [index,v] of variants.entries()){
+   const coordinateKey=JSON.stringify(v.balls.slice().sort((a,b)=>a[0]-b[0]));
+   if(m.kind==='Same start and objective'&&exact.has(coordinateKey)){
+    if(!first.has(m.number))first.set(m.number,exact.get(coordinateKey));
+    continue;
+   }
+   if(!first.has(m.number))first.set(m.number,choices.length);
+   if(!exact.has(coordinateKey))exact.set(coordinateKey,choices.length);
+   let label='Lesson #'+m.number+(variants.length>1?' · Start '+(index+1):'');
+   if(key===976){
+    const side=m.number===976||m.number===984;
+    label=(side?'Side':'Corner')+' pocket'+(m.number===984||m.number===1000?' · Mirror':'')+' · '+(index+1)+' of '+variants.length;
+   }
+   choices.push({d:row,v,label});
+  }
+ }
+ return {lead:byNumber.get(key)||d,initial:first.get(selected)||0,choices};
+}
 function coaching(d,v){
  const {variants,...c}=content(d);
  const guides=v.guides||[];
- if(d.id==='papus-1'){
+ if(d.id==='papus-1'||d.id==='papus-9'){
   const [[,x,y],[,bx,by]]=v.balls;
   const sy=by+.045;
   return {...c,start:{speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0},aim:[bx,sy],
@@ -139,6 +180,6 @@ function coaching(d,v){
  }
  return {...c,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed};
 }
-const api={number,content,coaching};
+const api={number,content,coaching,lead,isLead,collection};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;
 })(typeof window!=='undefined'?window:globalThis);

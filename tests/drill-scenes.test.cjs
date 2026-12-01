@@ -72,7 +72,7 @@ test('all layouts use a consistent visible ball scale without painted overlaps',
    }
   }
  }
- assert.equal(n,11906);assert.equal(overhead,300);
+ assert.equal(n,11907);assert.equal(overhead,300);
 });
 test('the four marked trick shots use an exact-scale overhead preview',()=>{
  const l=require('../trainer-drill-lessons.js');
