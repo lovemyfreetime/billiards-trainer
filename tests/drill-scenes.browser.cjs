@@ -109,7 +109,7 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
    }
    await modal.getByRole('button',{name:'Return to Learning home',exact:true}).click();
    await modal.getByRole('button',{name:'Browse all drills',exact:true}).click();assert.equal(await state(),'catalog');
-   await modal.getByRole('searchbox',{name:'Search practice drills'}).fill('papus-1');
+   await modal.getByRole('searchbox',{name:'Search practice drills'}).fill('#976');
    assert(await modal.getByRole('button',{name:/^Half-ball cut from five distances/}).isVisible());
    await modal.getByRole('button',{name:/^Half-ball cut from five distances/}).click();await ready('papus');
    const record=data.find(d=>d.id==='papus-1'),expected=layoutFile(record,record.variants[1]).layout.balls;
@@ -122,16 +122,64 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
    if(width===844)await modal.screenshot({path:output+'/Phone_Pocket_Lines.png'});
    await activate(modal.getByRole('button',{name:'Send to Trainer Table',exact:true}));
    await modal.waitFor({state:'hidden'});
+   if(await page.locator("#appViewHint [data-display-dismiss]").isVisible())await page.locator("#appViewHint [data-display-dismiss]").click();
    const actual=await page.evaluate(()=>billiardsTourBridge.capture().state.balls.filter(b=>b.active!==false).map(b=>[b.id,b.x,b.y]));
    assert.equal(actual.length,expected.length);
    expected.forEach(b=>assert(actual.some(([id,x,y])=>id===b.id&&Math.abs(x-b.x)<1e-9&&Math.abs(y-b.y)<1e-9)));
    assert.equal(await page.evaluate(()=>billiardsTourBridge.snapshot().shots),0);
+   const overlay=page.locator('.drillCoachLayer'),toggle=overlay.getByRole('button',{name:'Hide coaching'});
+   await toggle.waitFor();
+   const coachNext=overlay.getByRole('button',{name:/Load next starting position/});
+   assert.match(await coachNext.getAttribute('aria-label'),/^Position 2 of 5/);
+   const guideFlags=()=>page.evaluate(()=>{
+    const s=billiardsTourBridge.capture().state;
+    return [billiardsTableGuides.enabled(),s.showShotLine,s.showPaths,s.showImpact,s.showFullGhostBall];
+   });
+   assert.deepEqual(await guideFlags(),[true,true,true,true,true]);
+   await activate(toggle);
+   assert.equal(await overlay.locator('.drillCoachMarks').isVisible(),false);
+   assert.deepEqual(await guideFlags(),[true,true,true,true,true],'coaching visibility never switches native shot guides');
+   await activate(overlay.getByRole('button',{name:'Show coaching'}));
+   await activate(coachNext);
+   assert.match(await coachNext.getAttribute('aria-label'),/^Position 3 of 5/);
+   const idBall=async id=>page.evaluate(id=>billiardsTourBridge.capture().state.balls.find(b=>b.id===id),id);
+   assert(Math.abs((await idBall(0)).x-record.variants[2].balls[0][1]*2.54)<1e-8);
+   assert.deepEqual((await page.evaluate(()=>billiardsTourBridge.predict().pocketed)),[1]);
+   if(width===1366||width===844){
+    await page.screenshot({path:output+'/'+width+'-coaching-2D.png'});
+   }
+
    if(width===1366){
     await page.locator('#table3DToggle').click();await page.waitForFunction(()=>Billiards3D.active);
     await start();await modal.getByRole('button',{name:'Continue Practice',exact:true}).click();await ready('papus');
     await modal.getByRole('button',{name:'Send to Trainer Table',exact:true}).click();await modal.waitFor({state:'hidden'});
     assert(await page.evaluate(()=>Billiards3D.active));
     assert.equal(await page.evaluate(()=>billiardsTourBridge.snapshot().shots),0);
+    await coachNext.waitFor();
+    for(let i=0;i<5;i++){
+     const label=await coachNext.getAttribute('aria-label');
+     const n=Number(/Position (\d)/.exec(label)[1]);
+     const result=await page.evaluate(()=>({p:billiardsTourBridge.predict().pocketed,ball:billiardsTourBridge.capture().state.balls.find(b=>b.id===0),active:Billiards3D.active}));
+     assert.deepEqual(result.p,[1]);assert(result.active);
+     assert(Math.abs(result.ball.y-record.variants[n-1].balls[0][2]*1.27)<1e-8);
+     await activate(coachNext);
+    }
+    await page.waitForFunction(()=>Billiards3D.ghostGuides().some(g=>g.kind==='contact'));
+    await page.screenshot({path:output+'/'+width+'-coaching-3D.png'});
+    // Explicit tools settings and master switch stay in force after each reset.
+    await page.evaluate(()=>{
+     localStorage.setItem('trainer.explicitShotGuides.v1',JSON.stringify({showPaths:false,showImpact:false}));
+     billiardsTableGuides.set(false);
+    });
+    await activate(coachNext);assert.deepEqual(await guideFlags(),[false,true,false,false,true]);
+    assert(await page.evaluate(()=>Billiards3D.active));
+    await start();await modal.getByRole('button',{name:'Browse all drills',exact:true}).click();
+    await modal.getByRole('searchbox').fill('Lesson 289');
+    await modal.getByRole('button',{name:/^One rail, two directions/}).click();
+    await modal.getByRole('button',{name:'Send to Trainer Table',exact:true}).click();
+    await modal.waitFor({state:'hidden'});assert.match(await coachNext.getAttribute('aria-label'),/^Position 1 of 2/);
+    assert.deepEqual(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>b.id)),[0,1,11,14,8]);
+    await activate(coachNext);assert.deepEqual(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>b.id)),[0,3,12,13,8]);
    }
    assert.deepEqual(errors,[]);console.log(width+'×'+height+' hub, edge-to-edge scenes, gestures, scroll, layout cycling and Send passed');
    await context.close();

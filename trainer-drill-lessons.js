@@ -1,0 +1,112 @@
+(function(root){
+'use strict';
+const offsets={pa1us:0,pa2us:247,pusc:497,papus:975,p120ts:1175,pats:1296};
+const number=d=>offsets[d.catalog]+d.sourceId;
+const points=(...p)=>p;
+const path=(role,...p)=>({shape:'arrow',role,points:points(...p)});
+const zone=(...p)=>({shape:'zone',role:'leave',points:points(...p)});
+const ring=(x,y,r,role='leave')=>({shape:'circle',role,points:[[x,y]],radius:r});
+const square=(x,y,w,h,role='leave')=>({shape:'square',role,points:[[x-w/2,y-h/2],[x+w/2,y+h/2]]});
+const make=(label,balls,guides)=>({label,balls,guides});
+const special={
+ 'pa2us-42':{
+  title:'One rail, two directions',what:'Pot the corner ball and bring the cue ball across into the shaded leave zone.',
+  how:'Start on the left or right. Call the first cushion. Use five tries per side and count only a pot with a leave in the zone.',
+  why:'A made ball is only half the shot. The leave is what keeps your next ball open.',
+  focus:'Pick the cushion point while standing. After the shot, note the first place the cue ball left your plan.',
+  hint:'Mirror the setup on the other side. Compare the rebound before you change both speed and spin.',
+  difficulty:6.4, variants:[false,true].map(right=>{
+   const p=(x,y)=>[right?1-x:x,y];
+   const balls=[[0,...p(.25,.75)],[right?3:1,...p(.125,.5)],[right?12:11,...p(.03875,.675)],[right?13:14,...p(.25,.625)],[8,...p(.2,.9475)]];
+   return make(right?'Right-side route':'Left-side route',balls,[
+    path('target',p(.125,.5),p(.008,.023)),path('route',p(.25,.75),p(.135,.542),p(.012,.565),p(.35,.854)),
+    zone(p(.275,.88),p(.432,.663),p(.475,.824),p(.474,.989),p(.320,.965))
+   ]);
+  })
+ },
+ 'pa2us-46':{
+  title:'Across the table with sidespin',what:'Pocket the 1. Send the cue ball off the top cushion and down to the shaded window by the 8.',
+  how:'Call the cushion point and the leave before you get down. Count five tries. A scoring try pockets the 1 and finishes in the zone without touching traffic.',
+  why:'You can use a long rebound to get onto the correct side of your next ball instead of settling for a tougher cut.',
+  focus:'Track the first cushion before judging the finish. If the rebound is wrong, change one thing at a time.',
+  hint:'If the rail contact is close but the leave is short, try a small pace change before moving the tip.',
+  difficulty:7.2,variants:[make('Across-table route',[[0,.25,.875],[1,.1875,.375],[8,.975,.3],[11,.3125,.375],[12,.56375,.425],[13,.5625,.5]],[
+   path('target',[.1875,.375],[.012,.017]),path('route',[.25,.875],[.205,.406],[.363,.023],[.875,.75]),
+   ring(.363,.023,.012,'rail'),zone([.833,.76],[.938,.449],[.986,.466],[1,.848],[.927,.845])
+  ])]
+ },
+ 'pats-5':{
+  title:'Four pockets, one stroke',what:'Send the 1 and 4 to the side pockets and the 3 and 9 into the two far corners.',
+  how:'Reset all five balls after each attempt. Watch the 1 and 4 split first, then track the cue ball to the 3 and 9.',
+  why:'This shot makes small setup and aiming errors visible. That same attention helps when you play a combination in a match.',
+  focus:'Follow the first collision that goes wrong. Fix that one before chasing the final result.',
+  hint:'Check the close ball spacing and the first direction of travel before adding speed.',
+  difficulty:8.1,variants:[make('Four-pocket setup',[[0,.4,.5],[1,.4075,.456],[3,.735,.468],[4,.4075,.544],[9,.75,.5]],[
+   path('target',[.4075,.456],[.5,.01]),path('target',[.4075,.544],[.5,.99]),
+   path('route',[.4,.5],[.715,.468]),path('target',[.735,.468],[.985,.04]),path('target',[.75,.5],[.985,.96])
+  ])]
+ },
+ 'papus-1':{
+  what:'Same cut. Five distances. See if you can keep the same contact as the cue ball moves back.',
+  how:'Pot the 1 in the side pocket. Make five attempts from each start. Move back when you can find the same contact without a last-second aim change.',
+  why:'A longer shot can look thinner than it is. This builds trust in the contact you see before you get down.',
+  focus:'Pick the contact while standing. Stay down long enough to see whether the 1 missed thick or thin.',
+  hint:'Start close. Look for roughly half-ball overlap, then carry that picture to the next distance.',
+  difficulty:3.4
+ }
+};
+const angles={
+ 'Speed control':'Watch the stopping point. Change pace before moving your tip.',
+ 'Lag and distance control':'Call the finishing distance before the stroke and compare it with the actual leave.',
+ 'Cue-ball position':'Pick a landing window. Judge the leave separately from the pot.',
+ 'Cue-ball kick':'Call the rail contact while standing. Check the bounce before judging the finish.',
+ 'Cut angle and aiming':'Decide on the contact while standing. When you miss, name thick or thin before resetting.',
+ 'Cushion route':'Pick the first rail checkpoint and watch it before looking at the final leave.',
+ 'Follow':'Keep the line the same. Watch how far the cue ball rolls forward after contact.',
+ 'Draw':'Stay down through contact. Track the amount of draw before adding power.',
+ 'Stun and tangent line':'Check the cue ball’s first direction after impact. Adjust speed or tip height one at a time.',
+ 'Stroke delivery':'Finish your stroke and hold your stance long enough to see the first result.',
+ 'Runout planning':'Pick the last ball first. Work back one shot at a time to find the right side.',
+ 'Breakout and traffic':'Choose which ball you want to move and where you want the cue ball to stop.',
+ 'Combination and carom':'Check the first contact and the direction of the second ball separately.',
+ 'Object-ball bank':'Separate the hit on the object ball from its first cushion contact.',
+ 'Elevated bridge':'Set the bridge before aiming. Keep your grip soft through the finish.',
+ 'Sidespin and rail response':'Pick the cushion point before you get down. Watch the rebound before changing spin.',
+ 'Safety and escape':'Decide where both balls should finish. Judge the leave as well as the hit.',
+ 'Jump technique':'First check clearance, then judge the landing. Keep each change small.',
+ 'Cut-induced throw':'Hold aim and pace steady while you compare tip placements. Watch the object ball, not the cue ball.',
+ 'Massé and swerve':'Pick a point where the cue ball must start bending. Compare that point on each attempt.',
+ 'Nine-ball pattern':'Before shooting, name the side of the next ball you want. A make with the wrong leave tells you what to change.',
+ 'Break and spread':'Judge cue-ball control separately from how many balls move.',
+ 'Shot challenge':'Find the first checkpoint you can repeat, then work on the next one.'
+};
+const clean=s=>String(s||'').replace(/(?:^|(?<=\. ))Review the source before assigning[^.]*\.?/gi,'').trim();
+const suitable=s=>s&&!/\b(?:source|reference|unverified|draft|needs review|indexed|diagram|reconstructed)\b/i.test(s);
+function content(d){
+ const s=special[d.id]||{},unknown=!angles[d.skill];
+ const title=s.title||(d.status==='reference'?'Read the table before you shoot':unknown?'Pick the first checkpoint':d.title.replace(/\s*·\s*\d+\s*$/,''));
+ const hasSetup=!!(s.variants||d.variants).length;
+ const focus=s.focus||angles[d.skill]||'Call one result you can see. Stay down through the stroke and check that result before changing anything.';
+ const originalHow=clean(d.directions),hint=clean(d.hint),value=clean(d.value);
+ const fallbackHow=hasSetup?'Pick a target and call your first contact. Take three tries from the same start. Change only one thing between attempts.':'Try this with any shot you know. Call the contact and your intended leave. Repeat it three times with the same setup.';
+ return {number:number(d),title,
+  what:s.what||(unknown?'Read the ball paths and choose one result you can repeat.':'Put '+d.skill.toLowerCase()+' to work. '+focus),
+  how:s.how||(suitable(originalHow)?originalHow:fallbackHow),
+  why:s.why||(suitable(value)?value:'Repeating one intention makes it easier to separate a good decision from a lucky result.'),
+  focus,hint:s.hint||(suitable(hint)?hint:'Pick the first place the shot differed from your plan. Start there.'),
+  difficulty:s.difficulty,variants:s.variants||d.variants};
+}
+function coaching(d,v){
+ const {variants,...c}=content(d);
+ const guides=v.guides||[];
+ if(d.id==='papus-1'){
+  const [[,x,y],[,bx,by]]=v.balls;
+  const sy=by+.045;
+  return {...c,start:{speed:1.45,follow:0,sideSpin:0,cueElevationDeg:0},aim:[bx,sy],
+   seed:'Try 1.45 m/s · center tip',guides:[path('route',[x,y],[bx,sy]),path('target',[bx,by],[.5,.012]),ring(bx,sy,.010,'contact')]};
+ }
+ return {...c,guides};
+}
+const api={number,content,coaching};
+if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;
+})(typeof window!=='undefined'?window:globalThis);

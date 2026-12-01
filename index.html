@@ -2616,15 +2616,15 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             },
             muSlide: APK.muSliding, muRoll: APK.muRolling, muBall: APK.muBallBall, ballRest: .96,
             railRest: .90, railTang: .90, cueEndmassRatio: PHYSICS_MODEL.defaultCueEndmassRatio, cuePreset: 'low',
-            jumpUnits: 'in', airbornePhysics: false, jumpModeLocked: false, tableRest: PHYSICS_MODEL.defaultTableVerticalRestitution, bedImpactMu: PHYSICS_MODEL.defaultBedImpactFriction, showImpact: true, showFullGhostBall: false, showRestingCueBall: false, showTipBadge: false, showShotLine: true, showCueStick: true, showPaths: true, showGrid: true, showDiamonds: true, showTable: true,
+            jumpUnits: 'in', airbornePhysics: false, jumpModeLocked: false, tableRest: PHYSICS_MODEL.defaultTableVerticalRestitution, bedImpactMu: PHYSICS_MODEL.defaultBedImpactFriction, showImpact: true, showFullGhostBall: true, showRestingCueBall: false, showTipBadge: false, showShotLine: true, showCueStick: true, showPaths: true, showGrid: true, showDiamonds: true, showTable: true,
             showShotBudget: false, preview: null, firstEvent: '—'
         };
     }
     let S = defaultState();
     // A view preference, not part of a table layout or shot's undo state.
     const tableGuidesKey='trainer.tableGuides.v1';
-    let tableGuidesOn=false;
-    try{tableGuidesOn=localStorage.getItem(tableGuidesKey)==='on';}catch{}
+    let tableGuidesOn=true;
+    try{tableGuidesOn=localStorage.getItem(tableGuidesKey)!=='off';}catch{}
     const tableGuidesVisible=()=>isZenPage||isProjector||!document.body.classList.contains('trainer-workspace')||tableGuidesOn;
     window.billiardsTableGuides={
         enabled:tableGuidesVisible,
@@ -2639,6 +2639,19 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             return tableGuidesVisible();
         }
     };
+    const lessonGuidePrefsKey='trainer.explicitShotGuides.v1';
+    const lessonGuideKeys=['showShotLine','showPaths','showImpact','showFullGhostBall'];
+    function readLessonGuidePrefs(){
+        try{return JSON.parse(localStorage.getItem(lessonGuidePrefsKey)||'{}')||{};}catch{return {};}
+    }
+    function restoreExplicitLessonGuides(repairLegacy=false){
+        const prefs=readLessonGuidePrefs();
+        const legacyPair=repairLegacy&&S.showPaths===false&&S.showImpact===false;
+        for(const key of lessonGuideKeys){
+            if(typeof prefs[key]==='boolean')S[key]=prefs[key];
+            else if(legacyPair&&['showPaths','showImpact'].includes(key))S[key]=true;
+        }
+    }
     let practiceCounterOpen=false,practiceCount=0;
     try{practiceCount=window.BilliardsPracticeTools.counterValue(localStorage.getItem('billiardsPracticeCount'));}catch(_){}
     function syncPracticeCounter(){
@@ -3259,6 +3272,13 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             // Use the same native loader while retaining the current calibration.
             const file=window.BilliardsLayoutFiles.parse(JSON.stringify(scene.file));
             applyTableFile({...file,kind:'layout',state:null,history:[]},false,null,true);
+            if(scene.drill){
+                S.annotations=null;
+                runoutView=false;
+                // Earlier drill loads disabled both guides in the saved layout.
+                // Keep explicit choices going forward, and repair the old pair only.
+                restoreExplicitLessonGuides(true);
+            }
             const c=scene.controls||{},allowed=['speed','follow','sideSpin','cueElevationDeg','airbornePhysics','showPaths','showImpact','showDiamonds','shot2Enabled','shot2Initialized','activeShot'];
             for(const key of allowed)if(c[key]!==undefined)S[key]=copy(c[key]);
             S.teachingCompass={...defaultState().teachingCompass,...(c.teachingCompass||{})};
@@ -3311,7 +3331,16 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             if(kind==='table'||kind==='grid'){const a=M.map({x:0,y:0}),b=M.map({x:S.tableL,y:S.tableW});return [{x:c.left+a.x*sx,y:c.top+a.y*sy,width:b.x*sx-a.x*sx,height:b.y*sy-a.y*sy}];}
             return [];
         }
-        return {capture,restore,apply,loadLesson,narrationRegions,snapshot,strokeSnapshot,annotations(){return S.annotations||null;},saveAnnotations(data){S.annotations=data;saveState();},feltBounds(){const m=controlMap(),c=canvas.getBoundingClientRect(),s=stage.getBoundingClientRect(),sx=c.width/(canvas.width/DPR),sy=c.height/(canvas.height/DPR);return {left:c.left-s.left+m.corners[0].x*sx,top:c.top-s.top+m.corners[0].y*sy,right:c.left-s.left+m.corners[1].x*sx,width:(m.corners[1].x-m.corners[0].x)*sx,height:(m.corners[2].y-m.corners[0].y)*sy};},annotationFrame(){const m=controlMap(),c=canvas.getBoundingClientRect(),s=stage.getBoundingClientRect(),sx=c.width/(canvas.width/DPR),sy=c.height/(canvas.height/DPR),A=ORIGINAL_ASSET_GEOM,L=S.tableL,W=S.tableW,dx=L/(A.x1-A.x0),dy=W/(A.y1-A.y0),logical=[{x:-A.x0*dx,y:-A.y0*dy},{x:L+(A.width-A.x1)*dx,y:-A.y0*dy},{x:L+(A.width-A.x1)*dx,y:W+(A.height-A.y1)*dy},{x:-A.x0*dx,y:W+(A.height-A.y1)*dy}],screen=p=>{const q=window.BilliardsTableZoom?.mapPoint?.(m.map(p))||m.map(p);return {x:c.left-s.left+q.x*sx,y:c.top-s.top+q.y*sy};};return {length:L,width:W,corners:logical.map(screen),surface:[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}].map(screen),map:p=>screen({x:p.x*L,y:p.y*W}),inverse(p){const v={x:(p.x-s.left)/sx,y:(p.y-s.top)/sy},q=m.inv(window.BilliardsTableZoom?.unmapPoint?.(v)||v);return {x:q.x/L,y:q.y/W};}};},exportFile(){return window.BilliardsLayoutFiles.create(captureBallLayout(S.lastLayoutName),cleanSnapshot(),runHistory);},flightProfileBounds(){const which=S.activeShot===2&&S.shot2Enabled?2:1,preview=which===2?S.shot2?.preview:S.preview;if(document.body.classList.contains('phone-layout')||!shouldShowFlightOverlay(preview,which))return null;const r=canvas.getBoundingClientRect(),w=canvas.width/DPR;return {left:r.left+6,right:r.left+6+flightSideProfileWidth(w,false),bottom:r.top+140};},rollingReference(which=1){return rollingReferenceForShot(which);},predict(options={}){const p=simulate(false,null,!!options.trace);return {...(options.trace?{jawEvents:p.jawEvents||[]}:{}),cueImpact:p.cueImpact,...(options.paths?{paths:p.paths}:{}),pocketed:p.pocketEvents.map(e=>e.id),finalBalls:p.finalBalls,firstBallContact:p.firstBallContact,railEvents:p.railEvents,pocketEvents:p.pocketEvents};}};
+        function lessonFrame(){
+            const guides=tableGuidesVisible(),hit=guides&&S.showImpact?S.preview?.firstBallContact:null,cb=cueBall();
+            const aim=cb&&S.showShotLine!==false?clippedLineThroughRect(cb,aimDirection(),S.tableL,S.tableW):null;
+            const tangent=hit?clippedLineThroughRect(hit.cuePos,{x:-hit.normal.y,y:hit.normal.x},S.tableL,S.tableW):null;
+            return {name:S.lastLayoutName,L:S.tableL,W:S.tableW,R:S.ballR,showTable:S.showTable,busy:!!animation,
+                balls:S.balls.filter(b=>b.active&&!b.marker),speed:S.speed,tip:effectiveTipOffsetValues(S.sideSpin,S.follow),hit,
+                guideLines:[aim,tangent].filter(Boolean),
+                paths:S.showPaths&&guides?Object.values(S.preview?.paths||{}).map(path=>path.filter((_,i)=>i%Math.max(1,Math.ceil(path.length/25))===0||i===path.length-1)):[]};
+        }
+        return {capture,restore,apply,loadLesson,narrationRegions,snapshot,strokeSnapshot,lessonFrame,annotations(){return S.annotations||null;},saveAnnotations(data){S.annotations=data;saveState();},feltBounds(){const m=controlMap(),c=canvas.getBoundingClientRect(),s=stage.getBoundingClientRect(),sx=c.width/(canvas.width/DPR),sy=c.height/(canvas.height/DPR);return {left:c.left-s.left+m.corners[0].x*sx,top:c.top-s.top+m.corners[0].y*sy,right:c.left-s.left+m.corners[1].x*sx,width:(m.corners[1].x-m.corners[0].x)*sx,height:(m.corners[2].y-m.corners[0].y)*sy};},annotationFrame(){const m=controlMap(),c=canvas.getBoundingClientRect(),s=stage.getBoundingClientRect(),sx=c.width/(canvas.width/DPR),sy=c.height/(canvas.height/DPR),A=ORIGINAL_ASSET_GEOM,L=S.tableL,W=S.tableW,dx=L/(A.x1-A.x0),dy=W/(A.y1-A.y0),logical=[{x:-A.x0*dx,y:-A.y0*dy},{x:L+(A.width-A.x1)*dx,y:-A.y0*dy},{x:L+(A.width-A.x1)*dx,y:W+(A.height-A.y1)*dy},{x:-A.x0*dx,y:W+(A.height-A.y1)*dy}],screen=p=>{const q=window.BilliardsTableZoom?.mapPoint?.(m.map(p))||m.map(p);return {x:c.left-s.left+q.x*sx,y:c.top-s.top+q.y*sy};};return {length:L,width:W,corners:logical.map(screen),surface:[{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}].map(screen),map:p=>screen({x:p.x*L,y:p.y*W}),inverse(p){const v={x:(p.x-s.left)/sx,y:(p.y-s.top)/sy},q=m.inv(window.BilliardsTableZoom?.unmapPoint?.(v)||v);return {x:q.x/L,y:q.y/W};}};},exportFile(){return window.BilliardsLayoutFiles.create(captureBallLayout(S.lastLayoutName),cleanSnapshot(),runHistory);},flightProfileBounds(){const which=S.activeShot===2&&S.shot2Enabled?2:1,preview=which===2?S.shot2?.preview:S.preview;if(document.body.classList.contains('phone-layout')||!shouldShowFlightOverlay(preview,which))return null;const r=canvas.getBoundingClientRect(),w=canvas.width/DPR;return {left:r.left+6,right:r.left+6+flightSideProfileWidth(w,false),bottom:r.top+140};},rollingReference(which=1){return rollingReferenceForShot(which);},predict(options={}){const p=simulate(false,null,!!options.trace);return {...(options.trace?{jawEvents:p.jawEvents||[]}:{}),cueImpact:p.cueImpact,...(options.paths?{paths:p.paths}:{}),pocketed:p.pocketEvents.map(e=>e.id),finalBalls:p.finalBalls,firstBallContact:p.firstBallContact,railEvents:p.railEvents,pocketEvents:p.pocketEvents};}};
     })();
 
     function freshZenTable(){
@@ -4006,6 +4035,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     }
     if(!isProjector){
         window.BilliardsGuidance.restorePreferences(S,savedPreferences);
+        restoreExplicitLessonGuides();
         // Older snapshots commonly contain the previous default (true).
         // Only the actual checkbox writes this separate, device-wide opt-in.
         S.showPocketChances=false;
@@ -7910,7 +7940,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         }
         const to=shot.freeAim;
         const distance=Math.min(railDistance,Number.isFinite(hit)?hit:Math.max(start,Math.hypot(to.x-cb.x,to.y-cb.y)));
-        if(distance>start)pathPoly([{x:cb.x+d.x*start,y:cb.y+d.y*start},{x:cb.x+d.x*distance,y:cb.y+d.y*distance}],map,'#6fff58',1.55,.87,[]);
+        if(S.showShotLine!==false&&distance>start)pathPoly([{x:cb.x+d.x*start,y:cb.y+d.y*start},{x:cb.x+d.x*distance,y:cb.y+d.y*distance}],map,'#6fff58',1.55,.87,[]);
         if(window.Billiards3D?.active||S.showCueStick===false)return;
         const tip={x:cb.x-d.x*r*1.08,y:cb.y-d.y*r*1.08},butt={x:cb.x-d.x*Math.min(.48,S.tableL*.24),y:cb.y-d.y*Math.min(.48,S.tableL*.24)};
         pathPoly([butt,tip],map,'#d34c3d',5,.9);
@@ -14782,7 +14812,13 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         const changeIds = ['tableL', 'tableW', 'ballD', 'clothNap', 'muSlide', 'muRoll', 'muBall', 'ballRest', 'railRest', 'railTang', 'cueEndmassRatio', 'jumpUnits', 'tableRest', 'bedImpactMu', 'showImpact', 'showFullGhostBall', 'showRestingCueBall', 'showTipBadge', 'showShotLine', 'showCueStick', 'showPaths', 'showGrid', 'showDiamonds', 'showTable', 'showAngleLockControl'];
         $('cueShaftPreset').addEventListener('change',()=>{S.cuePreset=$('cueShaftPreset').value;if(CUE_SHAFT_PRESETS[S.cuePreset])S.cueEndmassRatio=CUE_SHAFT_PRESETS[S.cuePreset];updateUI();refreshPreview();saveState();});
         $('cueEndmassRatio').addEventListener('change',()=>{S.cuePreset='custom';});
-        changeIds.forEach(id => $(id).addEventListener('change', applyUI));
+        changeIds.forEach(id => $(id).addEventListener('change',event=>{
+            if(lessonGuideKeys.includes(id)&&event.isTrusted){
+                const prefs=readLessonGuidePrefs();prefs[id]=$(id).checked;
+                try{localStorage.setItem(lessonGuidePrefsKey,JSON.stringify(prefs));}catch{}
+            }
+            applyUI();
+        }));
         $('shot2CueBallOnly').addEventListener('change', () => {
             S.shot2CueBallOnly = $('shot2CueBallOnly').checked;
             updateUI();
@@ -15314,9 +15350,11 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./guide/learning.js?v=guide-practice-v2"></script>
   <script src="./guide/lesson-practice.js?v=resources-v1"></script>
   <link rel="stylesheet" href="./trainer-learning.css?v=learning-lab-v1">
-  <link rel="stylesheet" href="./trainer-drills.css?v=category-scenes-1">
+  <link rel="stylesheet" href="./trainer-drills.css?v=drill-coach-1">
   <script src="./trainer-drill-scenes.js?v=1"></script>
-  <script src="./trainer-drills.js?v=category-scenes-1"></script>
+  <script src="./trainer-drill-lessons.js?v=1"></script>
+  <script src="./trainer-drill-coach.js?v=1"></script>
+  <script src="./trainer-drills.js?v=drill-coach-1"></script>
   <script src="./trainer-learning.js?v=learning-lab-v1"></script>
   <script src="./guide/pool-integration.js?v=toolbar-1"></script>
   <script src="./guide/analyze-integration.js?v=completion-tour-v25"></script>

@@ -56,3 +56,26 @@ test('larger previews keep true centers and avoid hiding nearby ball centers',()
  assert(cue.r>drills.previewBallPosition(layout,cue.b).r*1.6);
  assert.equal(layout.ballR,.028575,'live ball size is unchanged');
 });
+test('lesson numbers do not overlap and all public lesson copy omits review notes',()=>{
+ const l=require('../trainer-drill-lessons.js');
+ const ids=data.drills.map(l.number);
+ assert.deepEqual([...ids].sort((a,b)=>a-b),Array.from({length:1353},(_,i)=>i+1));
+ const banned=/\b(?:source diagram|layout verification|needs review|unverified|draft reconstructed|indexed)\b/i;
+ for(const d of data.drills){
+  const {title,what,how,why,focus,hint,variants}=l.content(d);
+  for(const v of [title,what,how,why,focus,hint])assert(!banned.test(v),d.id+' contains an internal note');
+  for(const v of variants)assert.equal(drills.layoutFile(d,v).layout.balls.length,v.balls.length);
+ }
+});
+test('reviewed rail and trick setups exclude nonphysical contact and later positions',()=>{
+ const l=require('../trainer-drill-lessons.js');
+ for(const [id,expect] of Object.entries({'pa2us-42':[[0,1,11,14,8],[0,3,12,13,8]],'pa2us-46':[[0,1,8,11,12,13]],'pats-5':[[0,1,3,4,9]]})){
+  const d=data.drills.find(x=>x.id===id);
+  const variants=l.content(d).variants;
+  assert.deepEqual(variants.map(v=>v.balls.map(b=>b[0])),expect);
+  for(const v of variants){
+   assert(l.coaching(d,v).guides.length>0);
+   assert.equal(drills.layoutFile(d,v).layout.balls.some(b=>b.marker),false);
+  }
+ }
+});

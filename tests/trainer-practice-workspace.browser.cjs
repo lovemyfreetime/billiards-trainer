@@ -65,7 +65,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
   },combo);
   await setup();
   const guides=page.locator('#workspaceTableGuides');
-  assert.equal(await guides.getAttribute('aria-checked'),'false','new players start in aim-only practice');
+  assert.equal(await guides.getAttribute('aria-checked'),'true','guides are on by default');
+  await tap('#workspaceTableGuides');
   const swatches=[];
   for(const view of ['3D','2D','3D']){
    if(await page.evaluate(()=>Billiards3D.active)!==(view==='3D')){await tap('#table3DToggle');await page.waitForFunction(v=>Billiards3D.active===v,view==='3D');}
