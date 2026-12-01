@@ -18,6 +18,14 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
   for(const [width,height,touch] of [[1366,768,false],[844,390,true],[1024,768,false],[390,844,true]]){
    if(process.env.DRILL_TEST_VIEWPORT&&Number(process.env.DRILL_TEST_VIEWPORT)!==width)continue;
    const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
+   await context.addInitScript(()=>{
+    const c=CanvasRenderingContext2D.prototype,draw=c.fillText;
+    window.lessonClothText=[];
+    c.fillText=function(text,...rest){
+     if(this.canvas.classList.contains('drillCoachMarks'))window.lessonClothText.push(String(text));
+     return draw.call(this,text,...rest);
+    };
+   });
    const page=await context.newPage();page.setDefaultTimeout(9500);
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8859/?train=1',{waitUntil:'domcontentloaded'});
@@ -143,8 +151,7 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
    const titleButton=panel.locator('.drillCoachTitle'),details=panel.locator('.drillCoachDetails');
    await titleButton.waitFor();assert.equal(await details.isVisible(),false);
    await page.waitForFunction(()=>document.querySelector('.drillCoachMarks')?.dataset.protractors>0);
-   assert(Number(await marks.getAttribute('data-arrows'))>0);
-   assert(Number(await marks.getAttribute('data-labels'))>0);
+   assert(Number(await marks.getAttribute('data-arrows'))>0,'live and lesson routes remain');
    const coachNext=overlay.getByRole('button',{name:/Load next starting position/});
    assert.match(await coachNext.getAttribute('aria-label'),/^Position 2 of 20/);
    const guideFlags=()=>page.evaluate(()=>{
@@ -152,6 +159,8 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     return [billiardsTableGuides.enabled(),s.showShotLine,s.showPaths,s.showImpact,s.showFullGhostBall];
    });
    assert.deepEqual(await guideFlags(),[true,true,true,true,true]);
+   const assertNoFloatingLabels=()=>page.evaluate(()=>!lessonClothText.some(x=>/° live cut|live.*cushion/i.test(x)));
+   assert(await assertNoFloatingLabels(),'no floating cut or cushion labels on the 2D lesson cloth');
    await activate(titleButton);assert(await details.isVisible());
    assert.equal(await panel.count(),1,'heading and directions are in one panel');
    await activate(panel.getByRole('button',{name:'Hide table aids'}));
@@ -211,6 +220,8 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     await modal.getByRole('button',{name:'Send to Trainer Table',exact:true}).click();
     await modal.waitFor({state:'hidden'});assert.match(await coachNext.getAttribute('aria-label'),/^Position 1 of 2/);
     assert.deepEqual(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>b.id)),[0,1,11,14,8]);
+    await page.waitForFunction(()=>lessonClothText.includes('Leave zone'));
+    assert(await assertNoFloatingLabels(),'3D keeps the authored leave zone without floating cut or cushion labels');
     await activate(coachNext);assert.deepEqual(await page.evaluate(()=>billiardsTourBridge.capture().state.balls.map(b=>b.id)),[0,3,12,13,8]);
     await activate(titleButton);await activate(panel.getByRole('button',{name:'Return to Learning Lab'}));
     assert.equal(await state(),'hub');assert.equal(await overlay.isVisible(),false);
@@ -220,6 +231,8 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     await page.waitForFunction(()=>document.querySelector('.drillCoachMarks')?.dataset.arrows>=2);
     const bank=await page.evaluate(()=>{const p=billiardsTourBridge.predict();return {pot:p.pocketEvents.find(e=>e.id===1)?.pocket,rails:p.railEvents.filter(e=>e.id===1).map(e=>e.rail),scratch:p.pocketed.includes(0)};});
     assert.deepEqual(bank,{pot:'BM',rails:['top rail'],scratch:false});
+    assert(await assertNoFloatingLabels(),'bank retains cushion marker and prediction without the floating text');
+    assert(await page.evaluate(()=>billiardsTourBridge.lessonFrame().rails.some(x=>x.id===1)),'the lesson still receives the cushion event for its marker');
     await page.screenshot({path:output+'/Bank_Lesson_200_3D.png'});
 
     await activate(panel.getByRole('button',{name:'Close lesson coaching'}));

@@ -183,12 +183,12 @@ function draw(){
  const rail=f.rails.find(e=>e.id===(lesson.bank?lesson.target:0))||f.rails[0];
  if(rail){
   const a=p(rail.x,rail.y);
-  ring(a,6,colors.rail);if(a)text.push([rail.id?'Live · '+rail.id+' off cushion':'Live · first cushion',a]);
+  ring(a,6,colors.rail);
  }
  const pot=f.pockets.find(e=>e.id===f.hit?.objId);
  if(pot){const a=p(pot.x,pot.y);if(a)text.push(['Live · '+pot.id+' to pocket',a]);}
  if(f.hit){
-  const hit=f.hit,a=p(hit.cuePos.x,hit.cuePos.y);
+  const hit=f.hit;
   const from=Math.atan2(hit.incoming.y,hit.incoming.x),end=Math.atan2(hit.normal.y,hit.normal.x);
   const theta=Math.atan2(Math.sin(end-from),Math.cos(end-from)),radius=3.4*f.R;
   const sample=(angle,r=radius)=>p(hit.cuePos.x+r*Math.cos(angle),hit.cuePos.y+r*Math.sin(angle));
@@ -202,7 +202,6 @@ function draw(){
    protractors++;
   }
   const dot=p(hit.cuePos.x+f.R*hit.normal.x,hit.cuePos.y+f.R*hit.normal.y);
-  if(a)text.push([(hit.cutAngle*180/Math.PI).toFixed(0)+'° live cut',sample(from+theta/2,1.25*radius)||a]);
   if(dot)ring(dot,4,colors.contact);
  }
  c.restore();

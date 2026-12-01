@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "7e8146c028e83b6767653684a377dd3b3533161508864e04a9a06ae01889a42d",
-  "sequence": 1796108815,
+  "version": "69c8990913a4f091a51a9e13390223fab3d970a28209e7fc98551610ad6c564c",
+  "sequence": 1796110074,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -3821,7 +3821,7 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "47180d9f9ad3c047f0f13f31c9e8398938e93a755c0e6dc1af77003bd0a99afa",
+      "sha256": "1d2a392e97652b16ae2abbcc113870683dc33f3142819ed02d0ccb8a3cc9a08c",
       "length": 1040191
     },
     "install/android/index.html": {
@@ -3921,7 +3921,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "45476c86388d5f59bbbfede66b4a6785120ca6c3ceef4d753521017367cf9a41",
+      "sha256": "d747c4e2b24b86dc828cc0b5ccbb48c849a844d0fdc710e1cbbd0021874976ad",
       "length": 168313
     },
     "phone-play.css": {
@@ -5589,7 +5589,7 @@
       "length": 2340
     },
     "service-worker.js": {
-      "sha256": "1deb9c3589f6421b858ab5dcac0bfaf157314b5a8c45c6667707ef16350d5941",
+      "sha256": "f52de834e33c02548e2972dfb9eccd546d74b6923255b9ece38ccd714215091d",
       "length": 7934
     },
     "shot-clock-dial.webp": {
@@ -5681,8 +5681,8 @@
       "length": 13360
     },
     "trainer-drill-coach.js": {
-      "sha256": "e4e73156b7af0d4baf7f6bfa332fffec7a39486b631e1313d1580c5180ebf6d1",
-      "length": 13160
+      "sha256": "4067d0e3719a73b34b15d4e9d346a2ba9de84dfc313d1130b996a9536bdf6364",
+      "length": 12934
     },
     "trainer-drill-editorial.js": {
       "sha256": "1e9769daf9d8f8cc0b7361e8f6e20f0a4b963a79077a58e1720257f996fffde9",
