@@ -99,3 +99,39 @@ test('the actual preview renderer uses room artwork for all positions and lesson
   assert.equal(backgrounds,3038);assert.equal(stamps,12496);
  }finally{if(previous===undefined)delete global.Image;else global.Image=previous;}
 });
+
+test('photo projection preserves Trainer handedness and every painted ball clears the cushions and its neighbors',()=>{
+ const lessons=require('../trainer-drill-lessons.js'),g=require('../trainer-drill-geometry.js');
+ const w=1672,h=941;let starts=0,balls=0;
+ const landmarks=new Map();
+ for(const key of scenes.order){
+  const scene=scenes.scenes[key],corners=scene.corners.map(q=>q.map(x=>x*w/(scene.scale||528)));
+  const project=scenes.plane(corners);
+  const [a,b,c]=[project(.5,.5),project(.6,.5),project(.5,.6)];
+  assert((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>0,key+' reflects the world frame');
+  landmarks.set(key,{corners,project});
+ }
+ for(const row of data)for(const variant of lessons.content(row).variants){
+  const {layout}=drills.layoutFile(row,variant),where='Lesson '+lessons.number(row)+' '+variant.label;
+  const {corners,project}=landmarks.get(row.catalog);
+  const disks=scenes.sprites(layout,row.catalog,w,h),radius=layout.ballR;
+  const safe=g.domain({L:layout.tableL,W:layout.tableW,R:radius});
+  starts++;balls+=disks.length;
+  for(const [i,p] of disks.entries()){
+   assert(p.visible&&p.r>=5.61,where+' ball too small to read: '+p.b.id);
+   const [x,y]=project(p.b.x/layout.tableL,p.b.y/layout.tableW);
+   assert(Math.hypot(p.gx-x,p.ground-y)<1e-7,where+' projection changed its world anchor');
+   assert(Math.hypot(p.x-x,p.y-y)<=10.1,where+' paint moved too far from the anchor');
+   assert(g.contains(p.b,safe),where+' physical ball intersects a table edge or pocket');
+   for(const q of disks.slice(0,i)){
+    assert(Math.hypot(p.x-q.x,p.y-q.y)>p.r+q.r,where+' painted balls overlap');
+    assert(Math.hypot(p.b.x-q.b.x,p.b.y-q.b.y)>=2*radius-1e-8,where+' physical balls overlap');
+   }
+   for(const [j,a] of corners.entries()){
+    const b=corners[(j+1)%4],dx=b[0]-a[0],dy=b[1]-a[1];
+    assert((dx*(p.y-a[1])-dy*(p.x-a[0]))/Math.hypot(dx,dy)>p.r,where+' visual rail overlap');
+   }
+  }
+ }
+ assert.equal(starts,2940);assert.equal(balls,12496);
+});
