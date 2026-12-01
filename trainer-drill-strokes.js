@@ -10,7 +10,7 @@ function forPosition(lesson,index,opts){
   const pocketName=corners[pocket];
   const aim=pocketName&&id>0?' Pot the '+id+' in the '+pocketName+'.':id>0&&kind==='kick'?' Contact the '+id+' after one cushion.':'';
   const scope={pot:'Checked for the opening pot only.',leave:'Checked for the opening pot and marked leave.',roll:'Checked for the opening cue-ball action.',bank:'Checked for the one-cushion bank.',kick:'Checked for first contact.',pace:'Checked for the marked stopping area.',break:'Checked for the opening break.'};
-  return {speed,follow,sideSpin,cueElevationDeg,caption:(scope[kind]||scope.pot)+aim};
+  return {speed,follow,sideSpin,cueElevationDeg,reference:{id,pocket,kind},caption:(scope[kind]||scope.pot)+aim};
  }
  if(opts&&Number.isFinite(opts.speed)&&Number.isFinite(opts.follow)&&Number.isFinite(opts.sideSpin)){
   return {...opts,caption:'Lesson preset for the shown opening shot. Later shots may need different settings.'};

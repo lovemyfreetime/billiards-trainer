@@ -218,8 +218,10 @@ function coaching(d,v){
  const recommendation=start=>strokes.forPosition(number(d),strokeIndex,start);
  const rewritten=rewrite.copy(number(d),strokeIndex);
  const kind=v.visuals||restored?.profile||visuals.profile(d);
+ const ref=recommendation(v.start);
  const rule={visuals:kind,ballInHand:!!v.ballInHand,rotation:restored?.rotation??(d.skill==='Nine-ball pattern'||d.catalog==='papus'&&d.sourceId>=161&&d.sourceId<=168),
   group:restored?.group,respot:!!v.respot,objectTarget:v.objectTarget,pairs:v.pairs,routeBall:v.routeBall||(d.skill==='Object-ball bank'?'object':/Cue-ball kick|Cushion route|Sidespin and rail response/.test(d.skill)?'cue':null)};
+ rule.intent=visuals.intent(d,v,{...c,...rule,rewritten,reference:ref?.reference});
  if(d.id==='papus-1'||d.id==='papus-9'){
   const [[,x,y],[,bx,by]]=v.balls;
   const sy=by+.045;
@@ -227,7 +229,7 @@ function coaching(d,v){
   return {...c,...rule,rewritten,start,recommendation:recommendation(null),aim:[bx,sy],
    seed:'Try 1.45 m/s · center tip',guides:[path('route',[x,y],[bx,sy]),path('target',[bx,by],[.5,.012]),ring(bx,sy,.010,'contact')]};
  }
- return {...c,...rule,rewritten,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed,requiredPocket:v.requiredPocket,recommendation:recommendation(v.start)};
+ return {...c,...rule,rewritten,guides,target:v.target,bank:v.bank,pocket:v.pocket,aim:v.aim,start:v.start,seed:v.seed,requiredPocket:v.requiredPocket,recommendation:ref};
 }
 const api={number,content,baseContent,baseLead,coaching,lead,isLead,collection,available};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillLessons=api;

@@ -511,7 +511,7 @@
    if(marks.changed){
     const map=lessonSurface.material.map;
     if(lessonCanvas.width!==oldW||lessonCanvas.height!==oldH)map.dispose();
-    map.needsUpdate=true;lessonCounts={number:marks.number,arrows:marks.arrows,markers:marks.markers,protractors:marks.protractors};
+    map.needsUpdate=true;lessonCounts={number:marks.number,arrows:marks.arrows,markers:marks.markers,protractors:marks.protractors,teaching:marks.teaching,symbols:marks.symbols};
    }
   }
   function updateShotMap(f){

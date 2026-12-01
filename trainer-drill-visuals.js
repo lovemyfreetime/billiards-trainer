@@ -160,6 +160,260 @@ function build(lesson,f){
  if(out.length===0&&!hit&&cue)ring(cue,'setup',1.28);
  return out;
 }
-const api={build,profile,styles,opening,windowFor,clearance};
+// Teaching marks are independent of the player's aim. Exact objectives and
+// optional geometric examples use different symbols and line styles.
+function intent(drill,v,lesson){
+ const words=[lesson.rewritten?.mission,lesson.rewritten?.shot,lesson.what].filter(Boolean).join(' ');
+ const title=(lesson.rewritten?.title||lesson.title)+' '+drill.skill;
+ const ids=new Set(v.balls.map(([id])=>id)),reference=lesson.reference;
+ const id=(s,re)=>{const n=+s.match(re)?.[1];return n&&ids.has(n)?n:null;};
+ const named=id(words,/(?:pot|pocket|make|bank|cut|hit|contact|reach|send|on|to|toward(?:s)?) (?:the )?(\d{1,2})(?:-ball| ball)?\b/i);
+ const transfer=title.match(/\b(?:shape|run|roll|move) (?:from |the )?(\d{1,2}) to (?:the )?(\d{1,2})\b/i);
+ const next=(ids.has(+transfer?.[2])?+transfer[2]:null)||id(words,/(?:leave (?:a shot on |yourself (?:a (?:playable )?shot on )?)(?:the )?|(?:into )?position (?:on|for) (?:the )?)(\d{1,2})\b/i);
+ const count=+(title+' '+words).match(/\b(one|two|three|four|[1-4])[- ](?:cushions?|rails?)\b/i)?.[1]||
+  ({one:1,two:2,three:3,four:4})[(title+' '+words).match(/\b(one|two|three|four)[- ](?:cushions?|rails?)\b/i)?.[1]?.toLowerCase()]||0;
+ const direction=words.match(/\b(upper|lower|top|bottom|near|far)[ -](?:(left|right) corner|(side) pocket)/i);
+ const y=direction&&/lower|bottom|near/i.test(direction[1])?1:0;
+ const port=direction&&/pocket|pot|make|send/i.test(words)?[direction[2]?(/left/i.test(direction[2])?0:1):.5,y]:null;
+ // These two short-rail diagrams put the 1 beyond the group on the rail.
+ const knownTarget=lesson.number===1313||lesson.number===1325?1:null;
+ const source=id(title,/[·–-]\s*(\d{1,2})(?:\s+ball|[- ]ball)\b/i);
+ const mode=v.pairs?'pairs':/\bsafety\b|hide or separate/i.test(title)?'safety':
+  /\bbank\b/i.test(title)||v.bank||reference?.kind==='bank'?'bank':
+  /\bkick\b/i.test(title)||reference?.kind==='kick'?'kick':
+  /elevated bridge|bridge over|bridge across/i.test(title)?'bridge':
+  /\bjump\b|airborne/i.test(title)?'jump':
+  /mass[eé]|swerve|curve (?:out|around)/i.test(title)?'curve':
+  /break and spread|\bbreak(?:s| the rack| from)\b|butterfly|split.*pocket/i.test(title)?'split':
+  /combination|carom/.test(title.toLowerCase())&&!/pocket .*cut shot/i.test(words)?'chain':
+  /cushion route|sidespin and rail response|multi.cushion/i.test(title)?'rail':
+  /stun|stop shot|freeze the white/i.test(title+' '+words)?'stop':
+  /\bdraw\b|pull back/i.test(title+' '+words)?'draw':
+  /\bfollow\b|roll forward/i.test(title+' '+words)?'follow':'pot';
+ return {mode,count,id:v.target||knownTarget||(ids.has(+transfer?.[1])?+transfer[1]:null)||reference?.id||named||source,
+  next,pocket:v.pocket||v.requiredPocket||port||(reference?.pocket>=0?[reference.pocket%3/2,Math.floor(reference.pocket/3)]:null),
+  prescribed:!!(v.pocket||v.requiredPocket||port||reference?.kind==='pot'&&!lesson.rotation),
+  aim:v.aim||null,compare:/throw|compare (?:slow|firm)/i.test(title+' '+words)};
+}
+function rebounding(from,to,balls,skip,{L,W,R},count){
+ const rails=[{xy:'x',stop:R,max:W},{xy:'x',stop:L-R,max:W},{xy:'y',stop:R,max:L},{xy:'y',stop:W-R,max:L}];
+ const reflect=(p,r)=>({...p,[r.xy]:2*r.stop-p[r.xy]});
+ const reflectAll=(p,rs)=>rs.reduceRight(reflect,p);
+ const options=[];
+ function check(seq){
+  let a=from,total=0;const pts=[];
+  for(let i=0;i<seq.length;i++){
+   const r=seq[i],dest=reflectAll(to,seq.slice(i)),t=(r.stop-a[r.xy])/(dest[r.xy]-a[r.xy]);
+   if(!(t>1e-5&&t<1-1e-5))return;
+   const q=point(a.x+t*(dest.x-a.x),a.y+t*(dest.y-a.y)),u=r.xy==='x'?q.y:q.x;
+   if(u<3.5*R||u>r.max-3.5*R||r.xy==='y'&&Math.abs(u-L/2)<3.4*R||
+    clearance(a,q,balls,skip)<2.04*R)return;
+   total+=dist(a,q);pts.push(q);a=q;
+  }
+  if(clearance(a,to,balls,skip)<2.04*R)return;
+  options.push({pts,travel:total+dist(a,to)});
+ }
+ function walk(seq){
+  if(seq.length===count){check(seq);return;}
+  for(const r of rails)if(r!==seq.at(-1))walk([...seq,r]);
+ }
+ if(count>0&&count<=4)walk([]);
+ return options.sort((a,b)=>a.travel-b.travel);
+}
+function teaching(lesson,f,{sameStart=true,authored=lesson.guides||[]}={}){
+ const out=[],plan=lesson.intent;if(!plan)return out;
+ const {L,W,R,balls}=f,white=balls.find(b=>b.id===0);
+ if(!white)return out;
+ const objects=balls.filter(b=>b.id>0).sort((a,b)=>a.id-b.id);
+ const xy=p=>[p.x/L,p.y/W],world=q=>point(q[0]*L,q[1]*W);
+ const mark=(shape,role,p,scale=1,extra={})=>out.push({shape,role,points:[xy(p)],radius:scale*R/L,...extra});
+ const line=(role,ps,example=false)=>{if(ps.length>=2&&dist(ps[0],ps[1])>R*.7)out.push({shape:'teachingArrow',role,points:ps.map(xy),example});};
+ const own=r=>authored.some(a=>a.shape!=='label'&&a.role===r);
+ const authoredPath=r=>authored.find(a=>a.shape==='arrow'&&a.role===r);
+ const onCloth=(p,pad=R)=>point(Math.max(pad,Math.min(L-pad,p.x)),Math.max(pad,Math.min(W-pad,p.y)));
+ const inside=p=>p.x>=R&&p.x<=L-R&&p.y>=R&&p.y<=W-R;
+ const portMark=(p,example=false)=>{
+  const q=onCloth(p,R*1.52);
+  mark('pocket','target',q,1.06,{example,toward:xy(p)});
+ };
+ const badge=(b,role,n)=>mark(n?'step':'focus',role,b,1.48,{step:n,ball:b.id});
+ const cushion=(b,n,example=false)=>mark('diamond','rail',onCloth(b,R*1.03),.66,{step:n,example});
+ const sorted=objects.filter(b=>!lesson.group||b.id===8||(lesson.group==='solids'?b.id<8:b.id>8));
+ let activePair=null;
+ if(lesson.pairs){
+  activePair=lesson.pairs.find(a=>a.every(id=>objects.some(b=>b.id===id)))||lesson.pairs.find(a=>a.some(id=>objects.some(b=>b.id===id)));
+ }
+ const by=id=>objects.find(b=>b.id===id);
+ const pair=activePair?.map(by).filter(Boolean)||[];
+ const auth=authoredPath('target'),start=auth&&world(auth.points[0]);
+ const bSource=start&&objects.find(b=>dist(b,start)<R*1.15);
+ const untilMoved=sameStart||lesson.ballInHand&&objects.length>0;
+ const picked=(lesson.rotation?sorted[0]:pair[0])||(untilMoved?(by(plan.id)||bSource):null);
+ const suggestedNext=untilMoved?by(plan.next):null;
+ const routeMode=['rail','kick','bank'].includes(plan.mode);
+ const blockersMode=['bridge','jump','curve'].includes(plan.mode);
+ const required=untilMoved&&plan.pocket?world(plan.pocket):null;
+ const destination=auth&&world(auth.points.at(-1));
+ const destIsPocket=destination&&pockets(L,W).find(p=>dist(p,destination)<3.6*R);
+ const potMode=!routeMode&&!blockersMode&&!['safety','split','chain','pairs'].includes(plan.mode);
+ // Maintain a real next-ball relationship as balls are removed in rotation.
+ const next=lesson.rotation?sorted[1]:pair[1]||suggestedNext;
+ if(next&&!own('next')&&next!==picked)badge(next,'next',2);
+ if(next&&!own('leave')&&!own('example')&&!lesson.pairs){
+  const window=windowFor(next,f,[picked?.id].filter(Boolean),lesson.requiredPocket?world(lesson.requiredPocket):null);
+  if(window)out.push({shape:'zone',role:'example',points:window.points.map(xy)});
+ }
+ if(destIsPocket)for(const g of authored.filter(g=>g.shape==='arrow'&&g.role==='target')){
+  const destination=world(g.points.at(-1)),p=pockets(L,W).find(p=>dist(p,destination)<3.6*R);
+  if(p&&!out.some(q=>q.shape==='pocket'&&dist(world(q.toward),p)<R))portMark(p);
+ }
+ if(!objects.length){
+  if(own('landing')||own('leave')||own('lane'))return out;
+  const dir=plan.aim?norm(world(plan.aim).x-white.x,world(plan.aim).y-white.y):point(white.x<L/2?1:-1,0);
+  if(dir){
+   // Open-ended speed drills have a suggested corridor, not a scoring window.
+   let q=onCloth(point(white.x+dir.x*L*.36,white.y+dir.y*L*.36));
+   if(plan.mode==='rail'){
+    // This layout asks for rebounds but doesn't supply a scoring finish.
+    const x=white.x<L/2?L-R:R;
+    q=point(x,W*(white.y<W/2?.65:.35));
+    const y=white.y<W/2?W-R:R;
+    const e=point(x-(y-q.y)*(x-white.x)/(q.y-white.y),y);
+    if(e.x>=R&&e.x<=L-R){line('route',[white,q,e],true);cushion(q,1,true);cushion(e,2,true);}
+    else{line('route',[white,q],true);cushion(q,1,true);}
+   }else line('route',[white,q],true);
+   if(!own('route'))mark('focus','route',white,1.43);
+  }
+  return out;
+ }
+ if(!untilMoved&&!lesson.rotation&&!lesson.pairs)return out;
+ if(plan.mode==='split'){
+  const first=(plan.aim?objects.slice().sort((a,b)=>dist(a,world(plan.aim))-dist(b,world(plan.aim))):objects.slice().sort((a,b)=>dist(a,white)-dist(b,white)))[0];
+  if(!own('route'))line('route',[white,first],!plan.aim);
+  if(!own('target'))mark('burst','target',first,1.75);
+  if(lesson.number===1353){for(const p of pockets(L,W))portMark(p); }
+  return out;
+ }
+ if(plan.mode==='pairs'){
+  if(picked)badge(picked,'target',1);
+  if(picked){
+   const d=norm(picked.x-white.x,picked.y-white.y);
+   if(d){
+    const q=point(picked.x-d.x*2*R,picked.y-d.y*2*R);
+    mark('stop','leave',q,.75);
+    if(clearance(white,q,balls,[0,picked.id])>2.02*R)line('route',[white,q],true);
+   }
+  }
+  return out;
+ }
+ const pickNearest=()=>objects.slice().sort((a,b)=>dist(a,white)-dist(b,white))[0];
+ const openings=(candidates,pocket=null)=>candidates.flatMap(b=>{
+  if(!pocket){const a=opening(b,white,f);return a?[{b,a}]:[];}
+  const v=norm(pocket.x-b.x,pocket.y-b.y);
+  if(!v)return [];
+  const impact=point(b.x-2*R*v.x,b.y-2*R*v.y),u=norm(impact.x-white.x,impact.y-white.y);
+  if(!u||!inside(impact)||angle(u,v)>68*rad||clearance(white,impact,balls,[0,b.id])<2.04*R||clearance(b,pocket,balls,[0,b.id])<2.04*R)return [];
+  return [{b,a:{p:pocket,impact,v,score:dist(b,pocket)+dist(white,impact)*.55+angle(u,v)*1.2}}];
+ }).sort((a,b)=>a.a.score-b.a.score)[0];
+ const target=picked||((potMode&&!auth)?openings(sorted,required)?.b:null)||pickNearest();
+ if(!target)return out;
+ if(!own('target')&&!own('contact'))badge(target,'target',lesson.rotation?1:0);
+ if(plan.mode==='safety'){
+  // Don't imply a pot or a compulsory hide unless supplied by this drill.
+  const safeDirection=norm(target.x-white.x,target.y-white.y);
+  if(safeDirection)mark('shield','route',onCloth(point(white.x+safeDirection.y*R*3,white.y-safeDirection.x*R*3)),.8);
+  if(!own('route')&&clearance(white,target,balls,[0,target.id])>2.04*R)line('route',[white,target],true);
+  return out;
+ }
+ if(blockersMode){
+  const blocks=objects.filter(b=>b!==target).map(b=>{
+   const align=norm(target.x-white.x,target.y-white.y);
+   if(!align)return null;
+   const along=(b.x-white.x)*align.x+(b.y-white.y)*align.y,side=Math.abs((b.x-white.x)*align.y-(b.y-white.y)*align.x);
+   return {b,along,side};
+  }).filter(Boolean);
+  const candidates=plan.mode==='bridge'?blocks.filter(q=>q.along<R&&q.along>-9*R&&q.side<3.5*R):blocks.filter(q=>q.along>0&&q.along<dist(white,target)&&q.side<4.2*R);
+  candidates.sort((a,b)=>a.side-b.side||Math.abs(a.along)-Math.abs(b.along));
+  for(const {b} of candidates.slice(0,plan.mode==='bridge'?1:2))mark('hazard','hazard',b,1.55);
+  const glyph=onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.65,white.y+(white.y<W/2?1:-1)*R*1.5));
+  mark(plan.mode,'route',glyph,1.15);
+  // No straight or curved flight is drawn unless authored. The glyph calls
+  // attention to cue elevation, not to an unverified clearance or landing.
+  if(required&&!destIsPocket&&!own('target'))portMark(required);
+  return out;
+ }
+ if(plan.mode==='kick'&&!own('route')){
+  const n=plan.count||1,choice=rebounding(white,target,balls,[0,target.id],f,n).find(r=>clearance(white,r.pts[0],[target],[])>2.04*R);
+  if(choice){line('route',[white,...choice.pts,target],true);choice.pts.forEach((q,i)=>cushion(q,i+1,true));}
+  else mark('diamond','rail',onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.4,white.y+(white.y<W/2?1:-1)*R*1.5)),.88,{example:true,step:n>1?n:null});
+  return out;
+ }
+ if(plan.mode==='bank'&&!own('target')){
+  const options=(required?[required]:pockets(L,W)).flatMap(p=>
+   rebounding(target,p,balls,[0,target.id],f,plan.count||1).map(r=>({p,r,a:openings([target],r.pts[0])?.a}))).filter(o=>o.a).sort((a,b)=>a.r.travel-b.r.travel);
+  if(options.length){
+   const {p,r,a}=options[0];line('route',[white,a.impact],true);line('target',[target,...r.pts,p],true);r.pts.forEach((q,i)=>cushion(q,i+1,true));portMark(p,!required);
+  }else {
+   if(required)portMark(required);
+   // A hollow cushion symbol calls for a bank without prescribing a path
+   // when no unobstructed one-rail reference fits this opening layout.
+   const q=onCloth(point(target.x+(target.x<L/2?1:-1)*R*3.25,target.y+(target.y<W/2?1:-1)*R*2.15));
+   mark('diamond','rail',q,.84,{example:true});
+  }
+  return out;
+ }
+ if(plan.mode==='rail'){
+  if(!own('rail')&&authoredPath('route')){
+   const path=authoredPath('route').points.slice(1,-1).map(world).filter(q=>Math.min(q.x,L-q.x,q.y,W-q.y)<2.5*R);
+   path.forEach((q,i)=>cushion(q,i+1));
+  }
+  if(!own('route')&&!own('rail')){
+   const rails=(f.rails||[]).filter(q=>q.id===0);
+   if(rails.length)cushion(rails[0],1,true);
+   else{
+    const starts=rebounding(white,target,balls,[0,target.id],f,plan.count||1)
+     .filter(r=>clearance(white,r.pts[0],[target],[])>2.04*R);
+    if(starts.length){const a=starts[0].pts;line('route',[white,...a,target],true);a.forEach((q,i)=>cushion(q,i+1,true));}
+    else mark('diamond','rail',onCloth(point(white.x+(white.x<L/2?1:-1)*R*2.4,white.y+(white.y<W/2?1:-1)*R*1.5)),.68,{example:true});
+   }
+  }
+  return out;
+ }
+ if(plan.mode==='chain'){
+  if(!own('route')&&picked&&clearance(white,picked,balls,[0,picked.id])>2.04*R)line('route',[white,picked],true);
+  if(next&&!own('next'))mark('focus','next',next,1.35);
+  if(!out.some(g=>g.shape==='teachingArrow')&&!own('route')){
+   const dir=norm(target.x-white.x,target.y-white.y);
+   if(dir)mark('crosshair','contact',onCloth(point(target.x-2.3*R*dir.x,target.y-2.3*R*dir.y)),.56,{example:true});
+  }
+  return out;
+ }
+ const choice=openings([target],destIsPocket||required);
+ const optional=!plan.prescribed||!required;
+ if(!own('target')&&(required||choice))portMark(required||choice.a.p,optional);
+ if(!own('target')&&choice)line('target',[target,choice.a.p],optional);
+ if(!own('route')&&choice)line('route',[white,choice.a.impact],optional);
+ if(!choice&&!own('route')&&!own('contact')&&!required){
+  const vec=norm(target.x-white.x,target.y-white.y);
+  if(vec){
+   const h=point(target.x-2*R*vec.x,target.y-2*R*vec.y);
+   if(inside(h)&&dist(white,h)>R&&clearance(white,h,balls,[0,target.id])>2.02*R)line('route',[white,h],true);
+   else if(!own('target')&&!next)mark('crosshair','contact',onCloth(point(target.x-R*2.22*vec.x,target.y-R*2.22*vec.y)),.58,{example:true});
+  }
+ }
+ if(!own('contact')&&(plan.compare||['stop','draw','follow'].includes(plan.mode))){
+  const v=choice?.a.v||norm(target.x-white.x,target.y-white.y);
+  if(!v)return out;
+  const h=choice?.a.impact||onCloth(point(target.x-v.x*2*R,target.y-v.y*2*R));
+  if(plan.mode==='stop')mark('stop','leave',h,.77,{example:!choice});
+  else if(plan.mode==='draw'||plan.mode==='follow'){
+   const sign=plan.mode==='draw'?-1:1,q=onCloth(point(h.x+sign*v.x*R*4,h.y+sign*v.y*R*4));
+   // A short chevron shows the stroke idea, not a claimed resting point.
+   mark(plan.mode,'route',q,.84,{toward:xy(onCloth(point(q.x+sign*v.x*R,q.y+sign*v.y*R)))});
+  }else mark('crosshair','contact',h,.54);
+ }
+ return out;
+}
+const api={build,profile,styles,opening,windowFor,clearance,intent,teaching};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillVisuals=api;
 })(typeof window!=='undefined'?window:globalThis);

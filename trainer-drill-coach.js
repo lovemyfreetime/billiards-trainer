@@ -1,11 +1,15 @@
 (function(root){
 'use strict';
-const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff',finish:'#8afdf5',objectFinish:'#ffcc80',next:'#dcddfa',example:'#c7a6fb',landing:'#d5a9ff',objectZone:'#edaf68',scratch:'#f48488',placement:'#63d8b7',lane:'#8bcfff',reference:'#ffeab1',setup:'#d7e3ed'};
+const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff',finish:'#8afdf5',objectFinish:'#ffcc80',next:'#dcddfa',example:'#c7a6fb',landing:'#d5a9ff',objectZone:'#edaf68',scratch:'#f48488',placement:'#63d8b7',lane:'#8bcfff',reference:'#ffeab1',setup:'#d7e3ed',hazard:'#ff9c9b'};
 const stage=document.getElementById('stageWrap');
 if(!stage)return;
 let lesson,layout,actions,startIndex=0,expanded=false,aids=true,loadingStart=false,placing=false;
 let layer,paint,panel,detail,heading,next,minimize,reset,aidsButton,returnButton,nextLesson,metrics,tip,rows,guideKey,guideText,meter,placeButton,placeStatus,respot;
-let clothKey='';
+let clothKey='',planKey='',planned=[],redrawScheduled=false;
+function redrawAids(){
+ if(!root.billiardsTourBridge?.redrawLessonAids||redrawScheduled)return;
+ redrawScheduled=true;root.requestAnimationFrame(()=>{redrawScheduled=false;root.billiardsTourBridge?.redrawLessonAids();});
+}
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;};
 function btn(text,fn,label){
  const node=el('button','drillCoachButton',text);node.type='button';node.onclick=fn;
@@ -71,7 +75,7 @@ function build(){
  meter=el('p','drillCoachDifficulty');
  const controls=el('div','drillCoachActions');
  reset=btn('Reset position',()=>load(startIndex));
- aidsButton=btn('Hide table aids',()=>{aids=!aids;draw();root.Billiards3D?.refreshLessonAids?.();});
+ aidsButton=btn('Hide table aids',()=>{aids=!aids;draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();});
  nextLesson=btn('Next lesson ›',()=>leaveLesson('onNext'),'Next Learning Lab lesson');
  placeButton=btn('Place cue ball',()=>setPlacement(!placing));placeButton.hidden=true;
  placeStatus=el('p','drillCoachPlacement');placeStatus.setAttribute('role','status');placeStatus.hidden=true;
@@ -97,9 +101,10 @@ function refreshCopy(){
  if(lesson.guides.some(g=>g.role==='objectZone'))markers.push('Orange shading is the object-ball target.');
  if(lesson.requiredPocket)markers.push('Use the marked corner for every pot in this start.');
  const legend=root.BilliardsDrillVisuals.styles[lesson.visuals];
+ const symbols='Arrows show travel, diamonds show cushion contacts, and shaded areas show goals. Hollow pocket markers and fine arrows are examples.';
  guideKey.hidden=!rewrite;guideKey.open=false;
  if(rewrite){
-  guideText.replaceChildren(...[markers.join(' · '),legend].filter(Boolean).map(s=>el('p','',s)));
+  guideText.replaceChildren(...[markers.join(' · '),legend,symbols].filter(Boolean).map(s=>el('p','',s)));
  }else{
   if(markers.length)copy.push(['Table aids',markers.join(' · ')]);
   copy.push(['Reading the guides',legend]);
@@ -118,17 +123,17 @@ function load(index){
  loadingStart=true;
  try{start=actions.load(index);}finally{loadingStart=false;}
  if(!start)return;
- setPlacement(false);lesson=start.lesson;layout=start.layout;startIndex=index;refreshCopy();draw();
+ setPlacement(false);lesson=start.lesson;layout=start.layout;startIndex=index;planKey=clothKey='';refreshCopy();draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();
 }
 function open(coach,initial,positions={}){
  build();setPlacement(false);lesson=coach;layout=initial;actions=positions;expanded=false;aids=true;
- startIndex=positions.index||0;clothKey='';refreshCopy();draw();root.Billiards3D?.refreshLessonAids?.();
+ startIndex=positions.index||0;clothKey=planKey='';refreshCopy();draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();
 }
 function close(){
  const wasOpen=!!lesson;
- setPlacement(false);lesson=null;layout=null;actions=null;expanded=false;clothKey='';
+ setPlacement(false);lesson=null;layout=null;actions=null;expanded=false;clothKey=planKey='';planned=[];
  if(layer)layer.hidden=true;
- if(wasOpen)root.Billiards3D?.refreshLessonAids?.();
+ if(wasOpen){redrawAids();root.Billiards3D?.refreshLessonAids?.();}
 }
 function updateTip(r){
  metrics.textContent=root.BilliardsDrillStrokes.format(r,!!lesson.rewritten);
@@ -150,7 +155,7 @@ function draw(){
  if(!f||f.number!==lesson.number){close();return;}
  const flat=!root.Billiards3D?.active;
  layer.hidden=false;paint.hidden=!flat||!f.guides||!aids||f.busy||!f.showTable;detail.hidden=!expanded;minimize.hidden=!expanded;
- heading.setAttribute('aria-expanded',String(expanded));
+ heading.setAttribute('aria-expanded',String(expanded));panel.dataset.expanded=String(expanded);
  next.hidden=actions.count<2;returnButton.hidden=!actions.onReturn;nextLesson.hidden=!actions.onNext;
  next.disabled=reset.disabled=placeButton.disabled=respot.disabled=returnButton.disabled=nextLesson.disabled=f.busy;
  respot.hidden=!lesson.respot;
@@ -171,7 +176,7 @@ function draw(){
  const c=paint.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
  const p=(x,y)=>frame.map({x:x/f.L,y:y/f.W});
  const counts=paintGuides(c,f,p,true);
- paint.dataset.arrows=counts.arrows;paint.dataset.protractors=counts.protractors;paint.dataset.markers=counts.markers;
+ paint.dataset.arrows=counts.arrows;paint.dataset.protractors=counts.protractors;paint.dataset.markers=counts.markers;paint.dataset.teaching=counts.teaching;paint.dataset.symbols=counts.symbols;
 }
 function paintCloth(canvas){
  if(!lesson||!layout||loadingStart)return {visible:false};
@@ -191,7 +196,7 @@ function paintCloth(canvas){
 function paintGuides(c,f,p,flat){
  const px=q=>p(q[0]*f.L,q[1]*f.W);
  const poly=[[0,0],[1,0],[1,1],[0,1]].map(px),fullCloth=poly.every(Boolean);
- const cuts=[];let arrows=0,protractors=0,markers=0;
+ const cuts=[];let arrows=0,protractors=0,markers=0;const symbols=new Set();
  const chain=(pts,closed=false)=>{c.beginPath();pts.forEach((q,i)=>i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y));if(closed)c.closePath();};
  const arrow=(a,b,color,aim)=>{
   if(!a||!b||Math.hypot(b.x-a.x,b.y-a.y)<8)return false;
@@ -213,27 +218,121 @@ function paintGuides(c,f,p,flat){
   const r=Math.max(6,...edges.map(q=>Math.hypot(q.x-a.x,q.y-a.y)))+2;
   cuts.push({a,r});
  }
- const sameStart=layout.balls.every(a=>f.balls.some(b=>a.id===b.id&&Math.hypot(a.x-b.x,a.y-b.y)<f.R*.5));
+ const sameStart=layout.balls.length===f.balls.length&&layout.balls.every(a=>f.balls.some(b=>a.id===b.id&&
+  Math.hypot(a.x*f.L/layout.tableL-b.x,a.y*f.W/layout.tableW-b.y)<f.R*.5));
  c.save();if(fullCloth){chain(poly,true);c.clip();}
  c.lineJoin='round';c.lineCap='round';
  const shown=lesson.guides.filter(g=>sameStart||g.role==='leave'||g.role==='placement'||g.role==='lane'||g.role==='landing'||g.role==='objectZone'||g.role==='example');
- const liveGuides=root.BilliardsDrillVisuals.build({...lesson,guides:shown},f);
- for(const g of [...shown,...liveGuides]){
+ const V=root.BilliardsDrillVisuals;
+ const key=JSON.stringify([lesson.number,startIndex,sameStart,f.L,f.W,f.R,f.balls.map(b=>[b.id,b.x,b.y]),
+  lesson.intent?.mode==='rail'&&f.rails.find(r=>r.id===0)]);
+ if(key!==planKey){planKey=key;planned=V.teaching(lesson,f,{sameStart,authored:shown});}
+ const instructional=[...shown.filter(g=>g.shape!=='label'),...planned];
+ const liveGuides=V.build({...lesson,guides:instructional},f).filter(g=>
+  (!planned.some(q=>q.role==='example')||g.role!=='example')&&
+  (!planned.some(q=>q.role==='next')||g.role!=='next')&&
+  (!instructional.some(q=>q.role==='target'||q.role==='route')||g.role!=='setup'));
+ const outline='#071b22',shortColor=(g,color)=>g.example?color+'d0':color;
+ const dot=(q,r,color)=>{c.setLineDash([]);c.fillStyle=color;c.beginPath();c.arc(q.x,q.y,r,0,2*Math.PI);c.fill();};
+ const polygon=(q,r,n,angle=0)=>Array.from({length:n},(_,i)=>({x:q.x+r*Math.cos(angle+i*2*Math.PI/n),y:q.y+r*Math.sin(angle+i*2*Math.PI/n)}));
+ const ink=(pts,color,{closed=false,fill=null,example=false,width=2}={})=>{
+  c.setLineDash(example?[3,3]:[]);chain(pts,closed);
+  if(fill){c.fillStyle=fill;c.fill();}
+  c.lineWidth=width+2;c.strokeStyle=outline;c.stroke();c.lineWidth=width;c.strokeStyle=color;c.stroke();
+ };
+ const numeric=(s,q,r,color)=>{
+  dot(q,r,outline);c.setLineDash([]);c.lineWidth=1.15;c.strokeStyle=color;c.stroke();
+  c.font='700 '+Math.round(r*1.5)+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(String(s),q.x,q.y+.5);
+ };
+ const badgeCenters=[];
+ const glyph=(g,q,color)=>{
+  const offset=px([g.points[0][0]+g.radius,g.points[0][1]]);
+  const pr=offset?Math.hypot(q.x-offset.x,q.y-offset.y):0;
+  const r=Math.max(flat?6:9,pr),inkColor=shortColor(g,color),optional=!!g.example;
+  const opts={example:optional,closed:true};
+  if(g.shape==='focus'||g.shape==='step'||g.shape==='hazard'){
+   c.setLineDash(g.shape==='hazard'?[3,3]:[]);c.beginPath();c.arc(q.x,q.y,r,0,2*Math.PI);
+   c.strokeStyle=outline;c.lineWidth=4;c.stroke();c.strokeStyle=inkColor;c.lineWidth=2;c.stroke();
+   if(g.step){
+    const b=Math.max(flat?7:9,r*.54);
+    const candidates=[[1.24,-1.12],[-1.24,-1.12],[1.24,1.12],[-1.24,1.12],[0,-1.7],[0,1.7],[1.76,0],[-1.76,0]].map(([x,y])=>({x:q.x+r*x,y:q.y+r*y}));
+    const a=px([0,0]),z=px([1,1]),m=candidates.find(m=>
+     m.x>=Math.min(a.x,z.x)+b&&m.x<=Math.max(a.x,z.x)-b&&m.y>=Math.min(a.y,z.y)+b&&m.y<=Math.max(a.y,z.y)-b&&
+     !cuts.some(({a,r})=>Math.hypot(m.x-a.x,m.y-a.y)<b+r)&&
+     !badgeCenters.some(other=>Math.hypot(m.x-other.x,m.y-other.y)<b*2.25));
+    if(m){badgeCenters.push(m);numeric(g.step,m,b,inkColor);}
+   }
+  }else if(g.shape==='diamond'){
+   ink(polygon(q,r,4),inkColor,{...opts,fill:optional?null:'#315886'});
+   if(g.step)numeric(g.step,q,r*.73,inkColor);
+  }else if(g.shape==='crosshair'){
+   c.setLineDash([]);c.beginPath();c.arc(q.x,q.y,r*.7,0,2*Math.PI);c.lineWidth=1.5;c.strokeStyle=inkColor;c.stroke();
+   ink([{x:q.x-r,y:q.y},{x:q.x-r*.57,y:q.y}],inkColor,{width:1.3});
+   ink([{x:q.x+r*.57,y:q.y},{x:q.x+r,y:q.y}],inkColor,{width:1.3});
+  }else if(g.shape==='pocket'){
+   // An inward-offset chevron stays on the cloth, even at a black pocket mouth.
+   const to=px(g.toward),angle=Math.atan2(to.y-q.y,to.x-q.x);
+   ink([angle+2.29,angle,angle-2.29].map(a=>({x:q.x+Math.cos(a)*r,y:q.y+Math.sin(a)*r})),inkColor,
+    {...opts,fill:optional?null:'#f7bc46',width:1.7});
+  }else if(g.shape==='stop'){
+   ink(polygon(q,r,4,Math.PI/4),inkColor,{...opts,fill:'#583a72'});
+   ink([{x:q.x-r*.37,y:q.y},{x:q.x+r*.37,y:q.y}],inkColor,{width:1.4});
+  }else if(g.shape==='shield'){
+   ink([{x:q.x-r,y:q.y-r*.6},{x:q.x+r,y:q.y-r*.6},{x:q.x+r*.65,y:q.y+r*.43},{x:q.x,y:q.y+r},{x:q.x-r*.65,y:q.y+r*.43}],inkColor,{...opts,fill:'#144741'});
+  }else if(g.shape==='burst'){
+   ink(Array.from({length:16},(_,i)=>({x:q.x+r*(i%2?1:1.42)*Math.cos(i*Math.PI/8),y:q.y+r*(i%2?1:1.42)*Math.sin(i*Math.PI/8)})),inkColor,opts);
+  }else if(g.shape==='curve'){
+   const pts=[[-.95,.6],[-.66,-.24],[-.18,-.74],[.39,-.76],[.87,-.38],[.89,.22]].map(([x,y])=>({x:q.x+r*x,y:q.y+r*y}));
+   ink(pts,inkColor);arrow(pts.at(-2),pts.at(-1),inkColor,false);
+  }else if(g.shape==='jump'||g.shape==='bridge'){
+   const pts=[[-1,.55],[-.65,-.08],[-.30,-.61],[0,-.77],[.32,-.59],[.65,-.1],[1,.55]].map(([x,y])=>({x:q.x+r*x,y:q.y+r*y}));
+   ink(pts,inkColor);if(g.shape==='bridge')ink([{x:q.x-r,y:q.y+r*.55},{x:q.x+r,y:q.y+r*.55}],inkColor);
+   else dot({x:q.x+r,y:q.y+r*.55},2,inkColor);
+  }else if(g.toward){
+   const to=px(g.toward),theta=Math.atan2(to.y-q.y,to.x-q.x);
+   const at=(x,y)=>({x:q.x+r*(x*Math.cos(theta)-y*Math.sin(theta)),y:q.y+r*(x*Math.sin(theta)+y*Math.cos(theta))});
+   ink([at(-.52,-.68),at(.16,0),at(-.52,.68)],inkColor);
+   ink([at(.16,-.68),at(.84,0),at(.16,.68)],inkColor);
+  }
+  markers++;symbols.add(g.shape);
+ };
+ for(const g of [...liveGuides,...instructional]){
   if(g.shape==='label')continue;
   const pts=g.points.map(px),color=g.role==='rail'&&shown.includes(g)?colors.target:colors[g.role]||colors.route;
   if(pts.some(q=>!q))continue;
   if(g.shape==='circle'){
    const e=px([g.points[0][0]+g.radius,g.points[0][1]]);
-   ring(pts[0],e?Math.max(5,Math.hypot(e.x-pts[0].x,e.y-pts[0].y)):6,color);
+   const r=e?Math.max(5,Math.hypot(e.x-pts[0].x,e.y-pts[0].y)):6;
+   if(g.role==='rail'&&shown.includes(g)){glyph({...g,shape:'diamond'},pts[0],colors.rail);}
+   else{
+    ring(pts[0],r,color);
+    if(g.role==='landing'){
+     ring(pts[0],r*.62,color);dot(pts[0],Math.max(1.7,r*.08),color);symbols.add('bullseye');
+    }
+   }
   }else if(g.shape==='zone'){
    c.fillStyle=color;c.strokeStyle=color;c.lineWidth=1.6;c.setLineDash(g.role==='example'?[5,5]:[]);
-   chain(pts,true);c.globalAlpha=g.role==='example'?.09:.2;c.fill();c.globalAlpha=1;c.stroke();markers++;
+   chain(pts,true);c.globalAlpha=g.role==='example'?.10:.20;c.fill();c.globalAlpha=1;c.stroke();markers++;symbols.add('zone');
+   if(g.role==='leave'||g.role==='objectZone'){
+    const q=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,y:a.y+p.y/pts.length}),{x:0,y:0});
+    const r=flat?3:4;ink(polygon(q,r,4),color,{closed:true,width:1.3});
+   }
   }else if(g.shape==='trace'){
    dash(pts,color,1.6,[2.5,4]);
-  }else if(g.shape==='arrow'){
-   dash(pts,color,2,[5,5]);
-   for(let i=1;i<pts.length;i++)arrow(pts[i-1],pts[i],color,true);
-  }
+  }else if(g.shape==='arrow'||g.shape==='teachingArrow'){
+   const optional=!!g.example;
+   c.globalAlpha=optional?.72:.93;
+   ink(pts,color,{example:optional,width:optional?1.25:2});
+   for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],len=Math.hypot(b.x-a.x,b.y-a.y);
+    const tail=flat?8:13;
+    if(len>tail+9){
+     const n=g.role==='target'&&i===pts.length-1?Math.min(.80,1-tail*2/len):Math.min(.86,1-tail/len);
+     arrow(a,{x:a.x+(b.x-a.x)*n,y:a.y+(b.y-a.y)*n},color,!optional);
+    }else arrow(a,b,color,!optional);
+   }
+   c.globalAlpha=1;symbols.add('arrow');
+  }else glyph(g,pts[0],color);
  }
  // Every lesson can show the live prediction. Unlike the authored routes, it
  // changes with aim and stroke; a predicted rail or pocket is never a target.
@@ -250,8 +349,8 @@ function paintGuides(c,f,p,flat){
   if(pick!==undefined)arrow(pts[pick-1],pts[pick],color,false);
   else arrow(pts[0],pts.at(-1),color,false);
  };
- live(0,colors.route);
- if(f.hit)live(f.hit.objId,colors.target);
+ if(!instructional.some(g=>g.role==='route'&&/arrow/i.test(g.shape)))live(0,colors.route);
+ if(f.hit&&!instructional.some(g=>g.role==='target'&&/arrow/i.test(g.shape)))live(f.hit.objId,colors.target);
  const rail=f.rails.find(e=>e.id===(lesson.bank?lesson.target:0))||f.rails[0];
  if(rail&&lesson.visuals!=='rail'){
   const a=p(rail.x,rail.y);
@@ -281,8 +380,8 @@ function paintGuides(c,f,p,flat){
   for(const {a,r} of cuts){c.beginPath();c.arc(a.x,a.y,r,0,2*Math.PI);c.fill();}
   c.restore();
  }
- return {arrows,protractors,markers};
+ return {arrows,protractors,markers,teaching:instructional.length,symbols:[...symbols].sort().join(',')};
 }
-root.BilliardsDrillCoach={open,close,draw,paintCloth};
+root.BilliardsDrillCoach={open,close,draw,paintCloth,showsLessonAids(number){return !!lesson&&lesson.number===number&&aids;}};
 for(const name of ['billiards:2d-render','billiards:3d-render','billiards:table-guides','resize'])root.addEventListener(name,draw);
 })(window);

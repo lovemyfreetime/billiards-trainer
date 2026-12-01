@@ -199,6 +199,7 @@
 .drillCoachDifficulty meter { width:58px; height:7px; accent-color:#ffcb78 }
 @media(max-height:480px),(max-width:550px){
  .drillCoachPanel { left:6px; top:4px; max-width:min(300px,calc(100% - 14px)) }
+ .drillCoachPanel[data-expanded=false] { max-width:min(200px,calc(100% - 14px)) }
  .drillCoachHeader { gap:2px; padding:1px 2px }
  .drillCoachButton { min-height:23px; padding:2px 4px; font-size:10px }
  .drillCoachClose { font-size:16px }
