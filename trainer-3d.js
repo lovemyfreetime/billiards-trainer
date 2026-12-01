@@ -417,6 +417,7 @@
  }
  button.onclick=()=>active?disable():enable();
  window.Billiards3D={arrangeBalls(value){if(viewLocked!==!!value)setViewLocked(value);},enable,get active(){return active;},get locked(){return active&&viewLocked;},get panning(){return active&&panEnabled;},project(point,height=0){return engine?.project(point,height)||null;},update(frame){lastFrame=frame;if(active){syncBallTools();engine?.update(frame);requestRender();}},disable,
+  refreshLessonAids:requestRender,lessonClothState(){return engine?.lessonClothState()||null;},
   focusCue(){
    if(!active||!lastFrame)return false;
    const b=lastFrame.balls.find(b=>b.id===0&&b.active);
@@ -486,6 +487,33 @@
   // A transparent cloth-level plane shares the exact 2D world coordinates.
   // It is independent of the aiming preview texture and spans the pocket mouths.
   let shotMapSurface=null,shotMapData=null,shotMapSize='';
+  let lessonSurface=null,lessonBaseGeometry=null,lessonUsedGeometry=null,lessonCounts=null;
+  const lessonCanvas=document.createElement('canvas');
+  function updateLessonCloth(f){
+   const oldW=lessonCanvas.width,oldH=lessonCanvas.height;
+   const marks=window.BilliardsDrillCoach?.paintCloth(lessonCanvas);
+   if(!marks?.visible){if(lessonSurface)lessonSurface.visible=false;return;}
+   if(!lessonSurface){
+    const map=new T.CanvasTexture(lessonCanvas);map.colorSpace=T.SRGBColorSpace;
+    map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    // Use the slate geometry, including its pocket openings. The actual rails,
+    // balls and cue occlude this front-facing paint through the depth buffer.
+    const material=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,depthTest:true,toneMapped:false});
+    lessonSurface=new T.Mesh(new T.BufferGeometry(),material);
+    lessonSurface.position.y=.0006;lessonSurface.renderOrder=2;scene.add(lessonSurface);
+   }
+   if(lessonBaseGeometry!==lessonUsedGeometry&&lessonBaseGeometry){
+    lessonSurface.geometry.dispose();const geometry=lessonBaseGeometry.clone(),uv=geometry.attributes.uv,pos=geometry.attributes.position;
+    for(let i=0;i<pos.count;i++)uv.setXY(i,.5+pos.getX(i)/f.L,.5-pos.getZ(i)/f.W);
+    lessonSurface.geometry=geometry;lessonUsedGeometry=lessonBaseGeometry;
+   }
+   lessonSurface.visible=true;
+   if(marks.changed){
+    const map=lessonSurface.material.map;
+    if(lessonCanvas.width!==oldW||lessonCanvas.height!==oldH)map.dispose();
+    map.needsUpdate=true;lessonCounts={number:marks.number,arrows:marks.arrows,markers:marks.markers,protractors:marks.protractors};
+   }
+  }
   function updateShotMap(f){
    const data=f.shotMap;
    if(!data){if(shotMapSurface)shotMapSurface.visible=false;return;}
@@ -796,7 +824,7 @@
    const outline=polygon(plan.outer);for(const p of pocketSpecs)outline.holes.push(polygon(p.dropPath));
    const geometry=new T.ShapeGeometry(outline,32);geometry.rotateX(-Math.PI/2);const uv=geometry.attributes.uv,positions=geometry.attributes.position;
    for(let i=0;i<positions.count;i++)uv.setXY(i,(positions.getX(i)+w/2)/w,(d/2-positions.getZ(i))/d);
-   const bed=new T.Mesh(geometry,surfaceMaterial);bed.receiveShadow=true;bed.userData.construction='slate';table.add(bed);
+   const bed=new T.Mesh(geometry,surfaceMaterial);bed.receiveShadow=true;bed.userData.construction='slate';table.add(bed);lessonBaseGeometry=geometry;
    const caseGeometry=new T.ExtrudeGeometry(outline,{depth:.255,steps:1,curveSegments:32,bevelEnabled:false});caseGeometry.rotateX(-Math.PI/2);const body=new T.Mesh(caseGeometry,bodyMaterial);body.position.y=-.26;body.castShadow=true;body.receiveShadow=true;table.add(body);
    const capOutline=polygon(plan.outer);capOutline.holes.push(polygon(plan.inside));
    const capGeometry=new T.ExtrudeGeometry(capOutline,{depth:.076,steps:1,curveSegments:32,bevelEnabled:false});capGeometry.rotateX(-Math.PI/2);
@@ -919,7 +947,7 @@
    renderer.shadowMap.needsUpdate=true;
    for(const group of ballMeshes.values())delete group.userData.viewKey;
   }
-  return {invalidate,cueView(){return realCue?.status()||null;},labelViews(){return [...cameraLabels.values()].filter(m=>m.visible).map(m=>({...m.userData.data,center:m.position.toArray(),scale:m.scale.toArray(),rotation:m.quaternion.toArray(),depthTest:m.material.depthTest,azimuth:cameraState.azimuth}));},cancelInput,pan,tablePlanePoint(e){cast(e);return logical(planePoint());},tablePoint(e){cast(e);const q=logical(planePoint()),f=frame||lastFrame;return q&&f&&q.x>=0&&q.x<=f.L&&q.y>=0&&q.y<=f.W?q:null;},contactViews(){return [...tipMarkers].filter(([,m])=>m.visible).map(([id,m])=>({id,...m.userData.tip,center:m.position.toArray()}));},railViews(){return table.children.filter(m=>m.userData.sight).map(m=>({x:m.position.x,y:m.position.y,z:m.position.z,width:2*m.userData.radius,length:2*m.userData.radius}));},project(point,height=0){const f=frame||lastFrame;if(!f)return null;camera.updateMatrixWorld(true);const v=new T.Vector3(point.x-f.L/2,height,point.y-f.W/2).project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,visible:v.z>=-1&&v.z<=1};},ghostViews(){return [...ghostMeshes.values()].filter(g=>g.visible).map(g=>({...g.userData.guide,center:g.position.toArray(),radius:g.scale.x,opacity:g.children[0].material.opacity,coreOpacity:g.children[1].material.opacity,coreColor:g.children[1].material.color.getHex(),coreVertical:g.quaternion.toArray(),depthWrite:ghostMaterial.depthWrite}));},ballViews(){return [...ballMeshes].filter(([,g])=>g.visible).map(([id,g])=>({id,x:g.position.x,y:g.position.y,z:g.position.z,rotation:g.children[0].quaternion.toArray()}));},pocketViews(){scene.updateMatrixWorld(true);const ray=new T.Raycaster();return pocketSpecs.map(p=>{const height=v=>{ray.set(new T.Vector3(v.x,1,v.z),new T.Vector3(0,-1,0));return ray.intersectObjects(table.children,true).find(hit=>!hit.object.material?.userData?.pocketOwned)?.point.y;};ray.set(new T.Vector3(...p.at(p.centerN,0,.02)),new T.Vector3(p.n[0],0,p.n[1]));const lining=ray.intersectObjects(table.children,true)[0]?.object.userData.construction;return {id:p.id,lining,woodTextureWidth:woodMap.image.width,floorHeight:height(p.probe),backHeight:height(p.back),woodHeight:height(p.wood),shelfHeight:height(p.shelfProbe),shelfDepth:p.shelf,mouth:p.corner?tablePlan.G.cornerMouth:tablePlan.G.sideMouth,capHeight:tablePlan.capHeight,noseHeight:tablePlan.noseHeight,glow:table.children.find(m=>m.material?.userData?.pocketGlow===p.id)?.material.emissiveIntensity||0,materialMapsReady,reference:tablePlan.reference.source,referenceSHA256:tablePlan.reference.sha256,visualMouth:p.visualMouth,linerWidth:tablePlan.linerWidth,linerInset:tablePlan.linerInset,edgeMaxHeight:Math.max(...p.edge.geometry.attributes.position.array.filter((v,i)=>i%3===1)),edgeMinHeight:Math.min(...p.edge.geometry.attributes.position.array.filter((v,i)=>i%3===1)),edgeTopNormalY:p.edge.geometry.attributes.normal.getY(24),woodTint:woodMaterial.color.getHex(),profile:tablePlan.profile};});},projection(){return {verticalFov:camera.fov,horizontalFov:2*Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)*180/Math.PI};},stop(){cancelInput();},update(f){if(f.animating&&edit)cancelInput();frame=f;dirty=true;renderer.shadowMap.needsUpdate=true;},render(){
+  return {invalidate,lessonClothState(){if(!lessonSurface)return null;return {visible:lessonSurface.visible,depthTest:lessonSurface.material.depthTest,height:lessonSurface.position.y,pocketCutouts:lessonUsedGeometry===lessonBaseGeometry,frontFace:lessonSurface.material.side===surfaceMaterial.side,...lessonCounts};},cueView(){return realCue?.status()||null;},labelViews(){return [...cameraLabels.values()].filter(m=>m.visible).map(m=>({...m.userData.data,center:m.position.toArray(),scale:m.scale.toArray(),rotation:m.quaternion.toArray(),depthTest:m.material.depthTest,azimuth:cameraState.azimuth}));},cancelInput,pan,tablePlanePoint(e){cast(e);return logical(planePoint());},tablePoint(e){cast(e);const q=logical(planePoint()),f=frame||lastFrame;return q&&f&&q.x>=0&&q.x<=f.L&&q.y>=0&&q.y<=f.W?q:null;},contactViews(){return [...tipMarkers].filter(([,m])=>m.visible).map(([id,m])=>({id,...m.userData.tip,center:m.position.toArray()}));},railViews(){return table.children.filter(m=>m.userData.sight).map(m=>({x:m.position.x,y:m.position.y,z:m.position.z,width:2*m.userData.radius,length:2*m.userData.radius}));},project(point,height=0){const f=frame||lastFrame;if(!f)return null;camera.updateMatrixWorld(true);const v=new T.Vector3(point.x-f.L/2,height,point.y-f.W/2).project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(v.x+1)*r.width/2,y:r.top+(1-v.y)*r.height/2,visible:v.z>=-1&&v.z<=1};},ghostViews(){return [...ghostMeshes.values()].filter(g=>g.visible).map(g=>({...g.userData.guide,center:g.position.toArray(),radius:g.scale.x,opacity:g.children[0].material.opacity,coreOpacity:g.children[1].material.opacity,coreColor:g.children[1].material.color.getHex(),coreVertical:g.quaternion.toArray(),depthWrite:ghostMaterial.depthWrite}));},ballViews(){return [...ballMeshes].filter(([,g])=>g.visible).map(([id,g])=>({id,x:g.position.x,y:g.position.y,z:g.position.z,rotation:g.children[0].quaternion.toArray()}));},pocketViews(){scene.updateMatrixWorld(true);const ray=new T.Raycaster();return pocketSpecs.map(p=>{const height=v=>{ray.set(new T.Vector3(v.x,1,v.z),new T.Vector3(0,-1,0));return ray.intersectObjects(table.children,true).find(hit=>!hit.object.material?.userData?.pocketOwned)?.point.y;};ray.set(new T.Vector3(...p.at(p.centerN,0,.02)),new T.Vector3(p.n[0],0,p.n[1]));const lining=ray.intersectObjects(table.children,true)[0]?.object.userData.construction;return {id:p.id,lining,woodTextureWidth:woodMap.image.width,floorHeight:height(p.probe),backHeight:height(p.back),woodHeight:height(p.wood),shelfHeight:height(p.shelfProbe),shelfDepth:p.shelf,mouth:p.corner?tablePlan.G.cornerMouth:tablePlan.G.sideMouth,capHeight:tablePlan.capHeight,noseHeight:tablePlan.noseHeight,glow:table.children.find(m=>m.material?.userData?.pocketGlow===p.id)?.material.emissiveIntensity||0,materialMapsReady,reference:tablePlan.reference.source,referenceSHA256:tablePlan.reference.sha256,visualMouth:p.visualMouth,linerWidth:tablePlan.linerWidth,linerInset:tablePlan.linerInset,edgeMaxHeight:Math.max(...p.edge.geometry.attributes.position.array.filter((v,i)=>i%3===1)),edgeMinHeight:Math.min(...p.edge.geometry.attributes.position.array.filter((v,i)=>i%3===1)),edgeTopNormalY:p.edge.geometry.attributes.normal.getY(24),woodTint:woodMaterial.color.getHex(),profile:tablePlan.profile};});},projection(){return {verticalFov:camera.fov,horizontalFov:2*Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)*180/Math.PI};},stop(){cancelInput();},update(f){if(f.animating&&edit)cancelInput();frame=f;dirty=true;renderer.shadowMap.needsUpdate=true;},render(){
    const f=frame||lastFrame;if(!f)return;const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
    const size=rect.width+':'+rect.height;if(size!==lastSize){renderer.setSize(rect.width,rect.height);camera.aspect=rect.width/rect.height;camera.fov=2*Math.atan(viewTangent(camera.aspect))*180/Math.PI;camera.updateProjectionMatrix();lastSize=size;}
    if(dimensions!==tableKey(f))rebuild(f);
@@ -969,7 +997,7 @@
    for(const [id,group]of ballMeshes)if(!visible.has(id)){group.visible=false;contacts.get(id).visible=false;}
 
    for(const child of table.children){const m=child.material;if(!m?.userData?.pocketGlow)continue;const p=pocketSpecs.find(p=>p.id===m.userData.pocketGlow);const point={x:p.center[0]+f.L/2,y:p.center[2]+f.W/2};const glow=(f.pocketFeedback||[]).find(q=>Math.hypot(q.center.x-point.x,q.center.y-point.y)<.16);m.emissive.setHex(0xa7ffe0);m.emissiveIntensity=(glow?.strength||0)*.10;}
-   updateTipMarkers(f);updateGhosts(f);if(realCue?.update({...f,cueApproachProgress,cueRoutineProgress}))requestRender();updateElastic(f);updateCameraLabels(f);updateShotMap(f);renderer.render(scene,camera);
+   updateTipMarkers(f);updateGhosts(f);if(realCue?.update({...f,cueApproachProgress,cueRoutineProgress}))requestRender();updateElastic(f);updateCameraLabels(f);updateShotMap(f);updateLessonCloth(f);renderer.render(scene,camera);
   }};
  }
 })();

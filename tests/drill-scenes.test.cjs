@@ -54,32 +54,48 @@ test('photographic rail layouts keep each painted disk on the visual cloth',()=>
   assert(inset>=q.r-.001,'painted disk on a cushion: '+q.b.id);
  }
 });
-const OVERHEAD={width:2530,height:1380,x0:109,x1:2421,y0:110,y1:1270};
-test('all layouts use a consistent visible ball scale without painted overlaps',()=>{
- const content=require('../trainer-drill-lessons.js').content;let n=0,overhead=0;
- for(const d of data)for(const start of content(d).variants){
-  const {layout}=drills.layoutFile(d,start);
-  const photo=scenes.sprites(layout,d.catalog,1672,941),needed=scenes.needsOverhead(layout,d.catalog);
-  const visible=needed?scenes.overheadSprites(layout,OVERHEAD):photo;
-  n+=visible.length;overhead+=Number(needed);
-  for(const [i,p] of visible.entries()){
-   assert(p.visible,d.id+' has a clipped ball');
-   assert(visible.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)+.15001>=p.r+q.r),d.id+' has overlapping painted balls');
-   if(needed){
-    assert.equal(p.r,visible[0].r,'overhead cue and object balls share one scale');
-    assert(Math.abs((p.x-OVERHEAD.x0)/(OVERHEAD.x1-OVERHEAD.x0)-p.b.x/layout.tableL)<1e-10);
-    assert(Math.abs((p.y-OVERHEAD.y0)/(OVERHEAD.y1-OVERHEAD.y0)-p.b.y/layout.tableW)<1e-10);
-   }
+test('every original lesson and start uses only its own room, with unchanged layouts',()=>{
+ const lessons=require('../trainer-drill-lessons.js');let n=0,starts=0,empty=0;const catalog=new Set(),oldFallbacks=[1177,1178,1179,1180,1352],checked=new Set();
+ assert.equal(data.length,1353);
+ for(const d of data){
+  catalog.add(d.catalog);assert.match(scenes.scenePath(d.catalog),/^\.\/guide\/drill-scenes\/[\w-]+\.webp$/);
+  const c=lessons.content(d);if(!c.variants.length)empty++;
+  for(const start of c.variants){
+   starts++;const file=drills.layoutFile(d,start),before=JSON.stringify(file.layout);
+   const room=scenes.sprites(file.layout,d.catalog,1672,941);
+   assert.equal(room.length,file.layout.balls.length,d.id);n+=room.length;
+   assert.deepEqual(room.map(r=>r.b.id).sort((a,b)=>a-b),file.layout.balls.map(b=>b.id).sort((a,b)=>a-b),d.id);
+   assert.equal(JSON.stringify(file.layout),before,d.id);
+   for(const p of room)assert(p.visible&&Number.isFinite(p.r)&&p.r>0,d.id+' projects each ball into the room');
+   if(oldFallbacks.includes(c.number))checked.add(c.number);
   }
  }
- assert.equal(n,11907);assert.equal(overhead,300);
+ assert.equal(starts,2745);assert.equal(n,11907);assert.equal(empty,135);assert.equal(checked.size,5);assert.equal(catalog.size,6);
 });
-test('the four marked trick shots use an exact-scale overhead preview',()=>{
- const l=require('../trainer-drill-lessons.js');
- for(const n of [1177,1178,1179,1180]){
-  const d=data.find(x=>l.number(x)===n),v=l.content(d).variants[0],{layout}=drills.layoutFile(d,v);
-  assert(scenes.needsOverhead(layout,d.catalog),'lesson #'+n);
-  const sprites=scenes.overheadSprites(layout,OVERHEAD);assert.equal(sprites.length,5);
-  assert(sprites.every(p=>p.r===sprites[0].r&&p.r>25));
- }
+test('the actual preview renderer uses room artwork for all positions and lessons without presets',async()=>{
+ const lessons=require('../trainer-drill-lessons.js'),loaded=new Set();
+ const previous=global.Image;
+ global.Image=class { constructor(){this.naturalWidth=1672;this.naturalHeight=941;}
+  decode(){loaded.add(this.src);return Promise.resolve();}
+ };
+ let backgrounds=0,stamps=0;
+ try{
+  for(const d of data){
+   const variants=lessons.content(d).variants;
+   for(const variant of variants.length?variants:[null]){
+    const layout=variant?drills.layoutFile(d,variant).layout:null;
+    const mark={},ctx={beginPath(){},ellipse(){},fill(){},drawImage(image){
+     if(image===mark)stamps++;else {assert.equal(image.src,scenes.scenePath(d.catalog));backgrounds++;}
+    }};
+    const canvas={dataset:{},getContext:()=>ctx};
+    const result=await scenes.renderScene(canvas,layout,d.catalog,{image:()=>mark});
+    assert.equal(result.clipped,0);
+    assert.equal(canvas.dataset.scene,d.catalog);
+    assert.equal(Number(canvas.dataset.ballCount),layout?.balls.length??0);
+    assert(!('artwork' in canvas.dataset));
+   }
+  }
+  assert.deepEqual([...loaded].sort(),scenes.order.map(scenes.scenePath).sort());
+  assert.equal(backgrounds,2880);assert.equal(stamps,11907);
+ }finally{if(previous===undefined)delete global.Image;else global.Image=previous;}
 });

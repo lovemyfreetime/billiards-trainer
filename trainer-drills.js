@@ -7,54 +7,7 @@ const CATALOGS={pa1us:'Stroke & Spin',pa2us:'Rail & Escape',pusc:'Closing & Runo
 const lessons=typeof module==='object'&&module.exports?require('./trainer-drill-lessons.js'):root.BilliardsDrillLessons;
 const expected={pa1us:247,pa2us:250,pusc:478,papus:200,p120ts:121,pats:57};
 const statusLabels={matched:'Diagram matched',candidate:'Candidate · review first',review:'Needs layout review',reference:'Reference only'};
-// Captured from the Trainer's 9-foot 3D standing view. Corners are projected from
-// the same camera at cloth height and one ball radius above it, in source-image pixels.
-const TABLE_ART='./guide/drill-3d-table-preview.webp';
-const ART_SIZE=[1102,516];
-const projectGround=quad([[168.8241,63.946],[931.1759,63.946],[1017.8965,431.6051],[82.1035,431.6051]]);
-const projectCenter=quad([[166.0509,58.4257],[933.9491,58.4257],[1022.0821,428.1066],[77.9179,428.1066]]);
-let reading,tableArt;
-function quad([a,b,c,d]){
- const x1=b[0]-c[0],x2=d[0]-c[0],x3=a[0]-b[0]+c[0]-d[0];
- const y1=b[1]-c[1],y2=d[1]-c[1],y3=a[1]-b[1]+c[1]-d[1];
- const det=x1*y2-x2*y1,g=(x3*y2-x2*y3)/det,h=(x1*y3-x3*y1)/det;
- return (u,v)=>{
-  const w=g*u+h*v+1;
-  return [(a[0]+(b[0]*(1+g)-a[0])*u+(d[0]*(1+h)-a[0])*v)/w,
-          (a[1]+(b[1]*(1+g)-a[1])*u+(d[1]*(1+h)-a[1])*v)/w];
- };
-}
-function previewBallPosition(layout,b){
- const u=b.x/layout.tableL,v=b.y/layout.tableW,[x,y]=projectCenter(u,v),[gx,gy]=projectGround(u,v);
- const edge=projectCenter(u+layout.ballR/layout.tableL,v),r=Math.hypot(edge[0]-x,edge[1]-y);
- return {x,y,gx,gy,r};
-}
-function previewBallSprites(layout){
- const balls=layout.balls.map(b=>({b,...previewBallPosition(layout,b)}));
- return balls.map(({b,x,y,gx,gy,r},i)=>{
-  const separation=Math.min(Infinity,...balls.filter((_,j)=>j!==i).map(q=>Math.hypot(x-q.x,y-q.y)));
-  // Enlarge the preview only, keeping clustered balls legible at their actual centers.
-  return {b,x,y,gx,gy,r:Math.max(r,Math.min(r*1.65,separation*.65))};
- }).sort((a,b)=>a.y-b.y);
-}
-async function renderTablePreview(canvas,layout){
- if(!tableArt){
-  const image=new Image();image.src=TABLE_ART;
-  tableArt=image.decode().then(()=>image).catch(e=>{tableArt=null;throw e;});
- }
- const image=await tableArt;
- [canvas.width,canvas.height]=ART_SIZE;
- const ctx=canvas.getContext('2d');
- ctx.drawImage(image,0,0,canvas.width,canvas.height);
- const balls=previewBallSprites(layout);
- for(const {b,x,y,gx,gy,r}of balls){
-  ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(gx+r*.17,gy+r*.16,r*1.02,r*.8,0,0,2*Math.PI);ctx.fill();
-  const art=root.BilliardsBallArt.image(b.id,layout.ballSet),d=r/.92;
-  ctx.drawImage(art,x-d,y-d,d*2,d*2);
- }
- canvas.dataset.ballCount=String(balls.length);
- canvas.dataset.artwork='trainer-3d-table';
-}
+let reading;
 function verifyCatalog(data) {
  if(data?.version!==1||!Array.isArray(data.drills))throw Error('Unsupported drill library format.');
  const seen=new Set(), counts={};
@@ -183,6 +136,9 @@ function mount(container,onSent){
    if(e.pointerType==='touch'&&control&&!control.disabled&&control.isConnected&&control.contains(e.target)&&Math.hypot(dx,dy)<=10){
     e.preventDefault();handledTap={control,until:performance.now()+420};control.click();
    }
+   if(!control&&Math.hypot(dx,dy)<=10&&!e.target.closest('.drillSceneCopy')){
+    preview.querySelector('.drillPreviewMinimize:not([hidden])')?.click();
+   }
    return;
   }
   e.preventDefault();suppressSwipeClick=performance.now()+350;navigate(result.axis,result.step);
@@ -278,16 +234,19 @@ function mount(container,onSent){
   const tag=element('p','drillCategoryTag',CATALOGS[d.catalog]+' · Lesson #'+lesson.number);
   const title=element('h2','',lesson.title);title.id='drillLessonTitle';title.tabIndex=-1;
   const challenge=element('p','drillChallenge',lesson.what);
-  const diagramLabel=element('p','drillDiagramLabel','Overhead setup');diagramLabel.hidden=true;
-  let file=null,forceFull=false,mediaClipped=false,overhead=false,variantIndex=selection.initial,revision=0;
+  let file=null,variantIndex=selection.initial,revision=0;
   const notice=element('p','drillNotice');notice.setAttribute('role','status');
   const text=element('div','drillLessonText');
   text.id='drillLessonDetails';text.hidden=true;text.tabIndex=0;text.setAttribute('role','region');text.setAttribute('aria-label','Lesson details');
-  const directions=button('Directions',()=>{
-   const open=text.hidden;
+  const directions=button('Directions',()=>showDirections(text.hidden));
+  const minimize=button('−',()=>{showDirections(false);directions.focus({preventScroll:true});});
+  minimize.className='drillTextAction drillPreviewMinimize';minimize.hidden=true;
+  minimize.title='Minimize directions';minimize.setAttribute('aria-label','Minimize directions');minimize.setAttribute('aria-controls',text.id);
+  function showDirections(open){
    text.hidden=!open;challenge.hidden=open;copy.classList.toggle('drillReading',open);
+   minimize.hidden=!open;
    directions.textContent=open?'Back to challenge':'Directions';directions.setAttribute('aria-expanded',String(open));
-  });
+  }
   directions.className='drillTextAction';directions.setAttribute('aria-controls',text.id);directions.setAttribute('aria-expanded','false');
   const hint=element('div','drillHint'),hintCopy=element('p','',lesson.hint);hintCopy.hidden=true;
   const hintToggle=button('Show assistance',()=>{hintCopy.hidden=!hintCopy.hidden;hintToggle.textContent=hintCopy.hidden?'Show assistance':'Hide assistance';hintToggle.setAttribute('aria-expanded',String(!hintCopy.hidden));});
@@ -295,11 +254,9 @@ function mount(container,onSent){
   hint.append(hintToggle,hintCopy);
   const cycle=button('',()=>{variantIndex=view.wrap(variantIndex+1,variants.length);render();});
   cycle.className='drillTextAction drillStartingPosition';cycle.hidden=variants.length<2;
-  const full=button('See full setup',()=>{forceFull=!forceFull;render();});
-  full.className='drillTextAction drillFullLayoutButton';full.hidden=true;full.setAttribute('aria-pressed','false');
   const howSection=segment('How',lesson.how), whySection=segment('Why',lesson.why), focusSection=segment('What to notice',lesson.focus);
-  text.replaceChildren(howSection,cycle,full,whySection,focusSection,hint);
-  copy.append(tag,title,challenge,diagramLabel,directions,text,notice);
+  text.replaceChildren(howSection,cycle,whySection,focusSection,hint);
+  copy.append(tag,title,challenge,directions,minimize,text,notice);
   function loadStart(index,prepared){
    const {d:origin,v}=variants[index],nextFile=prepared||layoutFile(origin,v);
    const teaching=lessons.coaching(origin,v);
@@ -326,11 +283,6 @@ function mount(container,onSent){
   });
   send.className='drillSend';send.hidden=!variants.length||lesson.readOnly===true;
   stage.append(figure,copy,controls,send);preview.replaceChildren(stage);
-  function fullState(){
-   full.hidden=overhead||!(file&&(mediaClipped||forceFull));
-   full.setAttribute('aria-pressed',String(forceFull));
-   full.textContent=forceFull?'Back to room view':'See full setup';
-  }
   async function render(){
    const ticket=++revision;
    const current=()=>ticket===revision&&diagram.isConnected;
@@ -346,31 +298,15 @@ function mount(container,onSent){
    focusSection.lastChild.textContent=live.focus;
    hintCopy.textContent=live.hint;
    file=null;send.disabled=true;notice.textContent=lesson.readOnly?'Setup study only':!variants.length?'No playable preset':'';
-   overhead=false;diagramLabel.hidden=true;
-   stage.classList.toggle('drillFullLayout',forceFull);stage.classList.remove('drillOverhead');
    const canvas=element('canvas','drillPreviewCanvas');canvas.setAttribute('role','img');
    const count=(v?.balls.length||0)+' balls';canvas.setAttribute('aria-label','Trainer table preview with '+count);
    diagram.replaceChildren(canvas);
    try{
     if(v)file=layoutFile(origin,v);
-    overhead=!!file&&view.needsOverhead(file.layout,d.catalog);
-    send.disabled=!file;fullState();
-    if(overhead){
-     stage.classList.add('drillFullLayout','drillOverhead');diagramLabel.hidden=false;
-     await view.renderOverhead(canvas,file.layout,root.billiardsTourBridge.practiceTableArtwork(),root.BilliardsBallArt);
-     if(current())caption.textContent=count+' · Overhead setup';
-     return;
-    }
-    if(forceFull&&file){await renderTablePreview(canvas,file.layout);if(current())caption.textContent=count+' · Full setup';return;}
-    const {clipped}=await view.renderScene(canvas,file?.layout,d.catalog,root.BilliardsBallArt);
-    if(!current())return;
-    mediaClipped=Boolean(clipped);fullState();
-    caption.textContent=file?count+' · Category setup':'No playable preset';
+    send.disabled=!file;
+    await view.renderScene(canvas,file?.layout,d.catalog,root.BilliardsBallArt);
+    if(current())caption.textContent=file?count+' · Category setup':'No playable preset';
    }catch(e){
-    if(!current())return;
-    if(file&&!forceFull){
-     try{forceFull=true;stage.classList.add('drillFullLayout');fullState();await renderTablePreview(canvas,file.layout);return;}catch(_){}
-    }
     if(!current())return;
     diagram.replaceChildren(element('div','drillNoPreview','Table preview unavailable'));
     notice.textContent='The table preview could not open. Try another lesson.';
@@ -386,6 +322,6 @@ function mount(container,onSent){
  }
  return {open,close};
 }
-const api={verifyCatalog,layoutFile,previewBallPosition,previewBallSprites,renderTablePreview,mount};
+const api={verifyCatalog,layoutFile,mount};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsTrainerDrills=api;
 })(typeof window!=='undefined'?window:globalThis);

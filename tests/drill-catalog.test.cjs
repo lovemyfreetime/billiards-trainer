@@ -31,31 +31,6 @@ test('invalid or incomplete catalog and unsafe layouts are rejected',()=>{
  assert.throws(()=>drills.layoutFile({title:'Duplicate cue'}, {balls:[[0,.3,.4],[0,.6,.4]]}),/Invalid exercise ball positions/);
  assert.throws(()=>drills.layoutFile({title:'Overlap'}, {balls:[[0,.3,.4],[1,.3,.4]]}),/too close/);
 });
-test('3D lesson projection matches sampled points from the Trainer camera',()=>{
- const l={tableL:2.54,tableW:1.27,ballR:.028575};
- const samples=[[.25,.25,348.6269,137.272,350.152,142.4633],
-                [.75,.6,766.191,261.5811,764.434,266.1411],
-                [.5,.5,550,224.2359,550,229]];
- for(const [u,v,x,y,gx,gy]of samples){
-  const p=drills.previewBallPosition(l,{x:u*l.tableL,y:v*l.tableW});
-  for(const [key,expected]of Object.entries({x,y,gx,gy}))assert(Math.abs(p[key]-expected)<.01,key);
- }
- const far=drills.previewBallPosition(l,{x:1.27,y:.13});
- const near=drills.previewBallPosition(l,{x:1.27,y:1.13});
- assert(near.r>far.r,'near balls appear larger in the fixed standing perspective');
-});
-test('larger previews keep true centers and avoid hiding nearby ball centers',()=>{
- const d=data.drills.find(d=>d.id==='pats-50'),{layout}=drills.layoutFile(d,d.variants[0]);
- const enlarged=drills.previewBallSprites(layout);
- for(const p of enlarged){
-  const real=drills.previewBallPosition(layout,p.b);
-  assert.equal(p.x,real.x);assert.equal(p.y,real.y);assert(p.r>=real.r);
-  for(const q of enlarged)if(q!==p)assert(p.r<Math.hypot(p.x-q.x,p.y-q.y));
- }
- const cue=enlarged.find(p=>p.b.id===0);
- assert(cue.r>drills.previewBallPosition(layout,cue.b).r*1.6);
- assert.equal(layout.ballR,.028575,'live ball size is unchanged');
-});
 test('lesson numbers do not overlap and all public lesson copy omits review notes',()=>{
  const l=require('../trainer-drill-lessons.js');
  const ids=data.drills.map(l.number);

@@ -92,6 +92,8 @@
 }
 .drillLessonDialog button.drillTextAction{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#fff9;text-align:left;font-size:clamp(13px,1.15vw,17px);min-height:28px}
 .drillLessonDialog .drillSceneControls button:hover,.drillLessonDialog button.drillTextAction:hover{color:var(--drill-accent)}
+.drillLessonDialog button.drillPreviewMinimize{position:absolute;right:0;top:0;min-width:34px;min-height:34px;text-align:center;text-decoration:none;font-size:19px;background:#0b2332d9;border:1px solid #62d1d86e;border-radius:7px}
+.drillReading .drillCategoryTag{margin-right:38px}
 .drillSceneControls{display:contents}
 .drillSceneControls button{position:absolute;z-index:2;top:max(var(--pad-y),env(safe-area-inset-top));line-height:1}
 .drillSceneControls .drillBackToHub{left:max(var(--pad-x),env(safe-area-inset-left));font-size:clamp(15px,1.4vw,19px)}
@@ -113,26 +115,23 @@
 .drillLessonStage:is([data-copy="above"],[data-copy="below"]) .drillSceneCopy h2{font-size:clamp(19px,3.1vw,50px);text-wrap:initial}
 .drillLessonStage[data-copy="above"] .drillSceneCopy{top:14%;bottom:56%}
 .drillLessonStage[data-copy="below"] .drillSceneCopy{top:auto;bottom:max(var(--pad-y),env(safe-area-inset-bottom));max-height:31%}
-.drillLessonStage.drillFullLayout .drillBoard{inset:6% 0 3% 31%}
-.drillLessonStage.drillFullLayout .drillBoard canvas{object-fit:contain}
-.drillLessonStage.drillFullLayout .drillSceneCopy{left:max(var(--pad-x),env(safe-area-inset-left));right:auto;top:15%;bottom:17%;max-height:none;width:min(27%,430px);justify-content:flex-start}
 .drillNoPreview{height:100%;display:grid;place-items:center;color:#ffd9a6}
 /* At unusual landscape ratios, preserve the corrected playing surface and let
    the room color extend to the screen edge rather than cropping a cushion. */
 @media (orientation:landscape) and (max-aspect-ratio:17/10), (orientation:landscape) and (min-aspect-ratio:7/2){
- .drillLessonStage[data-full-field]:not(.drillFullLayout)::before{
+ .drillLessonStage::before{
   content:"";position:absolute;inset:-24px;z-index:-1;background:var(--room-art) center/cover;
   filter:blur(22px) brightness(.74)
  }
 }
 @media (orientation:landscape) and (max-aspect-ratio:17/10){
- .drillLessonStage[data-full-field]:not(.drillFullLayout) .drillBoard canvas{
+ .drillLessonStage .drillBoard canvas{
   inset:50% 0 auto;width:100%;height:auto;transform:translateY(-50%);
   mask-image:linear-gradient(180deg,transparent,#000 5%,#000 95%,transparent);
  }
 }
 @media (orientation:landscape) and (min-aspect-ratio:7/2){
- .drillLessonStage[data-full-field]:not(.drillFullLayout) .drillBoard canvas{
+ .drillLessonStage .drillBoard canvas{
   inset:0 auto 0 50%;width:auto;height:100%;transform:translateX(-50%);
   mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent);
  }
@@ -155,8 +154,8 @@
   content:"";position:absolute;inset:-22px;z-index:-1;background:var(--room-art) center/cover;
   filter:blur(22px) brightness(.47);
  }
- .drillLessonStage .drillBoard,.drillLessonStage.drillFullLayout .drillBoard{inset:24% 0 29%}
- .drillBoard canvas,.drillLessonStage.drillFullLayout .drillBoard canvas{
+ .drillLessonStage .drillBoard{inset:24% 0 29%}
+ .drillBoard canvas{
   object-fit:contain;object-position:center;mask-image:linear-gradient(180deg,transparent,#000 17%,#000 85%,transparent);
  }
  .drillLessonDialog[data-screen="lesson"] .drillLessonStage .drillSceneCopy{
@@ -183,6 +182,7 @@
 .drillCoachTitle::before { content:'▸'; margin-right:.38em; color:#80d9df }
 .drillCoachTitle[aria-expanded=true]::before { content:'▾' }
 .drillCoachNext { flex:none }
+.drillCoachPanel .drillCoachMinimize { flex:none; min-width:34px; min-height:30px; font-size:19px; line-height:1; padding-inline:6px }
 .drillCoachClose { line-height:1; font-size:17px; padding-inline:6px; background:transparent; border:0 }
 .drillCoachDetails { padding:5px 8px 7px; border-top:1px solid #61d2d756; max-height:min(38vh,245px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
 .drillCoachCopy p { margin:.32em 0 }.drillCoachCopy b { color:#a9f7ea }
@@ -199,12 +199,3 @@
  .drillCoachClose { font-size:16px }
  .drillCoachDetails { max-height:min(31vh,170px) }
 }
-
-/* Room colors stay as the backdrop when a crowded photo needs a true overhead layout. */
-.drillLessonStage.drillOverhead::before {
- content:"";position:absolute;inset:-24px;z-index:-1;background:var(--room-art) center/cover;
- filter:blur(22px) brightness(.42)
-}
-.drillLessonStage.drillOverhead { --shade:linear-gradient(90deg,#060c14a8,transparent 65%) }
-.drillLessonStage.drillOverhead .drillBoard canvas { object-position:center;mask-image:none }
-.drillDiagramLabel { margin:0;color:var(--drill-accent,#f3b99f);font-size:.74em;font-weight:700;letter-spacing:.085em;text-transform:uppercase }
