@@ -54,14 +54,32 @@ test('photographic rail layouts keep each painted disk on the visual cloth',()=>
   assert(inset>=q.r-.001,'painted disk on a cushion: '+q.b.id);
  }
 });
-test('all effective photographic layouts remain visible and without overlapping painted balls',()=>{
- const content=require('../trainer-drill-lessons.js').content;let n=0;
+const OVERHEAD={width:2530,height:1380,x0:109,x1:2421,y0:110,y1:1270};
+test('all layouts use a consistent visible ball scale without painted overlaps',()=>{
+ const content=require('../trainer-drill-lessons.js').content;let n=0,overhead=0;
  for(const d of data)for(const start of content(d).variants){
-  const sprites=scenes.sprites(drills.layoutFile(d,start).layout,d.catalog,1672,941);n+=sprites.length;
-  for(const [i,p] of sprites.entries()){
+  const {layout}=drills.layoutFile(d,start);
+  const photo=scenes.sprites(layout,d.catalog,1672,941),needed=scenes.needsOverhead(layout,d.catalog);
+  const visible=needed?scenes.overheadSprites(layout,OVERHEAD):photo;
+  n+=visible.length;overhead+=Number(needed);
+  for(const [i,p] of visible.entries()){
    assert(p.visible,d.id+' has a clipped ball');
-   assert(sprites.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=p.r+q.r-1e-6),d.id+' has overlapping painted balls');
+   assert(visible.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)+.15001>=p.r+q.r),d.id+' has overlapping painted balls');
+   if(needed){
+    assert.equal(p.r,visible[0].r,'overhead cue and object balls share one scale');
+    assert(Math.abs((p.x-OVERHEAD.x0)/(OVERHEAD.x1-OVERHEAD.x0)-p.b.x/layout.tableL)<1e-10);
+    assert(Math.abs((p.y-OVERHEAD.y0)/(OVERHEAD.y1-OVERHEAD.y0)-p.b.y/layout.tableW)<1e-10);
+   }
   }
  }
- assert.equal(n,11906);
+ assert.equal(n,11906);assert.equal(overhead,300);
+});
+test('the four marked trick shots use an exact-scale overhead preview',()=>{
+ const l=require('../trainer-drill-lessons.js');
+ for(const n of [1177,1178,1179,1180]){
+  const d=data.find(x=>l.number(x)===n),v=l.content(d).variants[0],{layout}=drills.layoutFile(d,v);
+  assert(scenes.needsOverhead(layout,d.catalog),'lesson #'+n);
+  const sprites=scenes.overheadSprites(layout,OVERHEAD);assert.equal(sprites.length,5);
+  assert(sprites.every(p=>p.r===sprites[0].r&&p.r>25));
+ }
 });

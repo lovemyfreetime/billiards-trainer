@@ -194,6 +194,17 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     });
     await activate(coachNext);assert.deepEqual(await guideFlags(),[false,true,false,false,true]);
     assert(await page.evaluate(()=>Billiards3D.active));
+    assert.equal(await marks.isVisible(),false,'Guides Off hides the whole lesson canvas');
+    assert(await page.locator('#phoneTip1').isVisible(),'docked contact control stays in place');
+    await activate(titleButton);
+    assert(await panel.getByRole('button',{name:'Guides are off'}).isDisabled());
+    await activate(titleButton);
+    await page.locator('#table3DToggle').click();await page.waitForFunction(()=>!Billiards3D.active);
+    assert.equal(await marks.isVisible(),false);
+    assert(await page.locator('#phoneTip1').isVisible());
+    await page.locator('#table3DToggle').click();await page.waitForFunction(()=>Billiards3D.active);
+    await page.evaluate(()=>billiardsTableGuides.set(true));
+    assert(await marks.isVisible(),'Guides On restores the lesson aids');
     await start();await modal.getByRole('button',{name:'Browse all drills',exact:true}).click();
     await modal.getByRole('searchbox').fill('Lesson 289');
     await modal.getByRole('button',{name:/^One rail, two directions/}).click();
@@ -223,6 +234,14 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
     await start();await locate(946);await ready('pusc');
     assert.equal(await canvas.getAttribute('data-ball-count'),'9');
     await modal.screenshot({path:output+'/Nine_Ball_Lesson_946.png'});
+    for(const lesson of [1177,1178,1179,1180]){
+     await modal.getByRole('button',{name:'Return to Learning home',exact:true}).click();
+     await locate(lesson);
+     await modal.locator('canvas[data-artwork="trainer-overhead"][data-ball-count="5"]').waitFor();
+     assert(await modal.getByText('Overhead setup',{exact:true}).isVisible());
+     if(lesson===1179)await modal.screenshot({path:output+'/Lesson_1179_Overhead.png'});
+    }
+
 
 
    }

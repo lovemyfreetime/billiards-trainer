@@ -268,7 +268,8 @@ function mount(container,onSent){
   const tag=element('p','drillCategoryTag',CATALOGS[d.catalog]+' · Lesson #'+lesson.number);
   const title=element('h2','',lesson.title);title.id='drillLessonTitle';title.tabIndex=-1;
   const challenge=element('p','drillChallenge',lesson.what);
-  let file=null,forceFull=false,mediaClipped=false,variantIndex=0,revision=0;
+  const diagramLabel=element('p','drillDiagramLabel','Overhead setup');diagramLabel.hidden=true;
+  let file=null,forceFull=false,mediaClipped=false,overhead=false,variantIndex=0,revision=0;
   const notice=element('p','drillNotice');notice.setAttribute('role','status');
   const text=element('div','drillLessonText');
   text.id='drillLessonDetails';text.hidden=true;text.tabIndex=0;text.setAttribute('role','region');text.setAttribute('aria-label','Lesson details');
@@ -287,7 +288,7 @@ function mount(container,onSent){
   const full=button('See full setup',()=>{forceFull=!forceFull;render();});
   full.className='drillTextAction drillFullLayoutButton';full.hidden=true;full.setAttribute('aria-pressed','false');
   text.replaceChildren(segment('How',lesson.how),cycle,full,segment('Why',lesson.why),segment('What to notice',lesson.focus),hint);
-  copy.append(tag,title,challenge,directions,text,notice);
+  copy.append(tag,title,challenge,diagramLabel,directions,text,notice);
   function loadStart(index,prepared){
    const v=variants[index],nextFile=prepared||layoutFile(d,v);
    const teaching=lessons.coaching(d,v);
@@ -315,7 +316,7 @@ function mount(container,onSent){
   send.className='drillSend';send.hidden=!variants.length;
   stage.append(figure,copy,controls,send);preview.replaceChildren(stage);
   function fullState(){
-   full.hidden=!(file&&(mediaClipped||forceFull));
+   full.hidden=overhead||!(file&&(mediaClipped||forceFull));
    full.setAttribute('aria-pressed',String(forceFull));
    full.textContent=forceFull?'Back to room view':'See full setup';
   }
@@ -325,13 +326,21 @@ function mount(container,onSent){
    const v=variants[variantIndex];
    if(!cycle.hidden)cycle.textContent=(v?.label&&!/^Page/.test(v.label)?v.label:'Starting position '+(variantIndex+1)+' of '+variants.length)+' · Change';
    file=null;send.disabled=true;notice.textContent='';
-   stage.classList.toggle('drillFullLayout',forceFull);
+   overhead=false;diagramLabel.hidden=true;
+   stage.classList.toggle('drillFullLayout',forceFull);stage.classList.remove('drillOverhead');
    const canvas=element('canvas','drillPreviewCanvas');canvas.setAttribute('role','img');
    const count=(v?.balls.length||0)+' balls';canvas.setAttribute('aria-label','Trainer table preview with '+count);
    diagram.replaceChildren(canvas);
    try{
     if(v)file=layoutFile(d,v);
+    overhead=!!file&&view.needsOverhead(file.layout,d.catalog);
     send.disabled=!file;fullState();
+    if(overhead){
+     stage.classList.add('drillFullLayout','drillOverhead');diagramLabel.hidden=false;
+     await view.renderOverhead(canvas,file.layout,root.billiardsTourBridge.practiceTableArtwork(),root.BilliardsBallArt);
+     if(current())caption.textContent=count+' · Overhead setup';
+     return;
+    }
     if(forceFull&&file){await renderTablePreview(canvas,file.layout);if(current())caption.textContent=count+' · Full setup';return;}
     const {clipped}=await view.renderScene(canvas,file?.layout,d.catalog,root.BilliardsBallArt);
     if(!current())return;

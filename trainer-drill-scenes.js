@@ -55,11 +55,35 @@ function sprites(layout,key,width,height){
   }
   return {b,x,y,gx,ground,r};
  });
- return stamps.map((p,i)=>{
-  const separation=Math.min(Infinity,...stamps.filter((_,j)=>j!==i).map(q=>Math.hypot(p.x-q.x,p.y-q.y)));
-  const r=Math.min(p.r,separation*.49);
-  return {...p,r,visible:r>0&&p.x-r>=0&&p.y-r>=0&&p.x+r<=width&&p.y+r<=height};
- }).sort((a,b)=>a.ground-b.ground);
+ return stamps.map(p=>({...p,visible:p.r>0&&p.x-p.r>=0&&p.y-p.r>=0&&p.x+p.r<=width&&p.y+p.r<=height}))
+  .sort((a,b)=>a.ground-b.ground);
+}
+// A low camera can make two legal, touching balls mask each other. Detect
+// that before painting rather than shrinking either ball or moving its spot.
+function crowded(stamps){
+ return stamps.some((a,i)=>stamps.slice(0,i).some(b=>Math.hypot(a.x-b.x,a.y-b.y)+.15<a.r+b.r));
+}
+function needsOverhead(layout,key){
+ return crowded(sprites(layout,key,1672,941));
+}
+function overheadSprites(layout,{x0,x1,y0,y1,width,height}){
+ const sx=(x1-x0)/layout.tableL,sy=(y1-y0)/layout.tableW,r=layout.ballR*Math.min(sx,sy);
+ return layout.balls.map(b=>{const x=x0+b.x*sx,y=y0+b.y*sy;
+  return {b,x,y,r,visible:x-r>=0&&y-r>=0&&x+r<=width&&y+r<=height};
+ });
+}
+async function renderOverhead(canvas,layout,artwork,ballArt){
+ const {image,width,height}=artwork;
+ if(!image.naturalWidth)await image.decode();
+ canvas.width=width;canvas.height=height;
+ const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,width,height);
+ const balls=overheadSprites(layout,artwork);
+ for(const {b,x,y,r} of balls){
+  const stamp=ballArt?.image(b.id,layout.ballSet);
+  if(stamp&&typeof stamp.decode==='function'&&!stamp.complete)await stamp.decode();
+  if(stamp)ctx.drawImage(stamp,x-r/.92,y-r/.92,r*2/.92,r*2/.92);
+ }
+ canvas.dataset.ballCount=String(balls.length);canvas.dataset.artwork='trainer-overhead';
 }
 const images=new Map();
 function loadArt(key){
@@ -85,6 +109,6 @@ async function renderScene(canvas,layout,key,ballArt){
  canvas.dataset.ballCount=String(balls.length-clipped);canvas.dataset.scene=key;
  return {clipped};
 }
-const api={scenes,order,wrap,moveCategory,swipeCommand,plane,sprites,renderScene,scenePath,hubArt};
+const api={scenes,order,wrap,moveCategory,swipeCommand,plane,sprites,crowded,needsOverhead,overheadSprites,renderOverhead,renderScene,scenePath,hubArt};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsDrillScenes=api;
 })(typeof window!=='undefined'?window:globalThis);

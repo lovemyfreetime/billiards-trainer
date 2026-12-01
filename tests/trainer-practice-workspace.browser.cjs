@@ -71,6 +71,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
   for(const view of ['3D','2D','3D']){
    if(await page.evaluate(()=>Billiards3D.active)!==(view==='3D')){await tap('#table3DToggle');await page.waitForFunction(v=>Billiards3D.active===v,view==='3D');}
    assert.match(await guides.innerText(),/Guides Off/);
+   const tip=page.locator('#phoneTip1');await tip.waitFor();
+   assert(await tip.evaluate(c=>c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0));
+
    const words=await page.locator('#bottomSpin1 .phoneSpinDirections').evaluateAll(es=>es.map(e=>({
     text:[...e.children].map(s=>s.innerText),
     color:getComputedStyle(e).color,
@@ -81,6 +84,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
    assert.equal(await color('.phoneAimLabel'),words[0].color);assert.equal(await color('#tableSpeed1Label'),words[1].color);
    if(!swatches.length)swatches.push(await guides.evaluate(e=>getComputedStyle(e).borderColor));
   }
+  // Enter an already aim-only session, then use the actual tip disk.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.billiardsMenuReady&&window.Billiards3D);
+  assert.equal(await guides.getAttribute('aria-checked'),'false');
+  const disk=page.locator('#phoneTip1');await disk.waitFor();
+  const size=await disk.boundingBox();
+  await disk.tap({position:{x:size.width*.57,y:size.height*.36}});
+  assert((await page.evaluate(()=>billiardsTourBridge.capture().state.sideSpin))>0);
+  await setup();
+  if(!await page.evaluate(()=>Billiards3D.active)){await tap('#table3DToggle');await page.waitForFunction(()=>Billiards3D.active);}
   const frozen=await page.evaluate(()=>billiardsTourBridge.capture().state.balls);
   const marks=()=>page.evaluate(()=>({
    ghosts:Billiards3D.ghostGuides().length,

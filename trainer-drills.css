@@ -199,3 +199,12 @@
  .drillCoachClose { font-size:16px }
  .drillCoachDetails { max-height:min(31vh,170px) }
 }
+
+/* Room colors stay as the backdrop when a crowded photo needs a true overhead layout. */
+.drillLessonStage.drillOverhead::before {
+ content:"";position:absolute;inset:-24px;z-index:-1;background:var(--room-art) center/cover;
+ filter:blur(22px) brightness(.42)
+}
+.drillLessonStage.drillOverhead { --shade:linear-gradient(90deg,#060c14a8,transparent 65%) }
+.drillLessonStage.drillOverhead .drillBoard canvas { object-position:center;mask-image:none }
+.drillDiagramLabel { margin:0;color:var(--drill-accent,#f3b99f);font-size:.74em;font-weight:700;letter-spacing:.085em;text-transform:uppercase }

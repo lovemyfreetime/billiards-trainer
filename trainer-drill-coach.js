@@ -89,14 +89,16 @@ function draw(){
  if(!lesson||!layer)return;
  const f=root.billiardsTourBridge?.lessonFrame?.();
  if(!f||f.number!==lesson.number){close();return;}
- layer.hidden=false;paint.hidden=!aids||f.busy||!f.showTable;detail.hidden=!expanded;
+ layer.hidden=false;paint.hidden=!f.guides||!aids||f.busy||!f.showTable;detail.hidden=!expanded;
  heading.setAttribute('aria-expanded',String(expanded));
  next.hidden=actions.count<2;next.disabled=reset.disabled=f.busy;
  if(!next.hidden){
   next.textContent='Position '+(startIndex+1)+' / '+actions.count+' ›';
   next.setAttribute('aria-label','Position '+(startIndex+1)+' of '+actions.count+'. Load next starting position');
  }
- aidsButton.textContent=(aids?'Hide':'Show')+' table aids';aidsButton.setAttribute('aria-pressed',String(aids));
+ aidsButton.disabled=!f.guides;
+ aidsButton.textContent=f.guides?(aids?'Hide':'Show')+' table aids':'Guides are off';
+ aidsButton.setAttribute('aria-pressed',String(f.guides&&aids));
  if(expanded)updateTip(f);
  if(paint.hidden)return;
  const w=stage.clientWidth,h=stage.clientHeight,s=stage.getBoundingClientRect();
@@ -225,5 +227,5 @@ function draw(){
  paint.dataset.arrows=arrows;paint.dataset.protractors=protractors;paint.dataset.markers=markers;paint.dataset.labels=labels;
 }
 root.BilliardsDrillCoach={open,close,draw};
-for(const name of ['billiards:2d-render','billiards:3d-render','resize'])root.addEventListener(name,draw);
+for(const name of ['billiards:2d-render','billiards:3d-render','billiards:table-guides','resize'])root.addEventListener(name,draw);
 })(window);
