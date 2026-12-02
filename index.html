@@ -1696,18 +1696,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
       <div class="tableControlGroup layoutSetupGroup"><div class="tableControlTitle">MARKERS</div>
         <div class="buttons layoutSetupReset"><button id="addNextMarker" type="button">Add Next Marker</button></div>
         <div class="buttons layoutSetupButtons"><button id="addMarker" type="button">Add Marker</button><button id="removeMarker" type="button">Remove Marker</button></div>
-        <div class="layoutSetupSelect"><select id="markerSelect" aria-label="Select marker color">
-          <option value="white">Circle · White</option><option value="red">Circle · Red</option>
-          <option value="pink">Circle · Pink</option><option value="yellow">Circle · Yellow</option>
-          <optgroup label="Squares / Rectangles">
-            <option value="square:white">Square · White</option><option value="square:red">Square · Red</option>
-            <option value="square:pink">Square · Pink</option><option value="square:yellow">Square · Yellow</option>
-          </optgroup>
-          <optgroup label="Triangles">
-            <option value="triangle:white">Triangle · White</option><option value="triangle:red">Triangle · Red</option>
-            <option value="triangle:pink">Triangle · Pink</option><option value="triangle:yellow">Triangle · Yellow</option>
-          </optgroup>
-        </select></div>
+        <div class="layoutSetupSelect"><select id="markerSelect" aria-label="Select marker shape, target, and color"></select></div>
       </div>
       <div id="markerZoneControls" style="display:none;border:1px solid #41464f;border-radius:7px;padding:8px;margin-top:8px">
         <label for="markerZoneSelect">Practice target zone</label>
@@ -2166,6 +2155,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./trainer-shot-map.js?v=docked-picker-1"></script>
 <script src="./trainer-pocket-entry.js?v=2"></script>
 <script src="./trainer-aim-zones.js?v=8"></script>
+<script src="./trainer-marker-targets.js?v=1"></script>
 <script src="./trainer-shot-chance.js?v=2"></script>
 <script src="./trainer-pocket-feedback.js?v=1"></script>
 <script src="./trainer-route-options.js?v=snooker-corners-1"></script>
@@ -3620,10 +3610,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 b.id = +b.id;
                 seen.add(b.id);
                 maxMarkerId = Math.max(maxMarkerId, b.id);
-                if (!['white','red','pink','yellow'].includes(b.markerType))
+                if (!window.BilliardsMarkerTargets.validColor(b.markerType))
                     b.markerType = 'white';
                 b.markerDiameterIn = clamp(Number(b.markerDiameterIn) || 6,2.25,36);
                 b.markerShape = ['square','triangle'].includes(b.markerShape) ? b.markerShape : 'circle';
+                if (b.markerArt && (b.markerShape!=='circle' || !window.BilliardsMarkerTargets.validArt(b.markerArt)))
+                    delete b.markerArt;
                 if (b.markerShape !== 'circle') {
                     b.markerWidthIn = clamp(Number(b.markerWidthIn) || 12,2.25,60);
                     b.markerHeightIn = clamp(Number(b.markerHeightIn) || 12,2.25,60);
@@ -7708,11 +7700,10 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         ctx.closePath();
     }
     function markerZoneColor(b) {
-        return {white:'#f7f7f3',red:'#e63b32',pink:'#ff63ad',yellow:'#f3d329'}[b.markerType]||'#fff';
+        return window.BilliardsMarkerTargets.colors[b.markerType]||'#fff';
     }
     function markerZoneFill(b) {
-        return {white:'rgba(247,247,243,.12)',red:'rgba(230,59,50,.18)',
-            pink:'rgba(255,99,173,.18)',yellow:'rgba(243,211,41,.18)'}[b.markerType]||'rgba(255,255,255,.12)';
+        return markerZoneColor(b)+(b.markerType==='white'?'1f':'2e');
     }
     function markerVerticesInTable(b) {
         const w=Number(b.markerWidthIn)||12,h=Number(b.markerHeightIn)||12;
@@ -7743,7 +7734,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 
         if (b.marker) {
             if (b.markerHidden) return;
-            const color = {white:'#f7f7f3',red:'#e63b32',pink:'#ff63ad',yellow:'#f3d329'}[b.markerType] || '#fff';
+            const color = markerZoneColor(b);
             if (b.markerShape === 'square' || b.markerShape === 'triangle') {
                 const q=map(b), vertices=markerVerticesInTable(b);
                 const pts=vertices.map(v=>map({x:b.x+v[0]*.0254,y:b.y+v[1]*.0254}));
@@ -7773,15 +7764,25 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 ctx.restore();return;
             }
             const radius = clamp(Number(b.markerDiameterIn) || 6,2.25,36)*.0254/2;
-            logicalCircle(b,radius,map,color,null,1,.20);
-            logicalCircle(b,radius,map,null,color,2,.9);
-            const q = map(b);
+            const q = map(b), art=b.markerArt;
+            if(art){
+                window.BilliardsMarkerTargets.paint(ctx,(x,y)=>map({x:b.x+x*radius,y:b.y+y*radius}),art,b.markerType);
+            } else {
+                logicalCircle(b,radius,map,color,null,1,.20);
+                logicalCircle(b,radius,map,null,color,2,.9);
+            }
             ctx.save();ctx.strokeStyle=color;ctx.lineWidth=1.5;
-            ctx.beginPath();ctx.moveTo(q.x-7,q.y);ctx.lineTo(q.x+7,q.y);
-            ctx.moveTo(q.x,q.y-7);ctx.lineTo(q.x,q.y+7);ctx.stroke();
-            if(!isProjector){const edge=map({...b,x:b.x+radius});ctx.beginPath();ctx.arc(edge.x,edge.y,6,0,Math.PI*2);ctx.fillStyle='#e8f6ff';ctx.fill();ctx.strokeStyle='#17232d';ctx.lineWidth=1.5;ctx.stroke();}
+            if(!art){
+                ctx.beginPath();ctx.moveTo(q.x-7,q.y);ctx.lineTo(q.x+7,q.y);
+                ctx.moveTo(q.x,q.y-7);ctx.lineTo(q.x,q.y+7);ctx.stroke();
+            }
+            if(!isProjector){
+                const edge=map({x:b.x+radius,y:b.y});ctx.beginPath();ctx.arc(edge.x,edge.y,art?4.5:6,0,Math.PI*2);
+                ctx.fillStyle='#e8f6ff';ctx.fill();ctx.strokeStyle='#17232d';ctx.lineWidth=1.5;ctx.stroke();
+            }
             ctx.font='700 10px Segoe UI';ctx.fillStyle=color;ctx.textAlign='center';
-            ctx.fillText('M'+markerNumber(b)+' · '+(Number(b.markerDiameterIn)||6).toFixed(2)+'″',q.x,q.y-11);
+            const title='M'+markerNumber(b)+' · '+(Number(b.markerDiameterIn)||6).toFixed(2)+'″';
+            if(!art)ctx.fillText(title,q.x,q.y-11);
             ctx.restore();
             return;
         }
@@ -9005,7 +9006,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         bar.style.height=railHeight+'px';
         bar.style.setProperty('--marker-diameter',railHeight+'px');
         bar.style.setProperty('--marker-font',Math.max(7,Math.min(10,railHeight*.22))+'px');
-        const signature=markers.map(b=>b.id+':'+b.markerType+':'+(b.markerShape||'circle')+':'+!!b.markerHidden+':'+!!b.markerLocked).join('|');
+        const signature=markers.map(b=>b.id+':'+b.markerType+':'+(b.markerArt||b.markerShape||'circle')+':'+!!b.markerHidden+':'+!!b.markerLocked).join('|');
         if(bar.dataset.signature===signature) {
             markers.forEach((b,i)=>{if(Number.isFinite(b.markerRailFraction)&&bar.children[i])bar.children[i].style.left=(b.markerRailFraction*100)+'%';});
             return;
@@ -9020,7 +9021,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             item.style.setProperty('--marker-color',markerZoneColor(b));
             const title=document.createElement('div');title.className='markerRailTitle';
             title.textContent='M'+markerNumber(b)+(b.markerShape==='square'?' □':b.markerShape==='triangle'?' △':'');
-            title.title=(b.markerShape||b.markerType)+' marker '+markerNumber(b);
+            title.title=window.BilliardsMarkerTargets.label(b.markerArt||b.markerShape||'circle',b.markerType)+' (M'+markerNumber(b)+')';
             const toggle=document.createElement('button');toggle.type='button';
             toggle.textContent=b.markerHidden?'Show':'Hide';
             toggle.setAttribute('aria-label',toggle.textContent+' marker '+markerNumber(b));
@@ -9311,7 +9312,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 }
                 live.splice(0,live.length,...leave);
             }
-            window.Billiards3D.update({shotMap,cuePose:animation?.cuePose||nextPose||cuePoseFor3D(),showRealCue:!reviewingMap&&S.showCueStick!==false&&S.showTable&&shotGuidesVisible(animation?1:second?2:1),cueStrokeTime:animation?.visualTime,followPlan:animation?.followPlan,playbackTime:animation?.time,pocketFeedback:guides&&(!clean||recordingGuides)&&S.showPocketGlow!==false?currentPocketFeedback():[],cameraLabels,showBankKickNumbers:guides&&!!(S.showBankKickNumbers||S.bankKick?.mode)&&S.showTable&&!clean,trainingBallStyle:S.trainingBallStyle,ballSet:S.ballSet,L:S.tableL,W:S.tableW,R:S.ballR,G:pocketModel(),showDiamonds:S.showDiamonds&&['pool','carom'].includes(S.tableType),lessonSights:S.tableType==='pool'&&S.activeDrillNumber!=null,animating:!!animation,overlayEditing:guides&&!!compassState().enabled,railEditing:guides&&!!S.bankKick?.mode&&!!S.bankKick.phase,cueTips:(!guides||clean||S.showCueStick===false)?[]:(animation?.cueTips||cueTipsFor3D()).filter(tip=>tip.id!=='CB2'||!S.shot2CueBallOnly),balls:live,ghostBalls:!guides||clean&&!recordingGuides?[]:ghostBallsFor3D(),map,aim:!clean&&cb?{cue:{x:cb.x,y:cb.y},target:{...(second?S.shot2.freeAim:S.freeAim)}}:null});
+            window.Billiards3D.update({shotMap,editRoundMarkers:guides&&!clean&&S.balls.some(canEditRoundMarker),cuePose:animation?.cuePose||nextPose||cuePoseFor3D(),showRealCue:!reviewingMap&&S.showCueStick!==false&&S.showTable&&shotGuidesVisible(animation?1:second?2:1),cueStrokeTime:animation?.visualTime,followPlan:animation?.followPlan,playbackTime:animation?.time,pocketFeedback:guides&&(!clean||recordingGuides)&&S.showPocketGlow!==false?currentPocketFeedback():[],cameraLabels,showBankKickNumbers:guides&&!!(S.showBankKickNumbers||S.bankKick?.mode)&&S.showTable&&!clean,trainingBallStyle:S.trainingBallStyle,ballSet:S.ballSet,L:S.tableL,W:S.tableW,R:S.ballR,G:pocketModel(),showDiamonds:S.showDiamonds&&['pool','carom'].includes(S.tableType),lessonSights:S.tableType==='pool'&&S.activeDrillNumber!=null,animating:!!animation,overlayEditing:guides&&!!compassState().enabled,railEditing:guides&&!!S.bankKick?.mode&&!!S.bankKick.phase,cueTips:(!guides||clean||S.showCueStick===false)?[]:(animation?.cueTips||cueTipsFor3D()).filter(tip=>tip.id!=='CB2'||!S.shot2CueBallOnly),balls:live,ghostBalls:!guides||clean&&!recordingGuides?[]:ghostBallsFor3D(),map,aim:!clean&&cb?{cue:{x:cb.x,y:cb.y},target:{...(second?S.shot2.freeAim:S.freeAim)}}:null});
         }
     }
     function tipDescription() { return tipDescriptionValues(S.sideSpin, S.follow); }
@@ -9793,7 +9794,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         sel.replaceChildren();
         markers.forEach((b,i)=>{
             const option=document.createElement('option');
-            option.value=String(b.id);option.textContent=(i+1)+': '+b.markerType+' zone';
+            option.value=String(b.id);option.textContent=(i+1)+': '+window.BilliardsMarkerTargets.label(b.markerArt||b.markerShape||'circle',b.markerType);
             sel.appendChild(option);
         });
         if (markers.some(b=>String(b.id)===previous)) sel.value=previous;
@@ -9873,7 +9874,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             const choice = ballSel.value || '';
             if (choice.startsWith('marker:')) {
                 const type = choice.split(':')[1];
-                const count = S.balls.filter(b => b.marker && b.markerType === type).length;
+                const count = S.balls.filter(b => b.marker && !b.markerArt && b.markerType === type).length;
                 $('addBall').disabled = false;
                 $('removeBall').disabled = count === 0;
                 $('addBall').textContent = 'Add Marker';
@@ -10313,9 +10314,27 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     let zoneGesture = null;
     let circleEdgeResize = null;
     function stopZoneEvent(ev) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+    function canEditRoundMarker(b) {
+        return b.marker&&!b.markerHidden&&!b.markerLocked&&b.active!==false&&
+            b.markerShape!=='square'&&b.markerShape!=='triangle';
+    }
+    function roundMarkerHits(p,M) {
+        if(!tableGuidesVisible())return [];
+        return S.balls.filter(canEditRoundMarker).map(b=>{
+            const q=M.map(b),r=(Number(b.markerDiameterIn)||6)*.0254/2*M.scale;
+            return {b,q,r,d:Math.hypot(p.x-q.x,p.y-q.y)};
+        });
+    }
+    const markerEdgeHit=(v,touch)=>Math.abs(v.d-v.r)<=Math.min(touch?16:12,v.r*.48);
+    window.billiards3DMarkerHit=(point,input)=>{
+        const M=controlMap();
+        return roundMarkerHits(M.map(point),M).some(v=>input==='wheel'?v.d<=14:
+            markerEdgeHit(v,input==='touch') || v.d<=(input==='touch'?Math.max(18,v.r):S.ballR*1.5*M.scale));
+    };
     canvas.addEventListener('pointerdown',ev=>{
         if(isProjector||ev.pointerType==='touch'||ev.button!==0)return;
-        const p=pointerPos(ev),M=controlMap(),zone=S.balls.filter(b=>b.marker&&!b.markerHidden&&b.active!==false&&b.markerShape!=='square'&&b.markerShape!=='triangle').map(b=>{const q=M.map(b),r=(Number(b.markerDiameterIn)||6)*.0254/2*M.scale;return {b,q,r,d:Math.hypot(p.x-q.x,p.y-q.y)};}).filter(v=>Math.abs(v.d-v.r)<=12).sort((a,b)=>Math.abs(a.d-a.r)-Math.abs(b.d-b.r))[0];
+        const p=pointerPos(ev),M=controlMap(),zone=roundMarkerHits(p,M)
+            .filter(v=>markerEdgeHit(v,false)).sort((a,b)=>Math.abs(a.d-a.r)-Math.abs(b.d-b.r))[0];
         if(!zone)return;stopZoneEvent(ev);canvas.setPointerCapture(ev.pointerId);circleEdgeResize={id:zone.b.id,pointerId:ev.pointerId,startDistance:Math.max(1,zone.d),diameter:Number(zone.b.markerDiameterIn)||6};drag=null;
     },{capture:true,passive:false});
     canvas.addEventListener('pointermove',ev=>{if(!circleEdgeResize||circleEdgeResize.pointerId!==ev.pointerId)return;stopZoneEvent(ev);const g=circleEdgeResize,zone=S.balls.find(b=>b.id===g.id);if(!zone)return;const M=controlMap(),p=pointerPos(ev),q=M.map(zone),distance=Math.hypot(p.x-q.x,p.y-q.y);zone.markerDiameterIn=clamp(Math.round(g.diameter*distance/g.startDistance*100)/100,2.25,36);draw();syncProjector();},{capture:true,passive:false});
@@ -10324,12 +10343,10 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if (isProjector || ev.pointerType!=='touch') return;
         const p=pointerPos(ev), M=controlMap();
         if (!zoneGesture) {
-            const zone=S.balls.filter(b=>b.marker&&!b.markerHidden&&b.active!==false&&b.markerShape!=='square'&&b.markerShape!=='triangle')
-                .map(b=>{const q=M.map(b);return {b,d:Math.hypot(p.x-q.x,p.y-q.y),q};})
-                .filter(q=>q.d<=Math.max(18,(Number(q.b.markerDiameterIn)||6)*.0254/2*M.scale))
+            const zone=roundMarkerHits(p,M).filter(v=>v.d<=Math.max(18,v.r)||markerEdgeHit(v,true))
                 .sort((a,b)=>a.d-b.d)[0];
             if (!zone) return;
-            const radius=(Number(zone.b.markerDiameterIn)||6)*.0254/2*M.scale,mode=Math.abs(zone.d-radius)<=Math.max(16,radius*.24)?'resize':'move';
+            const mode=markerEdgeHit(zone,true)?'resize':'move';
             zoneGesture={id:zone.b.id,offsetX:p.x-zone.q.x,offsetY:p.y-zone.q.y,pinched:false,mode,startDistance:Math.max(1,zone.d),startDiameter:Number(zone.b.markerDiameterIn)||6};
         }
         stopZoneEvent(ev);canvas.setPointerCapture(ev.pointerId);
@@ -10832,9 +10849,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         ev.preventDefault();
         // Only the center handle captures wheel resizing; the rest of the table aims.
         const M = controlMap(), pointer = pointerPos(ev);
-        const zone = S.balls.filter(b=>b.marker && !b.markerHidden && b.active!==false && b.markerShape!=='square' && b.markerShape!=='triangle')
-            .map(b=>{const p=M.map(b);return {b,d:Math.hypot(pointer.x-p.x,pointer.y-p.y)};})
-            .filter(q=>q.d<=14).sort((a,b)=>a.d-b.d)[0];
+        const zone = roundMarkerHits(pointer,M).filter(q=>q.d<=14).sort((a,b)=>a.d-b.d)[0];
         if (zone && ev.deltaY !== 0) {
             ev.stopPropagation();
             zone.b.markerDiameterIn=clamp(
@@ -15049,8 +15064,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             const v = selectedBallChoice();
             return v.startsWith('marker:') ? v.split(':')[1] : null;
         }
-        function addMarkerBall(type) {
-            if (!['white','red','pink','yellow'].includes(type))
+        function addMarkerBall(type,art) {
+            if (!window.BilliardsMarkerTargets.validColor(type))
                 return false;
             const markers = S.balls.filter(b => b.marker);
             if (!markers.length) S.markerSeq = 1000;
@@ -15060,7 +15075,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             const y = clamp(S.tableW * (.28 + row * .19), S.ballR * 2, S.tableW - S.ballR * 2);
             const id = Math.max(1000, Number(S.markerSeq) || 1000);
             S.markerSeq = id + 1;
-            S.balls.push({ id, n:'MARKER', marker:true, markerType:type, markerDiameterIn:6, x, y, active:true });
+            S.balls.push({ id, n:'MARKER', marker:true, markerType:type, markerShape:'circle',
+                ...(art ? {markerArt:art} : {}), markerDiameterIn:6, x, y, active:true });
             normalizeBallSet();
             updateUI();
             refreshPreview();
@@ -15069,14 +15085,14 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             updateRunCount();
             return true;
         }
-        function markerSelection(){
-            const raw=$('markerSelect').value;
-            if(raw.includes(':')){const [shape,color]=raw.split(':');return {shape,color};}
-            return {shape:'circle',color:raw};
-        }
+        const markerTargets=window.BilliardsMarkerTargets;
+        markerTargets.populate($('markerSelect'));
+        if(markerTargets.validStyle(S.lastMarkerShape) && markerTargets.validColor(S.lastMarkerColor))
+            $('markerSelect').value=markerTargets.pickerValue(S.lastMarkerShape,S.lastMarkerColor);
+        function markerSelection(){return markerTargets.selection($('markerSelect').value);}
         function addSelectedMarker(shape,color){
-            if(!['white','red','pink','yellow'].includes(color))return false;
-            if(shape==='circle')return addMarkerBall(color);
+            if(!markerTargets.validColor(color))return false;
+            if(shape==='circle'||markerTargets.validArt(shape))return addMarkerBall(color,shape==='circle'?null:shape);
             if(!['square','triangle'].includes(shape))return false;
             const count=S.balls.filter(b=>b.marker&&b.markerShape===shape).length;
             if(count>=4){toast('Maximum four '+shape+' zones');return false;}
@@ -15101,31 +15117,29 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         $('markerDiameterNumber').addEventListener('change',ev=>setMarkerDiameter(ev.target.value));
         $('ballSelect').addEventListener('change', () => updateUI());
         $('addMarker').onclick = () => {
-            const {shape,color}=markerSelection();
-            if(addSelectedMarker(shape,color)){
-                rememberMarker(shape,color);toast('Added '+color+' '+shape+' marker');
+            const {style,color}=markerSelection();
+            if(addSelectedMarker(style,color)){
+                rememberMarker(style,color);toast('Added '+markerTargets.label(style,color));
             }
         };
         $('addNextMarker').onclick = () => {
-            const colors=['white','red','pink','yellow'];
-            const shape=['circle','square','triangle'].includes(S.lastMarkerShape)
-                ? S.lastMarkerShape : markerSelection().shape;
-            const last=colors.indexOf(S.lastMarkerColor);
-            const color=colors[(last+1)%colors.length];
-            if(addSelectedMarker(shape,color)){
-                $('markerSelect').value=shape==='circle'?color:shape+':'+color;
-                rememberMarker(shape,color);
-                toast('Added next '+color+' '+shape+' marker');
+            const {style,color:selectedColor}=markerSelection();
+            const swatches=markerTargets.colorKeys, last=swatches.indexOf(S.lastMarkerColor);
+            const color=markerTargets.targets[style]?.fixed || S.lastMarkerShape!==style
+                ? selectedColor : swatches[(last+1)%swatches.length];
+            if(addSelectedMarker(style,color)){
+                $('markerSelect').value=markerTargets.pickerValue(style,color);
+                rememberMarker(style,color);toast('Added '+markerTargets.label(style,color));
             }
         };
         $('removeMarker').onclick = () => {
-            const {shape,color}=markerSelection();
-            const matches=S.balls.filter(b=>b.marker&&(b.markerShape||'circle')===shape&&b.markerType===color);
-            if(!matches.length){toast('No '+color+' '+shape+' marker on table');return;}
+            const {style,color}=markerSelection(), label=markerTargets.label(style,color);
+            const matches=S.balls.filter(b=>b.marker&&(b.markerArt||b.markerShape||'circle')===style&&b.markerType===color);
+            if(!matches.length){toast('No '+label+' marker on table');return;}
             S.balls=S.balls.filter(b=>b.id!==matches[matches.length-1].id);
             normalizeBallSet();updateUI();refreshPreview();
             if(runHistory.length<=1)runHistory=[cleanSnapshot()];
-            updateRunCount();toast('Removed '+color+' '+shape+' marker');
+            updateRunCount();toast('Removed '+label);
         };
         function addSpecificBallById(id) {
             if (!Number.isInteger(id) || id < 0 || id > window.BilliardsInternational.maxId(S.ballSet))
@@ -15199,7 +15213,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         $('removeBall').onclick = () => {
             const markerType = selectedMarkerType();
             if (markerType) {
-                const matches = S.balls.filter(b => b.marker && b.markerType === markerType);
+                const matches = S.balls.filter(b => b.marker && !b.markerArt && b.markerType === markerType);
                 if (!matches.length) {
                     toast('No ' + markerType + ' marker is on the table');
                     updateUI();
@@ -15380,7 +15394,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./phone-play.js?v=docked-picker-1"></script>
   <link rel="stylesheet" href="./trainer-3d.css?v=position-speed-r2">
   <script src="./trainer-cue3d.js?v=cloth-shadow-2"></script>
-  <script src="./trainer-3d.js?v=lesson-sights-2"></script>
+  <script src="./trainer-3d.js?v=marker-targets-1"></script>
   <link rel="stylesheet" href="./trainer-workspace.css?v=tools-close-2">
   <link rel="stylesheet" href="./trainer-shot-map.css?v=docked-picker-1">
   <script src="./trainer-workspace.js?v=map-clear-1"></script>

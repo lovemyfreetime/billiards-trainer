@@ -891,7 +891,9 @@
   function finishEdit(type,event){
    const current=edit;
    edit=null;
-   forward(type,current.last,event,current.aimShot);
+   if(current.markerTouches){
+    for(const [pointerId,point] of current.markerTouches)forward('pointercancel',point,{pointerId,pointerType:'touch'},0);
+   }else forward(type,current.last,event,current.aimShot);
    if(cameraState.playerView){transitionFrom({...cameraState,target:{...cameraState.target}});requestRender();}
   }
   function cancelInput(){if(edit)finishEdit('pointercancel',{pointerId:edit.id,pointerType:edit.pointerType});pointers.clear();lastTap=null;}
@@ -899,9 +901,26 @@
    if(!active||e.button!==0||overControls(e))return;
    stopTransition();const badge=outside?null:pickPocketLabel(e);
    e.preventDefault();e.stopPropagation();canvas.setPointerCapture(e.pointerId);canvas.focus({preventScroll:true});
+   if(edit?.markerTouches&&e.pointerType==='touch'){
+    if(edit.markerTouches.has(e.pointerId)||edit.markerTouches.size>=2)return;
+    cast(e);const point=logical(planePoint());
+    if(point&&forward('pointerdown',point,e,0))edit.markerTouches.set(e.pointerId,point);
+    return;
+   }
    if(edit){if(e.pointerId===edit.id)return;const first=edit;finishEdit('pointercancel',{pointerId:first.id,pointerType:first.pointerType});pointers.set(first.id,{x:first.cx,y:first.cy,sx:first.cx,sy:first.cy,multi:true,pendingViewDrag:true});}
    const lockedTouch=e.pointerType==='touch'&&!viewLocked&&!lastFrame?.railEditing&&!lastFrame?.overlayEditing;
    const hit=outside||badge?null:pick(e);
+   const markerPoint=(lastFrame?.editRoundMarkers&&!outside&&!badge&&!panEnabled&&pointers.size===0&&
+    !lastFrame?.animating&&!(viewLocked&&hit?.ball))?clothPoint(e):null;
+   const markerHit=markerPoint&&window.billiards3DMarkerHit?.(markerPoint,e.pointerType);
+   // Keep explicit marker gestures separate from camera taps and orbiting.
+   if(markerHit){
+    edit={aimShot:0,id:e.pointerId,cx:e.clientX,cy:e.clientY,pointerType:e.pointerType,
+     height:0,offset:{x:0,z:0},last:markerPoint,
+     markerTouches:e.pointerType==='touch'?new Map([[e.pointerId,markerPoint]]):null};
+    if(!forward('pointerdown',markerPoint,e,0))edit=null;
+    return;
+   }
    // On locked touch input, the same cloth point can start either a tap or a camera drag.
    if(!lockedTouch&&pointers.size===0&&hit?.editable&&(hit.handle||viewLocked&&hit.ball||lastFrame?.railEditing||lastFrame?.overlayEditing)){
     edit={aimShot:hit.handle?(hit.shot||1):0,id:e.pointerId,cx:e.clientX,cy:e.clientY,pointerType:e.pointerType,height:hit.height,offset:hit.offset,last:hit.point};
@@ -915,6 +934,12 @@
   canvas.addEventListener('pointerdown',e=>pointerDown(e));
   stage.addEventListener('pointerdown',e=>{if(e.target===stage)pointerDown(e,true);});
   canvas.addEventListener('pointermove',e=>{
+   if(edit?.markerTouches?.has(e.pointerId)){
+    e.preventDefault();e.stopPropagation();cast(e);
+    const point=logical(planePoint());
+    if(point){edit.markerTouches.set(e.pointerId,point);forward('pointermove',point,e,0);}
+    return;
+   }
    if(!pointers.has(e.pointerId)){if(!edit){if(!viewLocked){canvas.style.cursor=pick(e)?.handle?'crosshair':'grab';return;}cast(e);const q=logical(planePoint());if(q)forward('pointermove',q,e);canvas.style.cursor=source.style.cursor||'crosshair';return;}if(edit.id!==e.pointerId)return;e.preventDefault();e.stopPropagation();cast(e);const p=planePoint(edit.height);if(!p)return;const q=logical(new T.Vector3(p.x-edit.offset.x,0,p.z-edit.offset.z));edit.last=q;edit.cx=e.clientX;edit.cy=e.clientY;forward('pointermove',q,e);return;}
    const p=pointers.get(e.pointerId);if(!p)return;e.preventDefault();e.stopPropagation();
    if(p.pendingViewDrag){
@@ -925,7 +950,13 @@
    window.BilliardsTableOrbit.move(pointers,e,{pan,zoom,orbit,panning:panEnabled});
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{
-   if(edit?.id===e.pointerId)finishEdit(type==='pointerup'?'pointerup':'pointercancel',e);
+   if(edit?.markerTouches?.has(e.pointerId)){
+    const point=edit.markerTouches.get(e.pointerId);edit.markerTouches.delete(e.pointerId);
+    forward(type==='pointerup'?'pointerup':'pointercancel',point,e,0);
+    if(!edit.markerTouches.size)finishEdit(type,e);
+    e.stopPropagation();return;
+   }
+   if(edit?.id===e.pointerId&&!edit.markerTouches)finishEdit(type==='pointerup'?'pointerup':'pointercancel',e);
    const point=pointers.get(e.pointerId);
    const tap=type==='pointerup'&&pointers.size===1&&point&&!point.multi&&point.pendingViewDrag&&Math.hypot(e.clientX-point.sx,e.clientY-point.sy)<tapSlop(point);
    if(tap&&point.pocket){window.billiardsGuidance?.openPocket(point.pocket);lastTap=null;}
@@ -940,7 +971,13 @@
    }else if(type!=='lostpointercapture')lastTap=null;
    pointers.delete(e.pointerId);e.stopPropagation();
   });
-  canvas.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();if(viewLocked&&pick(e)?.editable){cast(e);const p=logical(planePoint());if(p)forward('wheel',p,e);}else zoom(Math.exp(clamp(e.deltaY,-120,120)*.002));},{passive:false});
+  canvas.addEventListener('wheel',e=>{
+   e.preventDefault();e.stopPropagation();
+   const markerPoint=lastFrame?.editRoundMarkers&&!panEnabled&&!lastFrame.animating?clothPoint(e):null;
+   if(markerPoint&&window.billiards3DMarkerHit?.(markerPoint,'wheel'))forward('wheel',markerPoint,e,0);
+   else if(viewLocked&&pick(e)?.editable){cast(e);const p=logical(planePoint());if(p)forward('wheel',p,e,0);}
+   else zoom(Math.exp(clamp(e.deltaY,-120,120)*.002));
+  },{passive:false});
   function focusBall(e){cast(e);const hit=inputRay.intersectObjects([...ballMeshes.values()].filter(g=>g.visible),true)[0];if(!hit)return;const p=hit.object.parent.position;cameraState.target={x:p.x,y:p.y,z:p.z};cameraState.radius=.55;cameraState.elevation=8*Math.PI/180;requestRender();}
   canvas.addEventListener('keydown',e=>{if(viewLocked&&e.key.startsWith('Arrow')){e.preventDefault();return;}const actions={ArrowLeft:()=>orbit(-.08,0),ArrowRight:()=>orbit(.08,0),ArrowUp:()=>orbit(0,.06),ArrowDown:()=>orbit(0,-.06),'+':()=>zoom(.9),'-':()=>zoom(1.1),Escape:disable};if(actions[e.key]){e.preventDefault();e.stopPropagation();actions[e.key]();}});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();disable();status.textContent='3D graphics paused. The top-down table is ready.';});
