@@ -172,6 +172,8 @@ function content(d){
   const first=variants[0];
   result={...fresh,title:data.title||fresh.title,...first.labCopy,proTip:first.labTip,adaptation:first.labNote||fresh.adaptation,variants};
  }
+ // Keep these corrected start titles in search and position labels as well as coaching.
+ if(n===1147||n===1155)result={...result,title:rewrite.copy(n,0).title};
  cache.set(d,result);
  return result;
 }

@@ -54,3 +54,20 @@ test('rewrites supply every new display field without changing the shot, layout 
  a.equal(seen,2940);a.equal(withRewrite,seen);
  a.equal(all.filter(model.available).length,1270);a.equal(all.filter(d=>model.available(d)&&model.isLead(d)).length,976);
 });
+
+test('the two thin-carom starts share the corrected three fields and still point to the 4',()=>{
+ const edits={
+  title:'Two pots off a thin hit',
+  mission:'Clip the 4 thin. Make the 9 with the cue ball, then come off the long rail to make the 6.',
+  shot:'Center ball · Medium pace · Just graze the edge of the 4.'
+ };
+ for(const n of [1147,1155]){
+  const lesson=at(n),row=lookup(n);
+  for(const key in edits)a.equal(lesson.rewritten[key],edits[key]);
+  a.equal(model.content(row).title,edits.title);
+  a.deepEqual([lesson.intent.mode,lesson.intent.id],['chain',4]);
+  a.deepEqual(model.content(row).variants[0].balls.map(b=>b[0]),[0,4,6,9]);
+ }
+ a.match(at(1145).rewritten.title,/14°/);
+ a.match(at(1153).rewritten.title,/14°/);
+});

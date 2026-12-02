@@ -167,7 +167,7 @@ function intent(drill,v,lesson){
  const title=(lesson.rewritten?.title||lesson.title)+' '+drill.skill;
  const ids=new Set(v.balls.map(([id])=>id)),reference=lesson.reference;
  const id=(s,re)=>{const n=+s.match(re)?.[1];return n&&ids.has(n)?n:null;};
- const named=id(words,/(?:pot|pocket|make|bank|cut|hit|contact|reach|send|on|to|toward(?:s)?) (?:the )?(\d{1,2})(?:-ball| ball)?\b/i);
+ const named=id(words,/(?:pot|pocket|make|bank|cut|clip|hit|contact|reach|send|on|to|toward(?:s)?) (?:the )?(\d{1,2})(?:-ball| ball)?\b/i);
  const transfer=title.match(/\b(?:shape|run|roll|move) (?:from |the )?(\d{1,2}) to (?:the )?(\d{1,2})\b/i);
  const next=(ids.has(+transfer?.[2])?+transfer[2]:null)||id(words,/(?:leave (?:a shot on |yourself (?:a (?:playable )?shot on )?)(?:the )?|(?:into )?position (?:on|for) (?:the )?)(\d{1,2})\b/i);
  const count=+(title+' '+words).match(/\b(one|two|three|four|[1-4])[- ](?:cushions?|rails?)\b/i)?.[1]||
