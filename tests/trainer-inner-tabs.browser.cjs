@@ -1,6 +1,5 @@
 'use strict';
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright'),fs=require('node:fs');
-const openLearningLab=require('./open-learning-lab.cjs');
 const live=process.env.LESSON_TEST_ORIGIN,origin=live||'http://127.0.0.1:8910/';
 const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38%, rgb(21, 95, 109) 72%, rgb(21, 119, 123) 100%)';
 (async()=>{
@@ -20,6 +19,7 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
    const act=x=>touch?x.tap():x.click(),tools=p.locator('#phoneControls'),top=p.locator('#learningSection > .sectionToggle');
    const assistant=p.locator('#learningAudioGuided > summary'),experience=p.locator('#btZenLauncher .experience-toggle');
    const shortcut=p.locator('#btZenLauncher #learningPracticeDrills'),dialog=p.locator('#drillLessonPreview');
+   const toolsLab=p.locator('#panel #learningLabTools');
    const isToolsOpen=()=>p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open'));
    const closeTools=async()=>{if(await isToolsOpen())await act(tools);};
    const image=el=>el.evaluate(e=>getComputedStyle(e).backgroundImage);
@@ -27,7 +27,8 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
    const checked=await p.goto(origin+'?train=1&tools-theme='+Date.now(),{waitUntil:'domcontentloaded'});
    a(checked.ok());
    await p.waitForFunction(()=>window.billiardsLearningPanel&&window.billiardsMenuReady);
-   a.equal(await p.locator('#panel #learningPracticeDrills').count(),0,'Lab shortcut does not exist inside Tools');
+   a.equal(await toolsLab.count(),1);
+   a.equal(await toolsLab.evaluate(e=>e.nextElementSibling?.id),'learningAudioGuided');
    let count=0;
    for(const view of ['2d','3d']){
     if(view==='3d'){
@@ -37,7 +38,7 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     }
     await act(tools);a(await isToolsOpen());
     a.equal(await top.getAttribute('aria-expanded'),'false');
-    a(!await assistant.isVisible()&&!await shortcut.isVisible()&&!await dialog.isVisible());
+    a(!await assistant.isVisible()&&!await toolsLab.isVisible()&&!await shortcut.isVisible()&&!await dialog.isVisible());
     a.equal(await image(top),'none','main headers remain solid blue');
     const styles=await p.locator('#panel > .section > .sectionBody :is(summary,.sectionToggle,.advancedToggle,.menuInfo,[role="tab"],.learningModes > button,.btg-categories > button,.btg-expansion-tab)').evaluateAll(es=>
       es.map(e=>({label:e.getAttribute('aria-label')||e.textContent.trim().replace(/\s+/g,' ').slice(0,80),bg:getComputedStyle(e).backgroundImage})));
@@ -53,7 +54,8 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     a(await files.evaluate(e=>e.parentElement.open));
     // Closing Learning's own header never closes Tools.
     await act(top);a(await assistant.isVisible());a.equal(await image(assistant),gradient);
-    await act(top);a(await isToolsOpen());a(!await assistant.isVisible());
+    a(await toolsLab.isVisible());a.equal(await image(toolsLab),gradient);
+    await act(top);a(await isToolsOpen());a(!await assistant.isVisible()&&!await toolsLab.isVisible());
     await act(top);a(await assistant.isVisible());
     if(process.env.INNER_TAB_SCREENSHOTS&&!touch&&view==='2d'){
      fs.mkdirSync(process.env.INNER_TAB_SCREENSHOTS,{recursive:true});
@@ -61,7 +63,7 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     }
     // Leave the group expanded, then reopen Tools without restoring it.
     await closeTools();await act(tools);
-    a.equal(await top.getAttribute('aria-expanded'),'false');a(!await assistant.isVisible());
+    a.equal(await top.getAttribute('aria-expanded'),'false');a(!await assistant.isVisible()&&!await toolsLab.isVisible());
     a(!await dialog.isVisible());
     if(view==='2d'){
      await act(p.locator('#btg-pool-start'));
@@ -73,7 +75,8 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
      a.equal(await p.evaluate(()=>billiardsPoolGuide.getState().topicId),topic);
      await closeTools();await p.waitForFunction(()=>billiardsLearningPanel.getState().mode==='mini');await act(p.locator('#learningClose'));
     }
-    await closeTools();await openLearningLab(p,act);
+    if(!await isToolsOpen())await act(tools);
+    await act(top);await act(toolsLab);await dialog.waitFor();
     a(!await shortcut.isVisible()&&await dialog.isVisible());
     await act(dialog.getByRole('button',{name:'Browse all drills'}));
     await dialog.getByRole('searchbox').fill('#1183');await act(dialog.locator('.drillResult'));

@@ -17,7 +17,7 @@ for(const [width,height,mobile] of [[2048,1280,false],[1366,768,false],[1024,768
   if(await page.evaluate(()=>Billiards3D.active)!==(mode==='3d')){await page.locator('#table3DToggle').click();await page.waitForFunction(active=>Billiards3D.active===active,mode==='3d');}
   if(!await menu())await page.locator('#phoneControls').click();
   const audioTab=page.locator('#learningAudioGuided');
-  assert.equal(await page.locator('#panel #learningPracticeDrills').count(),0);
+  assert.equal(await page.locator('#panel #learningLabTools').count(),1);
   assert.equal(await page.locator('#btZenLauncher #learningPracticeDrills').textContent(),'Learning Lab');
   if(!await audioTab.isVisible())await page.locator('#learningSection>.sectionToggle').click();
   assert.equal(await page.evaluate(()=>billiardsPoolGuide.getState().enabled),false,'Opening Learning does not start either audio section');

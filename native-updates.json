@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "c5d34f5e87e8fadaa0dcad09b61808307c828db6464896c31ae01282f2bed3af",
-  "sequence": 1796178447,
+  "version": "b80fa015fa1c04fd2ab6b08ce893d8f402895dd86e82291126f3eee6a0c06b00",
+  "sequence": 1796184525,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -3773,8 +3773,8 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "632999327d60e5f2245634e42b04c7d6872ce2c81fb358b486b2e65e2d7442ba",
-      "length": 1043716
+      "sha256": "fd6d3ec6b5443def313c1bf092cdaaa4f5994819cca79a4f763f5c2ca12baebd",
+      "length": 1043712
     },
     "install/android/index.html": {
       "sha256": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
@@ -3873,7 +3873,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "ba9cc5c73ad088664a8a1ead00f267a456e1fa5cdc1545bb9cefe0975547ac1d",
+      "sha256": "ce80b885a319874c9a3777dabaf1716e21103e1223de2d3345b70938085b4a7f",
       "length": 157560
     },
     "phone-play.css": {
@@ -5177,7 +5177,7 @@
       "length": 2329
     },
     "service-worker.js": {
-      "sha256": "a34e364a1d659a0ff2c89509f8047a2cc6bec838f89fa4f1e16f0d1aa5e92d43",
+      "sha256": "6000eeb708850fcf092cf9afd58389994bd560d7c8e719e1a8e1fc8433439cc5",
       "length": 8261
     },
     "shot-clock-dial.webp": {
@@ -5337,12 +5337,12 @@
       "length": 2020914
     },
     "trainer-learning.css": {
-      "sha256": "ad6104d6c03f14ed5243c2225a6cfa2ec3bc6ca63b38d05588082a4bcd50020f",
-      "length": 12319
+      "sha256": "a195ccaf4cef68976217043248c209d31a6d63296361deddb8042393e8d9e997",
+      "length": 12918
     },
     "trainer-learning.js": {
-      "sha256": "b15c669ff9de5b0d24c02f930ba5ffdba5a0a7a3690ec3c87c05e3363b5cecba",
-      "length": 7827
+      "sha256": "5042779fd823d50322f4e088eefffadc6d3a1112483c14d26b232ed167539840",
+      "length": 8297
     },
     "trainer-menu.css": {
       "sha256": "439c8397106fb6d7f462c5a3ba262e6bc429ea9b5ce60daa7747513b948d9cc9",

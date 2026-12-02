@@ -19,13 +19,17 @@
     host.dataset.learningDock='1';host.classList.add('learning-player');
     const modes=document.createElement('div');modes.className='learningModes';modes.setAttribute('aria-label','Learning mode');
     function button(id,label,title) {const b=document.createElement('button');b.id=id;b.type='button';b.textContent=label;b.setAttribute('aria-label',title||label);b.dataset.learningNavigation='1';return b;}
+    const labButton=button('learningLabTools','Learning Lab');labButton.className='learningLab';labButton.setAttribute('aria-haspopup','dialog');
+    const labText=document.createElement('span');labText.textContent='Learning Lab';
+    const labMark=document.createElement('span');labMark.className='learningLabMark';labMark.textContent='›';labMark.setAttribute('aria-hidden','true');
+    labButton.replaceChildren(labText,labMark);labButton.onclick=openLab;
     const start=button('learningGetStarted','Get Started'),lessons=button('learningGuide','Guide');modes.append(start,lessons);
     const returnButton=button('learningReturnToTable','← Return to Table','Return to table and use the mini player');returnButton.className='learningReturn';
     const fullSlot=document.createElement('div');fullSlot.id='learningFullSlot';
     const audio=document.createElement('details');audio.id='learningAudioGuided';audio.className='learningAudioGuided';
     const audioTab=document.createElement('summary');audioTab.textContent='Audio Guided';audioTab.dataset.learningNavigation='1';
     const audioBody=document.createElement('div');audioBody.className='learningAudioBody';audioBody.append(modes,returnButton,fullSlot);
-    audio.append(audioTab,audioBody);content.append(audio);fullSlot.append(host);
+    audio.append(audioTab,audioBody);content.append(labButton,audio);fullSlot.append(host);
     const mini=document.createElement('div');mini.id='learningMiniPlayer';mini.setAttribute('aria-label','Learning mini player');mini.hidden=true;
     const title=document.createElement('span');title.className='learningMiniTitle';title.setAttribute('aria-live','polite');
     const miniSlot=document.createElement('div');miniSlot.id='learningMiniSlot';
