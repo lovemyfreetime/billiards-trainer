@@ -1,5 +1,5 @@
 {
-  "version": "ac60b7ddcd77e0e1",
+  "version": "f6085c66427f410d",
   "files": {
     "ai_model/pool_ball_classifier.onnx": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
     "ai_model/pool_ball_detector.part1.bin": "4e65f0a9757e11558b8d4137f69a833ba7215a54d30f2c55c15348d96191e7af",
@@ -943,7 +943,7 @@
     "icons/table-materials/walnut-rough.jpg": "5cb9d78ec685155d2b66a1db01abc61049d00953d783d0c78d829512de9ab0b4",
     "icons/trainer-original-execute-v2.svg": "eaf1f45d99634cdbe87582d857cc2dd6017439dadf9ce251136485422c127da4",
     "icons/zen-reference-table-v1.webp": "0d9352c54cccca69fbb78fd8bc7a173957424fad151950a3888f895069030da0",
-    "index.html": "6c111b2cdbe1625bea5a4783a7b4c240959857fc58edc4e4c7046d9dac90c87b",
+    "index.html": "c1df8454cc87a155979125e717d45f96b9fc50758ab4ffdaa63ae482bf9f0442",
     "install/android/index.html": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
     "install/apple/index.html": "baad9dae78322db69bebb071456f37d83e9ba1a7ac849dbe70ef9a88480cf253",
     "install/assets/android-guide/Billiards_Trainer_Android_Installer_Screenshots/android-app-installed.jpg": "545867686776eb4a4ecae0b6d12e6c5df3c58623919fd7935c6c09530e9f7500",
@@ -1322,7 +1322,7 @@
     "trainer-drill-lessons.js": "56d8e4934fb5f6348d2dd5392a2665846e93d255c869b313c830be1a93df3494",
     "trainer-drill-recovery.js": "f49c995074f4beb8aaa93c901639854155b52a6121bc1a731d6ea0f04f8a22c5",
     "trainer-drill-rewrite.js": "deabdf9d3e41dc4bafc34eabbd4c82c8c7324abfef7d304b9d9a77ed17fe93c4",
-    "trainer-drill-scenes.js": "105529016854110bfcbdf50135f24fb9af5fd77cf6f4a8b1775621429b44e1b0",
+    "trainer-drill-scenes.js": "e3cfdd390d73a8079e92117fd0667ccbf661603bd477580e0eb8b6927cc8efda",
     "trainer-drill-stroke-data.js": "09c84943e8e663c0695de1c19f4cdda2773da4d4f8afec823b3e7465b773e9ea",
     "trainer-drill-strokes.js": "53c9c59f29ef68614ccbe018c8dce0001222548cfab7fe48b55c8dbdbcf66205",
     "trainer-drill-visuals.js": "52e2dee2b627bcc68ebecb83f883b6c834b9775d407f9ac9aeebe78a428cec2c",

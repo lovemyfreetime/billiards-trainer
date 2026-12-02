@@ -187,41 +187,55 @@ function sprites(layout,key,width,height){
   const sign=Math.sign((mid[0]-a[0])*-dy+(mid[1]-a[1])*dx);
   return {a,nx:-dy/d*sign,ny:dx/d*sign};
  });
- // The image is an illustration, not a second set of ball positions.
- // Project the exact loaded centers. Use the local projected area for size,
- // not the longer axis of an ellipse, which overpaints on shallow cameras.
- // A compact readability floor prevents tiny dots at the back of the room.
- // Apply that inset in image space only. Physical coordinates never move.
+ // The calibrated 2:1 cloth plane supplies local pixels per physical unit.
+ // A sphere stays round. Estimate its apparent radius from the strongest
+ // direction of the local projection, not the area of a flat felt disk.
  const ru=layout.ballR/layout.tableL,rv=layout.ballR/layout.tableW;
- const inset=Math.max(.5,width/1672*.75),minimum=width/1672*6.7;
+ const unit=width/1672,inset=.75*unit;
  const stamps=layout.balls.map(b=>{
   const u=b.x/layout.tableL,v=b.y/layout.tableW;
   const [x,y]=project(u,v);
   const [a1,a2]=project(u+ru,v),[a3,a4]=project(u-ru,v);
   const [b1,b2]=project(u,v+rv),[b3,b4]=project(u,v-rv);
-  const local=Math.sqrt(Math.abs((a1-a3)*(b2-b4)-(a2-a4)*(b1-b3)))/2;
-  return {b,x,y,gx:x,ground:y,local};
+  const ux=(a1-a3)*.5,uy=(a2-a4)*.5,vx=(b1-b3)*.5,vy=(b2-b4)*.5;
+  const aa=ux*ux+uy*uy,bb=vx*vx+vy*vy,ab=ux*vx+uy*vy;
+  const idealRadius=Math.sqrt((aa+bb+Math.hypot(aa-bb,2*ab))*.5);
+  return {b,x,y,gx:x,ground:y,idealRadius};
  });
- // Most centers need no adjustment. On a severely foreshortened edge,
- // keep a small readable ball instead of letting it disappear or stacking
- // it on a neighbor. Projected separation changes by only a few pixels.
- for(let pass=0;pass<28;pass++){
-  let max=0;
-  for(const p of stamps)for(const {a,nx,ny} of edges){
-   const push=minimum+inset-((p.x-a[0])*nx+(p.y-a[1])*ny);
-   if(push>0){p.x+=nx*push;p.y+=ny*push;max=Math.max(max,push);}
+ const edgeGap=p=>Math.min(p.x,width-p.x,p.y,height-p.y,
+  ...edges.map(({a,nx,ny})=>(p.x-a[0])*nx+(p.y-a[1])*ny));
+ // Fit full-size silhouettes first. Only crowded previews get a larger
+ // screen-space allowance. The projected contact points never change.
+ const hasSpace=()=>stamps.every((p,i)=>edgeGap(p)>=p.idealRadius+inset-.006*unit&&
+  stamps.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=p.idealRadius+q.idealRadius+inset-.006*unit));
+ for(const limit of [24,32,45]){
+  if(hasSpace())break;
+  for(const p of stamps){p.x=p.gx;p.y=p.ground;}
+  const maxNudge=limit*unit;
+  for(let pass=0;pass<100;pass++){
+   let max=0;
+   for(const p of stamps)for(const {a,nx,ny} of edges){
+    const push=p.idealRadius+inset-((p.x-a[0])*nx+(p.y-a[1])*ny);
+    if(push>0){p.x+=nx*push;p.y+=ny*push;max=Math.max(max,push);}
+   }
+   for(const [i,p] of stamps.entries())for(let j=0;j<i;j++){
+    const q=stamps[j];
+    let dx=p.x-q.x,dy=p.y-q.y,len=Math.hypot(dx,dy);
+    const push=(p.idealRadius+q.idealRadius+inset-len)*.5;
+    if(push<=0)continue;
+    if(len<1e-8){dx=p.gx-q.gx;dy=p.ground-q.ground;len=Math.hypot(dx,dy)||1;}
+    const x=dx/len*push,y=dy/len*push;
+    p.x+=x;p.y+=y;q.x-=x;q.y-=y;max=Math.max(max,push);
+   }
+   for(const p of stamps){
+    const dx=p.x-p.gx,dy=p.y-p.ground,drift=Math.hypot(dx,dy);
+    if(drift>maxNudge){p.x=p.gx+dx*maxNudge/drift;p.y=p.ground+dy*maxNudge/drift;}
+   }
+   if(max<.00001*unit)break;
   }
-  for(const [i,p] of stamps.entries())for(let j=0;j<i;j++){
-   const q=stamps[j],dx=p.x-q.x,dy=p.y-q.y,len=Math.hypot(dx,dy),push=(2*minimum+inset-len)/2;
-   if(push<=0||len<1e-8)continue;
-   const x=dx/len*push,y=dy/len*push;
-   p.x+=x;p.y+=y;q.x-=x;q.y-=y;max=Math.max(max,push);
-  }
-  if(max<.001)break;
  }
  for(const p of stamps){
-  const {x,y}=p,edge=Math.min(...edges.map(({a,nx,ny})=>(x-a[0])*nx+(y-a[1])*ny));
-  p.nominal=Math.min(Math.max(p.local,minimum),edge-inset,x-inset,y-inset,width-x-inset,height-y-inset);
+  p.nominal=Math.min(p.idealRadius,edgeGap(p)-inset);
  }
  return stamps.map((p,i)=>{
   let r=p.nominal;
@@ -231,7 +245,7 @@ function sprites(layout,key,width,height){
    const sum=p.nominal+q.nominal;
    if(sum>0&&spacing<sum)r=Math.min(r,p.nominal*Math.max(0,spacing)/sum);
   }
-  return {b:p.b,x:p.x,y:p.y,gx:p.gx,ground:p.ground,r,visible:r>0};
+  return {b:p.b,x:p.x,y:p.y,gx:p.gx,ground:p.ground,r,idealRadius:p.idealRadius,visible:r>0};
  }).sort((a,b)=>a.y-b.y);
 }
 const images=new Map();
