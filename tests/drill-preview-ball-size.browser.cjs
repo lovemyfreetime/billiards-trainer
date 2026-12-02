@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright'),fs=require('node:fs');
 const lessons=require('../trainer-drill-lessons'),drills=require('../trainer-drills'),view=require('../trainer-drill-scenes');
 const rows=drills.verifyCatalog(require('../guide/drill-catalogs.json'));
@@ -30,9 +31,7 @@ const live=process.env.LESSON_TEST_ORIGIN,origin=live||'http://127.0.0.1:8908/';
    const button=name=>dialog.getByRole('button',{name,exact:true});
    await p.goto(origin+'?train=1&preview-scale='+Date.now(),{waitUntil:'domcontentloaded'});
    await p.waitForFunction(()=>window.billiardsLearningPanel&&window.billiardsMenuReady);
-   if(!await p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await act(p.locator('#phoneControls'));
-   if(!await p.locator('#learningPracticeDrills').isVisible())await act(p.locator('#learningSection>.sectionToggle'));
-   await act(p.locator('#learningPracticeDrills'));
+   await openLearningLab(p,act);
    const check=async(row)=>{
     const s=lessons.collection(row,rows),{d,v}=s.choices[s.initial],{layout}=drills.layoutFile(d,v);
     const canvas=dialog.locator('canvas[data-ball-count][data-rail-sights="18"]');

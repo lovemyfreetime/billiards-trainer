@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const a=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {chromium}=require('playwright');
@@ -23,9 +24,7 @@ const expected=n=>layoutFile(source(n),model.content(source(n)).variants[0]).lay
    const modal=page.locator('#drillLessonPreview');
    const choose=async(name)=>{const b=modal.getByRole('button',{name,exact:typeof name==='string'});if(touch)await b.tap();else await b.click();};
    const open=async()=>{
-    if(!await page.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await page.locator('#phoneControls').click();
-    if(!await page.locator('#learningPracticeDrills').isVisible())await page.locator('#learningSection>.sectionToggle').click();
-    await page.locator('#learningPracticeDrills').click();
+    await openLearningLab(page);
     await choose('Browse all drills');
    };
    const find=async(n)=>{const x=modal.getByRole('searchbox');await x.fill(String(n));await modal.locator('.drillResult').click();};

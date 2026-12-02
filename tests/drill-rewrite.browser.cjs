@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright');
 const model=require('../trainer-drill-lessons'),dr=require('../trainer-drills'),all=dr.verifyCatalog(require('../guide/drill-catalogs.json'));
 const row=all.find(d=>model.number(d)===8),selection=model.collection(row,all);
@@ -17,9 +18,7 @@ const target=selection.choices[1],exact=dr.layoutFile(target.d,target.v).layout.
    const send=async()=>{await act(button(dialog,'Send to Trainer Table'));await dialog.waitFor({state:'hidden'});};
    await p.goto('http://127.0.0.1:'+slot+'/?train=1',{waitUntil:'domcontentloaded'});
    await p.waitForFunction(()=>window.billiardsLearningPanel&&window.billiardsMenuReady);
-   if(!await p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await act(p.locator('#phoneControls'));
-   if(!await p.locator('#learningPracticeDrills').isVisible())await act(p.locator('#learningSection>.sectionToggle'));
-   await act(p.locator('#learningPracticeDrills'));await act(button(dialog,'Browse all drills'));
+   await openLearningLab(p,act);await act(button(dialog,'Browse all drills'));
    await dialog.getByRole('searchbox').fill('#8');await act(dialog.locator('.drillResult'));
    a.match(await dialog.locator('.drillLessonHook').innerText(),/how racks get won/);
    await act(button(dialog,'Directions'));

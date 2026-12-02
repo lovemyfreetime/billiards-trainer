@@ -1,6 +1,17 @@
 /* One audio session, presented in the Learning section or below the table. */
 (() => {
   'use strict';
+  let drillPanel;
+  function openLab() {
+    if(!document.body.classList.contains('trainer-workspace')||!window.BilliardsTrainerDrills||!window.BilliardsDrillScenes)return false;
+    window.billiardsPoolGuide?.pause();
+    drillPanel ||= window.BilliardsTrainerDrills.mount(null,()=>{
+      if(window.billiardsPoolGuide?.getState().enabled)window.billiardsLearningPanel?.mini();
+      else if(document.body.classList.contains('phone-controls-open'))document.getElementById('phoneControls')?.click();
+    });
+    drillPanel.open();
+    return true;
+  }
   function mount({guide,tour,host}) {
     if (!document.body.classList.contains('trainer-workspace')) return null;
     const byId=id=>document.getElementById(id),body=document.body,panel=byId('panel'),section=byId('learningSection'),content=byId('learningBody'),tray=byId('phoneTrayToggle');
@@ -9,27 +20,12 @@
     const modes=document.createElement('div');modes.className='learningModes';modes.setAttribute('aria-label','Learning mode');
     function button(id,label,title) {const b=document.createElement('button');b.id=id;b.type='button';b.textContent=label;b.setAttribute('aria-label',title||label);b.dataset.learningNavigation='1';return b;}
     const start=button('learningGetStarted','Get Started'),lessons=button('learningGuide','Guide');modes.append(start,lessons);
-    const drillsButton=button('learningPracticeDrills','Learning Lab');
-    drillsButton.className='learningLab';
-    const labText=document.createElement('span');labText.textContent='Learning Lab';
-    const labIcon=document.createElement('span');labIcon.className='learningLabMark';labIcon.textContent='›';labIcon.setAttribute('aria-hidden','true');
-    drillsButton.replaceChildren(labText,labIcon);
-    const drillsSlot=document.createElement('div');drillsSlot.id='learningDrillsSlot';
-    let drillPanel;
-    if(window.BilliardsTrainerDrills&&window.BilliardsDrillScenes)content.append(drillsButton);
-    drillsButton.onclick=()=>{
-      guide.pause();
-      drillPanel ||= window.BilliardsTrainerDrills.mount(drillsSlot,()=>{
-        if(guide.getState().enabled)miniView();else drawer(false);
-      });
-      drillPanel.open();
-    };
     const returnButton=button('learningReturnToTable','← Return to Table','Return to table and use the mini player');returnButton.className='learningReturn';
     const fullSlot=document.createElement('div');fullSlot.id='learningFullSlot';
     const audio=document.createElement('details');audio.id='learningAudioGuided';audio.className='learningAudioGuided';
     const audioTab=document.createElement('summary');audioTab.textContent='Audio Guided';audioTab.dataset.learningNavigation='1';
     const audioBody=document.createElement('div');audioBody.className='learningAudioBody';audioBody.append(modes,returnButton,fullSlot);
-    audio.append(audioTab,audioBody);content.append(audio,drillsSlot);fullSlot.append(host);
+    audio.append(audioTab,audioBody);content.append(audio);fullSlot.append(host);
     const mini=document.createElement('div');mini.id='learningMiniPlayer';mini.setAttribute('aria-label','Learning mini player');mini.hidden=true;
     const title=document.createElement('span');title.className='learningMiniTitle';title.setAttribute('aria-live','polite');
     const miniSlot=document.createElement('div');miniSlot.id='learningMiniSlot';
@@ -70,9 +66,23 @@
     function off() {apply('off');if(trayBefore!==null){const saved=trayBefore;trayBefore=null;setTray(saved);}}
     function sync(state) {if(opening)return;if(!state.enabled){off();return;}if(mode==='off'){trayBefore=trayHidden();full();}else describe();}
     start.onclick=()=>open('start');lessons.onclick=()=>open('guide');returnButton.onclick=miniView;expand.onclick=full;close.onclick=()=>guide.setEnabled(false);
+    function closeSection() {
+      section.classList.remove('open');sectionToggle.setAttribute('aria-expanded','false');
+    }
     sectionToggle.addEventListener('click',()=>{
       if(!sectionOpen()){openSection();return;}
-      section.classList.remove('open');sectionToggle.setAttribute('aria-expanded','false');
+      closeSection();
+    });
+    window.addEventListener('billiards:tools-visibility',event=>{
+      if(event.detail.open)return;
+      if(mode==='full')miniView();
+      audio.open=false;
+      closeSection();
+    });
+    audio.addEventListener('toggle',()=>{
+      if(audio.open&&sectionOpen()&&isOpen()&&mode==='mini'&&guide.getState().enabled){
+        apply('full');setTray(true);
+      }
     });
     new MutationObserver(()=>{
       const menu=isOpen(),hidden=trayHidden(),threeD=body.classList.contains('table-3d');
@@ -83,11 +93,12 @@
         if(!hidden&&(mode==='full'||mode==='mini')){prior=mode;apply('tray');drawer(false);return;}
         if(hidden&&mode==='tray'){if(prior==='full')full();else miniView();return;}
       }
-      // Tools restores its own tab and scroll. Only redock the player if Learning is still open.
-      if(menuChanged&&sectionOpen()){if(menu&&mode==='mini')apply('full');else if(!menu&&mode==='full')miniView();}
+      // Generic Tools openings never restore Learning. The user can reopen
+      // the full audio player with its shortcut or by expanding Audio Guided.
+      if(menuChanged&&!menu&&mode==='full')miniView();
     }).observe(body,{attributes:true,attributeFilter:['class']});
     if(guide.getState().enabled){trayBefore=trayHidden();miniView();}else apply('off');
     const api={open,full,mini:miniView,sync,rendered:describe,getState:()=>({mode,prior,trayRetracted:trayHidden()})};window.billiardsLearningPanel=api;return api;
   }
-  window.BilliardsLearningPanel={mount};
+  window.BilliardsLearningPanel={mount,openLab};
 })();

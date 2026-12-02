@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "b5a26dc2f2f7dfbfc109634d35c62a25ddbb0eabef89b7f99b79315642eb7211",
-  "sequence": 1796173212,
+  "version": "c5d34f5e87e8fadaa0dcad09b61808307c828db6464896c31ae01282f2bed3af",
+  "sequence": 1796178447,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -81,12 +81,12 @@
       "length": 21863
     },
     "experience-menu.css": {
-      "sha256": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
-      "length": 8403
+      "sha256": "b6e77b5e6cbf7a402b46012be3ba042fb27f9f5922e6fabb664721ffe7bc0403",
+      "length": 8899
     },
     "experience-menu.js": {
-      "sha256": "bf74c50eec5efcf754892674126d711716a8ec276289970f4396185d58f3d8b6",
-      "length": 6918
+      "sha256": "4f050fd430f8fa1a9c830e7272dec5ca1e55d1ff7789037d01374755d4bfa771",
+      "length": 7361
     },
     "guide/AUDIO_PACING.json": {
       "sha256": "a64863380d46205d3f08a08404b683deb57c761c92d966b63134499f25e2b950",
@@ -3773,8 +3773,8 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "c1df8454cc87a155979125e717d45f96b9fc50758ab4ffdaa63ae482bf9f0442",
-      "length": 1043736
+      "sha256": "632999327d60e5f2245634e42b04c7d6872ce2c81fb358b486b2e65e2d7442ba",
+      "length": 1043716
     },
     "install/android/index.html": {
       "sha256": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
@@ -3873,7 +3873,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "017b4cf0131106149d8d246864feb9141b887579d337e1195c0f0e79ef4d67e1",
+      "sha256": "ba9cc5c73ad088664a8a1ead00f267a456e1fa5cdc1545bb9cefe0975547ac1d",
       "length": 157560
     },
     "phone-play.css": {
@@ -5177,7 +5177,7 @@
       "length": 2329
     },
     "service-worker.js": {
-      "sha256": "30d1e16c64289897f6dfa7d5a11229d29efbc6cac6f9041cd4b679b122981a37",
+      "sha256": "a34e364a1d659a0ff2c89509f8047a2cc6bec838f89fa4f1e16f0d1aa5e92d43",
       "length": 8261
     },
     "shot-clock-dial.webp": {
@@ -5337,16 +5337,16 @@
       "length": 2020914
     },
     "trainer-learning.css": {
-      "sha256": "3643442ddf4eabbc2270680b3e904ee66156956311de00bd501d8debc25cb6c5",
-      "length": 12315
+      "sha256": "ad6104d6c03f14ed5243c2225a6cfa2ec3bc6ca63b38d05588082a4bcd50020f",
+      "length": 12319
     },
     "trainer-learning.js": {
-      "sha256": "95bf435878ad0170a575bd150cb513b1097043d054ef78f022ca284458a41ba4",
-      "length": 7694
+      "sha256": "b15c669ff9de5b0d24c02f930ba5ffdba5a0a7a3690ec3c87c05e3363b5cecba",
+      "length": 7827
     },
     "trainer-menu.css": {
-      "sha256": "fd58882cdebd0dc19299363536580aba996949fa10ca85b87758f560b316006e",
-      "length": 13955
+      "sha256": "439c8397106fb6d7f462c5a3ba262e6bc429ea9b5ce60daa7747513b948d9cc9",
+      "length": 14504
     },
     "trainer-menu.js": {
       "sha256": "dc55b17986ab110b17b0dcdd6e06a9266c45679d5bdeccbffa3554588214abda",

@@ -16,10 +16,10 @@ for(const [width,height,mobile] of [[2048,1280,false],[1366,768,false],[1024,768
  for(const mode of ['2d','3d']){
   if(await page.evaluate(()=>Billiards3D.active)!==(mode==='3d')){await page.locator('#table3DToggle').click();await page.waitForFunction(active=>Billiards3D.active===active,mode==='3d');}
   if(!await menu())await page.locator('#phoneControls').click();
-  const lab=page.locator('#learningPracticeDrills'),audioTab=page.locator('#learningAudioGuided');
-  if(!await lab.isVisible())await page.locator('#learningSection>.sectionToggle').click();
-  assert.equal(await lab.textContent(),'Learning Lab›');
-  assert.equal(await lab.evaluate(e=>e.nextElementSibling?.id),'learningAudioGuided');
+  const audioTab=page.locator('#learningAudioGuided');
+  assert.equal(await page.locator('#panel #learningPracticeDrills').count(),0);
+  assert.equal(await page.locator('#btZenLauncher #learningPracticeDrills').textContent(),'Learning Lab');
+  if(!await audioTab.isVisible())await page.locator('#learningSection>.sectionToggle').click();
   assert.equal(await page.evaluate(()=>billiardsPoolGuide.getState().enabled),false,'Opening Learning does not start either audio section');
   await page.locator('#btg-pool-start').click();await waitMode('full');assert.equal(await page.evaluate(()=>Billiards3D.active),mode==='3d','Learning shortcut preserves table mode');
   assert.equal(await audioTab.evaluate(e=>e.open),true,'Get Started opens Audio Guided');
@@ -37,8 +37,8 @@ for(const [width,height,mobile] of [[2048,1280,false],[1366,768,false],[1024,768
   assert((await page.locator('#learningTranscript').inputValue()).length>100);assert((await page.locator('#learningTranscript').boundingBox()).height>=180);assert.equal(await page.locator('#learningTranscript').getAttribute('readonly'),'');
   const styling=await page.evaluate(()=>{
    const box=document.querySelector('#learningFullSlot .learningPlayerBox'),r=box.getBoundingClientRect(),bar=box.querySelector('.btg-toolbar').getBoundingClientRect(),seek=box.querySelector('.learningPlayback').getBoundingClientRect(),color=s=>getComputedStyle(document.querySelector(s)).backgroundColor;
-   return {boxed:bar.top>=r.top&&seek.bottom<=r.bottom,returnColor:color('#learningReturnToTable'),modeColor:color('#learningGetStarted'),tabColor:color('#learningSection>.sectionToggle')};
-  });assert(styling.boxed,'Transport and recording position share a player box');assert.notEqual(styling.modeColor,styling.tabColor,'Get Started and Guide stand out from main tabs');
+   return {boxed:bar.top>=r.top&&seek.bottom<=r.bottom,returnColor:color('#learningReturnToTable'),modeGradient:getComputedStyle(document.querySelector('#learningGetStarted')).backgroundImage,tabGradient:getComputedStyle(document.querySelector('#learningSection>.sectionToggle')).backgroundImage};
+  });assert(styling.boxed,'Transport and recording position share a player box');assert.notEqual(styling.modeGradient,styling.tabGradient,'Get Started and Guide stand out from main tabs');
   await page.screenshot({path:dir+'/'+name+'-'+mode+'-full.png'});
   const before=await audio();await page.locator('#learningReturnToTable').click();await waitMode('mini');assert.equal(await menu(),false,'Return to Table closes drawer');same(before,await audio());assert.equal((await audio()).paused,false,'Returning to table keeps audio playing');
   assert.equal(await page.locator('#learningExpand').evaluate(e=>getComputedStyle(e).backgroundColor),styling.returnColor,'Full/mini arrows share a color');
@@ -53,7 +53,7 @@ for(const [width,height,mobile] of [[2048,1280,false],[1366,768,false],[1024,768
   await page.locator('#learningGuide').click();await waitMode('full');assert.equal((await audio()).paused,true);
   assert.equal(await page.locator('#learningFullSlot [data-action=A]').getAttribute('aria-pressed'),'false');
   await page.locator('#learningFullSlot .btg-categories button').filter({hasText:'Resources'}).click();await page.evaluate(()=>billiardsPoolGuide.pause());
-  const groups=await page.locator('#learningFullSlot .btg-categories button').evaluateAll(es=>es.map(e=>({pressed:e.getAttribute('aria-pressed'),color:getComputedStyle(e).backgroundColor})));assert(new Set(groups.filter(e=>e.pressed!=='true').map(e=>e.color)).size===1,'Lesson category buttons share one color');assert.notEqual(groups[0].color,styling.modeColor,'Lesson group is distinct from mode selectors');assert(await page.locator('.learningTopicsHeading').isVisible());
+  const groups=await page.locator('#learningFullSlot .btg-categories button').evaluateAll(es=>es.map(e=>({pressed:e.getAttribute('aria-pressed'),gradient:getComputedStyle(e).backgroundImage})));assert(new Set(groups.filter(e=>e.pressed!=='true').map(e=>e.gradient)).size===1,'Lesson category buttons share one color');assert.equal(groups[0].gradient,styling.modeGradient,'Inner Learning tabs share one gradient');assert(await page.locator('.learningTopicsHeading').isVisible());
   const links=await page.locator('#learningFullSlot a[href]').evaluateAll(es=>es.map(e=>({text:e.textContent,url:e.href})));assert(links.some(l=>/youtube\.com|youtu\.be/.test(l.url)),'YouTube resources remain available');assert(links.some(l=>!(/youtube\.com|youtu\.be/.test(l.url))),'Other references remain available');
   assert((await page.locator('#learningTranscript').inputValue()).length>50,'Resource narration has full readable text');await page.screenshot({path:dir+'/'+name+'-'+mode+'-resources.png'});
   await page.locator('#learningReturnToTable').click();await waitMode('mini');await page.locator('#learningClose').click();await waitMode('off');assert.equal(await page.locator('#learningMiniPlayer').isVisible(),false);assert.equal(await page.evaluate(()=>billiardsPoolGuide.getState().enabled),false);assert.equal((await audio()).paused,true);

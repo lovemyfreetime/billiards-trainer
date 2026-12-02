@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const assert=require('node:assert/strict');
 const {mkdirSync}=require('node:fs');
 const {spawn}=require('node:child_process');
@@ -35,9 +36,7 @@ const output='test-results/drill-scenes';mkdirSync(output,{recursive:true});
    const cat=async()=>await modal.evaluate(e=>e.dataset.scene);
    const canvas=modal.locator('canvas');
    const start=async()=>{
-     if(!await page.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await page.locator('#phoneControls').click();
-     if(!await page.locator('#learningPracticeDrills').isVisible())await page.locator('#learningSection>.sectionToggle').click();
-     await page.locator('#learningPracticeDrills').click();
+     await openLearningLab(page);
      assert.equal(await state(),'hub');
    };
    const ready=async key=>{

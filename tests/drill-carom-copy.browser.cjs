@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright');
 const model=require('../trainer-drill-lessons'),dr=require('../trainer-drills');
 const rows=dr.verifyCatalog(require('../guide/drill-catalogs.json'));
@@ -24,9 +25,7 @@ const live=process.env.LESSON_TEST_ORIGIN,origin=live||'http://127.0.0.1:8906/';
    const button=(loc,name)=>loc.getByRole('button',{name,exact:true});
    await p.goto(origin+'?train=1&carom-test='+Date.now(),{waitUntil:'domcontentloaded'});
    await p.waitForFunction(()=>window.billiardsLearningPanel&&window.billiardsMenuReady);
-   if(!await p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await act(p.locator('#phoneControls'));
-   if(!await p.locator('#learningPracticeDrills').isVisible())await act(p.locator('#learningSection>.sectionToggle'));
-   await act(p.locator('#learningPracticeDrills'));
+   await openLearningLab(p,act);
    for(const n of [1147,1155]){
     await act(button(dialog,'Browse all drills'));
     await dialog.getByRole('searchbox').fill('#'+n);

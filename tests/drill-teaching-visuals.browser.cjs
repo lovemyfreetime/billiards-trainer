@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const origin=process.env.LESSON_TEST_ORIGIN||'http://127.0.0.1:8898/';
@@ -25,9 +26,7 @@ const samples=[[242,['bullseye','arrow']],[995,['pocket','arrow']],[289,['pocket
    const modal=p.locator('#drillLessonPreview'),coach=p.locator('.drillCoachPanel'),canvas=p.locator('.drillCoachMarks');
    const act=l=>touch?l.tap():l.click();
    async function send(n){
-    if(!await p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await act(p.locator('#phoneControls'));
-    if(!await p.locator('#learningPracticeDrills').isVisible())await act(p.locator('#learningSection>.sectionToggle'));
-    await act(p.locator('#learningPracticeDrills'));
+    await openLearningLab(p,act);
     await act(modal.getByRole('button',{name:'Browse all drills'}));
     await modal.getByRole('searchbox').fill('Lesson '+n);
     await act(modal.locator('.drillResult'));

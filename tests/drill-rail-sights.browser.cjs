@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const a=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright'),fs=require('node:fs');
 const external=process.env.LESSON_TEST_ORIGIN,origin=external||'http://127.0.0.1:8904/';
 const names=['Stroke & Spin','Rail & Escape','Closing & Runouts','Pocket Lines','Flash & Flair','Level-Up Shots'];
@@ -36,9 +37,7 @@ const approx=(x,v)=>Math.abs(x-v)<1e-7;
    await p.waitForFunction(()=>window.billiardsLearningPanel&&window.billiardsMenuReady);
    const modal=p.locator('#drillLessonPreview'),act=l=>touch?l.tap():l.click();
    const open=async()=>{
-    if(!await p.locator('body').evaluate(b=>b.classList.contains('phone-controls-open')))await act(p.locator('#phoneControls'));
-    if(!await p.locator('#learningPracticeDrills').isVisible())await act(p.locator('#learningSection>.sectionToggle'));
-    await act(p.locator('#learningPracticeDrills'));
+    await openLearningLab(p,act);
    };
    await open();
    for(const [i,key] of keys.entries()){

@@ -1,24 +1,14 @@
 /* Main blue tab; distinct player, lesson and navigation groups. */
 #learningBody { min-width:0; }
-#learningBody .learningLab {
- display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;
- width:100%;min-height:53px;margin:0 0 9px;padding:11px 14px;
- border:1px solid #8ddbdc;border-radius:8px;
- background:linear-gradient(112deg,#1b376e 0%,#443a82 38%,#155f6d 72%,#15777b 100%);
- color:#fff7e5;box-shadow:inset 0 1px #e4faff30;
- font:750 18px/1.2 system-ui;text-align:left;cursor:pointer;
-}
-#learningBody .learningLab:hover{filter:brightness(1.16)}
-#learningBody .learningLab:focus-visible,#learningBody .learningAudioGuided>summary:focus-visible{outline:2px solid #92f1da;outline-offset:2px}
-#learningBody .learningLabMark{font:750 24px/1 system-ui;color:#b4ffea}
 #learningBody .learningAudioGuided {
  margin:0;border:1px solid #52758b;border-radius:8px;
  background:#122531;color:#eef8ff;
 }
 #learningBody .learningAudioGuided>summary {
  display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;
- min-height:45px;padding:10px 12px;list-style:none;font:650 14px/1.3 system-ui;cursor:pointer;
+ min-height:45px;padding:10px 12px;border-radius:7px 7px 0 0;list-style:none;font:650 14px/1.3 system-ui;cursor:pointer;
 }
+#learningBody .learningAudioGuided:not([open])>summary{border-radius:7px}
 #learningBody .learningAudioGuided>summary::-webkit-details-marker{display:none}
 #learningBody .learningAudioGuided>summary::after{content:'+';font-weight:750;color:#9ed8f4}
 #learningBody .learningAudioGuided[open]>summary::after{content:'−'}
@@ -103,3 +93,15 @@ body.trainer-workspace #learningBody #bt-guide-pool-root .btg-categories button 
 body.trainer-workspace #learningBody #bt-guide-pool-root .btg-categories button[aria-pressed=true] { background:#347d71; border-color:#a8e5d6; box-shadow:inset 0 -3px #8ed2bf; }
 body.trainer-workspace #learningMiniSlot #bt-guide-pool-root>div>.learningPlayerBox { display:contents!important; }
 body.trainer-workspace #learningMiniSlot .learningPlayerBox>:not(.btg-toolbar) { display:none!important; }
+
+
+/* These are selector tabs inside Audio Guided, not playback actions. */
+body.trainer-workspace #learningBody .learningModes > button,
+body.trainer-workspace #learningBody #bt-guide-pool-root .btg-categories > button,
+body.trainer-workspace #learningBody #bt-guide-pool-root .btg-toolbar > .btg-expansion-tab {
+ background-image:var(--tools-inner-gradient); color:#fff7e5;
+}
+body.trainer-workspace #learningBody .learningModes button[aria-pressed=true],
+body.trainer-workspace #learningBody #bt-guide-pool-root .btg-categories button[aria-pressed=true] {
+ background-image:var(--tools-inner-gradient);
+}

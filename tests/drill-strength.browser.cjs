@@ -1,4 +1,5 @@
 'use strict';
+const openLearningLab=require('./open-learning-lab.cjs');
 const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{chromium}=require('playwright');
 const origin=process.env.LESSON_TEST_ORIGIN||'http://127.0.0.1:8867/';
 const proxy=origin.startsWith('https:')&&process.env.HTTPS_PROXY?new URL(process.env.HTTPS_PROXY):null;
@@ -25,9 +26,7 @@ const proxy=origin.startsWith('https:')&&process.env.HTTPS_PROXY?new URL(process
     await modal.locator('canvas[data-ball-count]').waitFor();
    };
    const menu=async()=>{
-    if(!await p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open')))await act(p.locator('#phoneControls'));
-    if(!await p.locator('#learningPracticeDrills').isVisible())await act(p.locator('#learningSection>.sectionToggle'));
-    await act(p.locator('#learningPracticeDrills'));await act(modal.getByRole('button',{name:'Browse all drills'}));
+    await openLearningLab(p,act);await act(modal.getByRole('button',{name:'Browse all drills'}));
    };
    const leave=async()=>{await act(modal.getByRole('button',{name:'Return to Learning home'}));await act(modal.getByRole('button',{name:'Browse all drills'}));};
    const send=async()=>{await act(modal.getByRole('button',{name:'Send to Trainer Table'}));await modal.waitFor({state:'hidden'});};

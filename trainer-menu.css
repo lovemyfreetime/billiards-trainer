@@ -1,5 +1,5 @@
 /* One visual language for task navigation, subsections and actions. */
-body.trainer-workspace { --menu-blue:#4297e6; --menu-sub:#245575; --menu-line:#4c7893; }
+body.trainer-workspace { --menu-blue:#4297e6; --tools-inner-gradient:linear-gradient(112deg,#1b376e 0%,#443a82 38%,#155f6d 72%,#15777b 100%); --menu-line:#4c7893; }
 #panel .menuIcon { flex:none; width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 #panel .menuHeading { display:flex; flex:1; flex-direction:column; gap:4px; min-width:0; }
 #panel .menuTitle { font-size:15px; line-height:1.25; font-weight:750; }
@@ -14,7 +14,7 @@ body.trainer-workspace #panel > .section > .sectionToggle::after { margin-left:a
 body.trainer-workspace.phone-controls-open #appViewHint { display:none; }
 #panel .menuSubsection { margin:0 0 10px; padding:0; border:1px solid var(--menu-line); border-radius:8px; overflow:hidden; background:#182b3a; }
 #panel .menuSubsection > summary,
-body.trainer-workspace #panel .section .section > .sectionToggle { display:flex; list-style:none; align-items:center; gap:10px; min-height:48px; box-sizing:border-box; padding:10px; background:var(--menu-sub); color:#f2f8fd; cursor:pointer; text-align:left; border:0; }
+body.trainer-workspace #panel .section .section > .sectionToggle { display:flex; list-style:none; align-items:center; gap:10px; min-height:48px; box-sizing:border-box; padding:10px; background:var(--tools-inner-gradient); color:#f2f8fd; cursor:pointer; text-align:left; border:0; }
 #panel .menuSubsection > summary::-webkit-details-marker { display:none; }
 #panel .menuSubsection > summary::after { content:'›'; margin-left:auto; font:600 24px/1 system-ui; transform:rotate(0); }
 #panel .menuSubsection[open] > summary::after { transform:rotate(90deg); }
@@ -24,7 +24,7 @@ body.trainer-workspace #panel .section .section > .sectionToggle { display:flex;
 #panel .section .section > .sectionToggle .menuTitle { font-size:14px; font-weight:700; }
 #panel .menuSubsection > .menuContent,
 #panel .menuSubsection > .sectionBody { padding:10px; }
-#panel .menuSubsection .menuSubsection { --menu-sub:#183c55; background:#122333; border-color:#3e6078; }
+#panel .menuSubsection .menuSubsection { background:#122333; border-color:#3e6078; }
 #panel .menuSubsection .menuSubsection > summary { min-height:46px; }
 #panel .menuSubsection .tableControlGroup,
 #panel .menuSubsection fieldset.featureOptionsGroup { background:transparent; border:0; margin:0; padding:0; min-width:0; }
@@ -119,7 +119,7 @@ body.trainer-workspace.phone-controls-open #phoneDismiss { display:none!importan
 
 #panel #trainerAnnotateGroup { border:0; padding:0; margin:0; background:transparent; }
 #panel #calibrationSection { margin-top:24px; }
-#panel .menuInfo { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:10px; box-sizing:border-box; text-align:left; color:#f2f8fd; background:var(--menu-sub); cursor:pointer; }
+#panel .menuInfo { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:10px; box-sizing:border-box; text-align:left; color:#f2f8fd; background:var(--tools-inner-gradient); cursor:pointer; }
 #panel .menuInfo .menuTitle { font-size:14px; }
 #panel .menuInfo::after { content:'›'; margin-left:auto; font:600 24px/1 system-ui; }
 
@@ -150,3 +150,13 @@ body.trainer-workspace #panel #menuHeaderActions #btg-pool-launchers .btg-launch
 
 /* The centered Trainer wordmark does not reserve a blank row in Tools. */
 body.trainer-workspace #panel .btg-pool-title h1[hidden] { display:none!important; }
+
+
+/* All disclosure and tab headers below the blue Tools sections share one gradient. */
+body.trainer-workspace #panel > .section > .sectionBody :is(summary,.sectionToggle,.advancedToggle,.menuInfo,[role="tab"]) {
+ background-image:var(--tools-inner-gradient);
+ color:#fff7e5;
+}
+body.trainer-workspace #panel > .section > .sectionBody :is(summary,.sectionToggle,.advancedToggle,.menuInfo,[role="tab"]):focus-visible {
+ outline:2px solid #b4ffea; outline-offset:-3px;
+}

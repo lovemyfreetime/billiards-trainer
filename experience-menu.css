@@ -80,3 +80,15 @@ body .experience-menu .experience-minimize {
 .experience-menu .experience-minimize:focus-visible { outline:3px solid #58dbe3; outline-offset:2px; }
 .experience-menu--train .experience-minimize { grid-area:2/1; }
 .experience-menu--train:has(.experience-update) .experience-minimize { grid-area:3/1; }
+
+/* An intentional Learning Lab shortcut, outside the Tools drawer. */
+body .experience-menu--train .experience-learning {
+ grid-column:1/-1; grid-row:-1; pointer-events:auto;
+ box-sizing:border-box; min-height:44px; padding:7px 10px;
+ border:1px solid #8ddbdc; border-radius:8px;
+ background:var(--tools-inner-gradient); color:#fff7e5;
+ font:700 14px/1.2 system-ui; cursor:pointer;
+}
+.experience-menu--train .experience-learning:focus-visible {
+ outline:2px solid #b4ffea; outline-offset:2px;
+}

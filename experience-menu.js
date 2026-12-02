@@ -44,6 +44,13 @@ window.BilliardsExperienceMenu=function({current,beforeNavigate=()=>true}={}){
   a.onclick=e=>{if(beforeNavigate(mode)===false)e.preventDefault();};menu.append(a);
  }
  const minimize=window.BilliardsMakeMinimizeButton(closeMenu);if(minimize)menu.append(minimize);
+ if(current==='train'&&window.BilliardsLearningPanel?.openLab){
+  const lab=document.createElement('button');lab.type='button';lab.id='learningPracticeDrills';
+  lab.className='experience-learning';lab.textContent='Learning Lab';lab.dataset.learningNavigation='1';
+  lab.setAttribute('aria-haspopup','dialog');
+  lab.onclick=()=>{closeMenu();toggle.focus({preventScroll:true});window.BilliardsLearningPanel.openLab();};
+  menu.append(lab);
+ }
  if(current==='zen'&&window.BilliardsAppUpdates?.supported){const update=document.createElement('button');update.type='button';update.className='experience-update';update.textContent='Check for updates';update.onclick=()=>{closeMenu();window.BilliardsAppUpdates.check();};menu.append(update);}
  toggle.onclick=()=>{if(isOpen()){closeMenu();return;}openMenu();const r=toggle.getBoundingClientRect(),v=visualViewport,h=v?.height||innerHeight,w=v?.width||innerWidth;menu.style.left=Math.max(8,Math.min(r.left,w-menu.offsetWidth-8))+'px';const below=r.top<h/2;menu.style.top=Math.max(8,Math.min(below?r.bottom+8:r.top-menu.offsetHeight-8,h-menu.offsetHeight-8))+'px';};
  document.addEventListener('pointerdown',e=>{if(isOpen()&&!wrap.contains(e.target))closeMenu();});
