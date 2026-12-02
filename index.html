@@ -2230,7 +2230,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         return left.length===right.length&&left.every(ball=>right.some(other=>other.id===ball.id&&Math.hypot(ball.x-other.x,ball.y-other.y)<.002));
     }
     function allowBackgroundPlan(state,carriedBreak=false){
-        return (!state.tableType||state.tableType==='pool')&&!isProjector&&!isZenPage&&state.guidanceEnabled&&!state.shot2Enabled&&
+        return !(state.verifiedLab&&state.activeDrillNumber!=null)&&(!state.tableType||state.tableType==='pool')&&!isProjector&&!isZenPage&&state.guidanceEnabled&&!state.shot2Enabled&&
             (!state.angleLock||carriedBreak||isForecastBreak(state))&&!state.bankKick?.mode&&!state.guidanceScratch;
     }
     function isForecastBreak(state){
@@ -2422,7 +2422,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function applyShotGuidance(committing=false){
         if(!guidancePending||animation&&!committing)return;
         guidancePending=false;
-        if(S.tableType!=='pool'||isZenPage||isProjector||!S.guidanceEnabled||S.shot2Enabled||S.angleLock||S.bankKick?.mode||S.guidanceScratch)return;
+        if(S.verifiedLab&&S.activeDrillNumber!=null||S.tableType!=='pool'||isZenPage||isProjector||!S.guidanceEnabled||S.shot2Enabled||S.angleLock||S.bankKick?.mode||S.guidanceScratch)return;
         const plan=window.BilliardsGuidance.suggest({...S,guidanceBreak:isUnplayedRack(),pocketGeometry:pocketModel()});plan.heldAim={...S.freeAim};S.guidancePlan=plan;
         if(plan.aim){S.freeAim={...plan.aim};S.ghostLock=null;S.autoGhostLock=false;}
     }
@@ -3174,6 +3174,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(preserveControls){state.shot2Enabled=false;state.shot2Initialized=false;state.activeShot=1;state.pocketedLog=[];state.bankKick=JSON.parse(JSON.stringify(defaults.bankKick));}
         if(file.kind==='session'&&file.state)Object.assign(state,window.BilliardsLayoutFiles.settings(file.state,defaults));
         state.activeDrillNumber=lessonNumber;
+        state.verifiedLab=false;
         state.lastLayoutName=d.name;state.tableL=d.tableL;state.tableW=d.tableW;state.ballR=d.ballR;
         state.tableType=d.tableType||'pool';state.ballSet=d.ballSet||'classic';state.clothNap=d.clothNap||0;
         if(Number.isFinite(d.muRoll))state.muRoll=d.muRoll;
@@ -3263,6 +3264,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             // Use the same native loader while retaining the current calibration.
             const file=window.BilliardsLayoutFiles.parse(JSON.stringify(scene.file));
             applyTableFile({...file,kind:'layout',state:null,history:[]},false,null,true,scene.drill?scene.lessonNumber:null);
+            S.verifiedLab=scene.verifiedLab===true;
             if(scene.drill){
                 S.annotations=null;
                 runoutView=false;
@@ -3364,7 +3366,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         }
         function lessonFrame(){
             const guides=tableGuidesVisible(),hit=S.preview?.firstBallContact;
-            return {guides,number:S.activeDrillNumber,L:S.tableL,W:S.tableW,R:S.ballR,showTable:S.showTable,busy:!!animation,
+            return {guides,number:S.activeDrillNumber,labShots:S.verifiedLab?runHistory.slice(1).map(s=>s.labShot).filter(Boolean):[],L:S.tableL,W:S.tableW,R:S.ballR,showTable:S.showTable,busy:!!animation,
                 balls:S.balls.filter(b=>b.active&&!b.marker),speed:S.speed,tip:effectiveTipOffsetValues(S.sideSpin,S.follow),hit,
                 nativeTrajectories:guides&&S.showPaths,
                 ends:S.preview?.finalBalls||[],pockets:S.preview?.pocketEvents||[],potted:(S.preview?.pocketEvents||[]).map(e=>e.id),
@@ -11135,6 +11137,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             ...sim.shotMap,breakShot:!!sim.firstBallContact?.objId&&window.BilliardsShotMapPackage.isPackedRack(preShot)
         },{start:captureShotMapLayout(preShot),end:captureShotMapLayout(historyShot)});
         if(mapKey)historyShot.shotMapKey=mapKey;
+        if(S.verifiedLab&&S.activeDrillNumber!=null&&window.BilliardsLabCurriculum)
+            historyShot.labShot=window.BilliardsLabCurriculum.resultOf(sim,S.tableL,S.tableW,preShot.balls);
         runHistory.push(historyShot);
         animation = null;
         updateUI();
@@ -15423,7 +15427,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./guide/learning.js?v=guide-practice-v2"></script>
   <script src="./guide/lesson-practice.js?v=resources-v1"></script>
   <link rel="stylesheet" href="./trainer-learning.css?v=lab-tile-2">
-  <link rel="stylesheet" href="./trainer-drills.css?v=drill-coach-6">
+  <link rel="stylesheet" href="./trainer-drills.css?v=curriculum-1">
   <script src="./trainer-drill-scenes.js?v=sphere-scale-1"></script>
   <script src="./trainer-drill-geometry.js?v=1"></script>
   <script src="./trainer-drill-editorial.js?v=1"></script>
@@ -15435,8 +15439,9 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
   <script src="./trainer-drill-strokes.js?v=2"></script>
   <script src="./trainer-drill-rewrite.js?v=carom-copy-1"></script>
   <script src="./trainer-drill-lessons.js?v=carom-copy-1"></script>
-  <script src="./trainer-drill-coach.js?v=11"></script>
-  <script src="./trainer-drills.js?v=drill-coach-11"></script>
+  <script src="./trainer-lab-curriculum.js?v=1"></script>
+  <script src="./trainer-drill-coach.js?v=curriculum-1"></script>
+  <script src="./trainer-drills.js?v=curriculum-1"></script>
   <script src="./trainer-learning.js?v=lab-tile-2"></script>
   <script src="./guide/pool-integration.js?v=toolbar-1"></script>
   <script src="./guide/analyze-integration.js?v=completion-tour-v25"></script>

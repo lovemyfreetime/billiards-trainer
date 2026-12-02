@@ -79,10 +79,10 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     await act(top);await act(toolsLab);await dialog.waitFor();
     a(!await shortcut.isVisible()&&await dialog.isVisible());
     await act(dialog.getByRole('button',{name:'Browse all drills'}));
-    await dialog.getByRole('searchbox').fill('#1183');await act(dialog.locator('.drillResult'));
-    await dialog.locator('canvas[data-ball-count="7"]').waitFor();
+    await dialog.getByRole('searchbox').fill('#205');await act(dialog.locator('.drillResult'));
+    await dialog.locator('canvas[data-ball-count="3"]').waitFor();
     await act(dialog.getByRole('button',{name:'Send to Trainer Table'}));await dialog.waitFor({state:'hidden'});
-    a.equal(await p.evaluate(()=>billiardsTourBridge.lessonFrame().number),1183);
+    a.equal(await p.evaluate(()=>billiardsTourBridge.lessonFrame().number),205);
     a.equal(await p.evaluate(()=>Billiards3D.active),view==='3d');
     a(!await isToolsOpen());
     await act(experience);a(await shortcut.isVisible());a.equal(await image(shortcut),gradient);

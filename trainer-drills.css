@@ -205,3 +205,5 @@
  .drillCoachClose { font-size:16px }
  .drillCoachDetails { max-height:min(31vh,170px) }
 }
+
+.drillCoachProgress{margin:0;padding:.3rem .65rem;background:#101f29;color:#d6f4f2;font-size:.77rem;line-height:1.32}.drillCoachProgress[hidden]{display:none}.drillLessonSteps{margin:.5rem 0;padding-inline-start:1.4rem}.drillLessonSteps:empty{display:none}.drillLessonSteps li{margin-block:.28rem}

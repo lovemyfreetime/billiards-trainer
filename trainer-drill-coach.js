@@ -1,10 +1,11 @@
 (function(root){
 'use strict';
-const colors={route:'#69f2dc',target:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff',finish:'#8afdf5',objectFinish:'#ffcc80',next:'#dcddfa',example:'#c7a6fb',landing:'#d5a9ff',objectZone:'#edaf68',scratch:'#f48488',placement:'#63d8b7',lane:'#8bcfff',reference:'#ffeab1',setup:'#d7e3ed',hazard:'#ff9c9b'};
+const colors={route:'#69f2dc',target:'#ffd067',pocketMark:'#ffd067',leave:'#d5a9ff',contact:'#ffb7ab',rail:'#9bc4ff',finish:'#8afdf5',objectFinish:'#ffcc80',next:'#dcddfa',example:'#c7a6fb',landing:'#d5a9ff',objectZone:'#edaf68',scratch:'#f48488',placement:'#63d8b7',lane:'#8bcfff',reference:'#ffeab1',setup:'#d7e3ed',hazard:'#ff9c9b'};
 const stage=document.getElementById('stageWrap');
 if(!stage)return;
 let lesson,layout,actions,startIndex=0,expanded=false,aids=true,loadingStart=false,placing=false;
 let layer,paint,panel,detail,heading,next,minimize,reset,aidsButton,returnButton,nextLesson,metrics,tip,rows,guideKey,guideText,meter,placeButton,placeStatus,respot;
+let sequenceLabel,sequenceState=null,sequenceKey='';
 let clothKey='',planKey='',planned=[],redrawScheduled=false;
 function redrawAids(){
  if(!root.billiardsTourBridge?.redrawLessonAids||redrawScheduled)return;
@@ -84,14 +85,23 @@ function build(){
  });respot.hidden=true;
  controls.append(reset,aidsButton,placeButton,respot,nextLesson);
  detail.append(rows,stroke,meter,controls,placeStatus,guideKey);
- panel.append(header,detail);layer.append(paint,panel);stage.append(layer);
+ sequenceLabel=el('p','drillCoachProgress');sequenceLabel.setAttribute('role','status');sequenceLabel.hidden=true;
+ panel.append(header,sequenceLabel,detail);layer.append(paint,panel);stage.append(layer);
  document.addEventListener('pointerdown',dismissOutside,true);
  document.addEventListener('keydown',event=>{if(placing&&event.key==='Escape'){setPlacement(false);event.stopImmediatePropagation();event.preventDefault();}},true);
 }
 function refreshCopy(){
- const rewrite=lesson.rewritten;
+ const rewrite=lesson.rewritten,step=sequenceState?.stage;
  heading.textContent='#'+lesson.number+' · '+(rewrite?.title||lesson.title);
- const copy=rewrite?[['Shot',rewrite.shot],['Coach',rewrite.coach]]:[['Focus',lesson.focus],['What',lesson.what],['How',lesson.how],['Why',lesson.why],['Try this',lesson.hint],...(lesson.proTip?[['Pro Tips',lesson.proTip]]:[])];
+ const copy=rewrite?[['Shot',step?.instruction||rewrite.shot],...(step?[['Pass',step.score]]:[]),['Coach',rewrite.coach]]:[['Focus',lesson.focus],['What',lesson.what],['How',lesson.how],['Why',lesson.why],['Try this',lesson.hint],...(lesson.proTip?[['Pro Tips',lesson.proTip]]:[])];
+ if(lesson.curriculum){
+  const guideTextBody='Gold shows the object-ball route and target pocket. Cyan shows the cue-ball route. Blue circles mark cushion contacts. Purple shading is the finish zone. Example routes appear on the matching reference layout.';
+  guideKey.hidden=false;guideKey.open=false;guideText.replaceChildren(el('p','',guideTextBody));
+  rows.replaceChildren(...copy.map(([title,body])=>{const row=el('p');row.append(el('b','',title+' · '),document.createTextNode(body));return row;}));
+  updateTip(sequenceState?.reference&&step?{...step.stroke,caption:'Example stroke verified from this position.'}:null);
+  if(!sequenceState?.reference){metrics.textContent=sequenceState?.done?'Reset this start to practice it again.':'Use the marks from your actual leave.';}
+  meter.hidden=true;return;
+ }
  const markers=[...new Set(lesson.guides.filter(g=>g.shape==='label').map(g=>g.text))];
  if(lesson.guides.some(g=>g.shape==='zone'&&g.role==='leave'))markers.push('Purple shading shows the cue-ball leave zone.');
  if(lesson.ballInHand)copy.push(['Ball in hand','The white ball starts in a suggested spot. Use Place cue ball to choose your own start without moving the object balls.']);
@@ -123,15 +133,15 @@ function load(index){
  loadingStart=true;
  try{start=actions.load(index);}finally{loadingStart=false;}
  if(!start)return;
- setPlacement(false);lesson=start.lesson;layout=start.layout;startIndex=index;planKey=clothKey='';refreshCopy();draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();
+ setPlacement(false);lesson=start.lesson;layout=start.layout;startIndex=index;sequenceState=null;sequenceKey=planKey=clothKey='';if(!lesson.curriculum)refreshCopy();draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();
 }
 function open(coach,initial,positions={}){
  build();setPlacement(false);lesson=coach;layout=initial;actions=positions;expanded=false;aids=true;
- startIndex=positions.index||0;clothKey=planKey='';refreshCopy();draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();
+ startIndex=positions.index||0;sequenceState=null;sequenceKey=clothKey=planKey='';if(!lesson.curriculum)refreshCopy();draw();redrawAids();root.Billiards3D?.refreshLessonAids?.();
 }
 function close(){
  const wasOpen=!!lesson;
- setPlacement(false);lesson=null;layout=null;actions=null;expanded=false;clothKey=planKey='';planned=[];
+ setPlacement(false);lesson=null;layout=null;actions=null;expanded=false;sequenceState=null;sequenceKey=clothKey=planKey='';planned=[];
  if(layer)layer.hidden=true;
  if(wasOpen){redrawAids();root.Billiards3D?.refreshLessonAids?.();}
 }
@@ -147,19 +157,35 @@ function updateTip(r){
  c.strokeStyle='#77939e';c.lineWidth=1.5;c.beginPath();c.moveTo(10,40);c.lineTo(70,40);c.moveTo(40,10);c.lineTo(40,70);c.stroke();
  c.fillStyle='#ac266e';c.beginPath();c.arc(40+35*sideR,40-35*followR,6,0,2*Math.PI);c.fill();
 }
+function syncSequence(f){
+ sequenceLabel.hidden=!lesson.curriculum;
+ if(!lesson.curriculum)return;
+ const start=lesson.curriculum;
+ const status=root.BilliardsLabCurriculum.progress(start,f.labShots);
+ const stage=start.steps[status.step];
+ const reference=!!stage&&f.balls.length===stage.from.length&&stage.from.every(([id,x,y])=>
+  f.balls.some(b=>b.id===id&&Math.hypot(b.x-x*f.L,b.y-y*f.W)<.004));
+ const key=JSON.stringify([status.step,status.error,status.done,reference]);
+ if(key===sequenceKey)return;
+ sequenceKey=key;sequenceState={...status,stage,reference};clothKey='';
+ const name=start.steps.length>1?'Shot '+(status.step+1)+' / '+start.steps.length+' · ':'';
+ sequenceLabel.textContent=status.done?'Complete · all goals met':status.error?name+status.error+' Undo or reset to retry.':name+stage.instruction;
+ refreshCopy();
+}
 function draw(){
  // Loading a grouped start redraws the table synchronously. Its original
  // lesson ID changes before this panel receives the new coaching copy.
  if(!lesson||!layer||loadingStart)return;
  const f=root.billiardsTourBridge?.lessonFrame?.();
  if(!f||f.number!==lesson.number){close();return;}
+ syncSequence(f);
  const flat=!root.Billiards3D?.active;
  layer.hidden=false;paint.hidden=!flat||!f.guides||!aids||f.busy||!f.showTable;detail.hidden=!expanded;minimize.hidden=!expanded;
  heading.setAttribute('aria-expanded',String(expanded));panel.dataset.expanded=String(expanded);
  next.hidden=actions.count<2;returnButton.hidden=!actions.onReturn;nextLesson.hidden=!actions.onNext;
  next.disabled=reset.disabled=placeButton.disabled=respot.disabled=returnButton.disabled=nextLesson.disabled=f.busy;
  respot.hidden=!lesson.respot;
- placeButton.hidden=!lesson.ballInHand;
+ placeButton.hidden=!lesson.ballInHand||!!sequenceState?.step||!!sequenceState?.error;
  if(f.busy&&placing)setPlacement(false);
  if(!next.hidden){
   next.textContent='Position '+(startIndex+1)+' / '+actions.count+' ›';
@@ -182,9 +208,10 @@ function paintCloth(canvas){
  if(!lesson||!layout||loadingStart)return {visible:false};
  const f=root.billiardsTourBridge?.lessonFrame?.();
  if(!f||f.number!==lesson.number||!f.guides||!aids||f.busy||!f.showTable)return {visible:false};
+ syncSequence(f);
  // World coordinates are independent of camera angle. Reuse the cloth paint
  // while orbiting until aim, ball positions or the active shot changes.
- const key=JSON.stringify([f.number,startIndex,f.L,f.W,f.R,f.balls.map(b=>[b.id,b.x,b.y]),f.nativeTrajectories,f.paths,f.hit,f.rails,f.ends,f.potted,f.pockets]);
+ const key=JSON.stringify([f.number,startIndex,f.L,f.W,f.R,f.balls.map(b=>[b.id,b.x,b.y]),f.nativeTrajectories,f.paths,f.hit,f.rails,f.ends,f.potted,f.pockets,sequenceKey]);
  if(key===clothKey)return {visible:true,changed:false};
  clothKey=key;
  const w=1440,h=Math.round(w*f.W/f.L);
@@ -222,16 +249,28 @@ function paintGuides(c,f,p,flat){
   Math.hypot(a.x*f.L/layout.tableL-b.x,a.y*f.W/layout.tableW-b.y)<f.R*.5));
  c.save();if(fullCloth){chain(poly,true);c.clip();}
  c.lineJoin='round';c.lineCap='round';
- const shown=lesson.guides.filter(g=>sameStart||g.role==='leave'||g.role==='placement'||g.role==='lane'||g.role==='landing'||g.role==='objectZone'||g.role==='example');
  const V=root.BilliardsDrillVisuals;
+ const shown=lesson.guides.filter(g=>sameStart||g.role==='leave'||g.role==='placement'||g.role==='lane'||g.role==='landing'||g.role==='objectZone'||g.role==='example');
  const key=JSON.stringify([lesson.number,startIndex,sameStart,f.L,f.W,f.R,f.balls.map(b=>[b.id,b.x,b.y]),
   lesson.intent?.mode==='rail'&&f.rails.find(r=>r.id===0)]);
- if(key!==planKey){planKey=key;planned=V.teaching(lesson,f,{sameStart,authored:shown});}
- const instructional=[...shown.filter(g=>g.shape!=='label'),...planned];
- const liveGuides=V.build({...lesson,guides:instructional},f).filter(g=>
-  (!planned.some(q=>q.role==='example')||g.role!=='example')&&
-  (!planned.some(q=>q.role==='next')||g.role!=='next')&&
-  (!instructional.some(q=>q.role==='target'||q.role==='route')||g.role!=='setup'));
+ let instructional,liveGuides;
+ if(lesson.curriculum){
+  const active=sequenceState?.stage;
+  instructional=sequenceState?.done||sequenceState?.error?[]:(active?.guides||[]).filter(g=>
+   sequenceState.reference||g.shape==='zone'||g.role==='pocketMark');
+  if(!sequenceState?.reference&&!sequenceState?.error&&active?.rule.hit!=null){
+   const b=f.balls.find(x=>x.id===active.rule.hit);
+   if(b)instructional.push({shape:'focus',role:'target',points:[[b.x/f.L,b.y/f.W]],radius:.017});
+  }
+  liveGuides=[];
+ }else{
+  if(key!==planKey){planKey=key;planned=V.teaching(lesson,f,{sameStart,authored:shown});}
+  instructional=[...shown.filter(g=>g.shape!=='label'),...planned];
+  liveGuides=V.build({...lesson,guides:instructional},f).filter(g=>
+   (!planned.some(q=>q.role==='example')||g.role!=='example')&&
+   (!planned.some(q=>q.role==='next')||g.role!=='next')&&
+   (!instructional.some(q=>q.role==='target'||q.role==='route')||g.role!=='setup'));
+ }
  const outline='#071b22',shortColor=(g,color)=>g.example?color+'d0':color;
  const dot=(q,r,color)=>{c.setLineDash([]);c.fillStyle=color;c.beginPath();c.arc(q.x,q.y,r,0,2*Math.PI);c.fill();};
  const polygon=(q,r,n,angle=0)=>Array.from({length:n},(_,i)=>({x:q.x+r*Math.cos(angle+i*2*Math.PI/n),y:q.y+r*Math.sin(angle+i*2*Math.PI/n)}));
@@ -349,6 +388,7 @@ function paintGuides(c,f,p,flat){
   if(pick!==undefined)arrow(pts[pick-1],pts[pick],color,false);
   else arrow(pts[0],pts.at(-1),color,false);
  };
+ if(!lesson.curriculum){
  if(!instructional.some(g=>g.role==='route'&&/arrow/i.test(g.shape)))live(0,colors.route);
  if(f.hit&&!instructional.some(g=>g.role==='target'&&/arrow/i.test(g.shape)))live(f.hit.objId,colors.target);
  const rail=f.rails.find(e=>e.id===(lesson.bank?lesson.target:0))||f.rails[0];
@@ -372,6 +412,7 @@ function paintGuides(c,f,p,flat){
   }
   const dot=p(hit.cuePos.x+f.R*hit.normal.x,hit.cuePos.y+f.R*hit.normal.y);
   if(dot)ring(dot,4,colors.contact);
+ }
  }
  c.restore();
  // Only the flat display needs a mask; the 3D scene hides paint behind geometry.
