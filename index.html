@@ -2344,7 +2344,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             if(!step?.done&&!failed){job.limitReached=true;scan.return();}
             job.pending=false;
             if(playing){window.dispatchEvent(new Event('billiards:runout'));return;}
-            if(!job.safety&&(automatic||job.applyWhenReady)&&S.guidanceEnabled&&job.shots.length){useRunout();return;}
+            if(!job.safety&&(automatic||job.applyWhenReady)&&S.guidanceEnabled&&job.shots.length){useRunout(false,{keepStroke:true});return;}
             draw();
             window.dispatchEvent(new Event('billiards:runout'));
         };
@@ -2374,11 +2374,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(!cached)scheduleRunout(start,depth,job,false);
         window.dispatchEvent(new Event('billiards:runout'));
     }
-    function useRunout(alternative=false){
+    function useRunout(alternative=false,{keepStroke=false}={}){
         const job=runoutStatus(),[shot,...rest]=alternative?[job.alternative]:job.shots;
         if(animation||job.continuation||!shot)return false;
         beginActionUndo();
-        Object.assign(S,shot.controls,{ghostLock:null,autoGhostLock:false,guidancePlan:null});
+        const stroke=keepStroke?{speed:S.speed,follow:S.follow,sideSpin:S.sideSpin}:null;
+        Object.assign(S,shot.controls,stroke,{ghostLock:null,autoGhostLock:false,guidancePlan:null});
         guidancePending=false;
         refreshPreview();updateUI();saveState();finishActionUndo();
         runoutJob={source:S.preview,continuation:true,pending:false,shots:rest};
@@ -10999,8 +11000,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if (!sim.frames.length)
             return;
         // If Shot 2 is currently visible, preserve the complete teaching setup
-        // before Shot 1 is committed.  At the end of the animation this Shot 2 plan
-        // becomes the new Shot 1, while Shot 2 itself is hidden.
+        // before Shot 1 is committed. At the end of the animation, hand off its
+        // aim and hide Shot 2. The next stroke always starts neutral.
         const shot2Handoff = S.shot2Enabled ? JSON.parse(JSON.stringify(ensureShot2())) : null;
         const nextRunout=animation?.nextRunout;
         const savedPlan=runoutJob?.source===S.preview?runoutJob:null,plannedLeave=S.preview?.finalBalls;
@@ -11068,7 +11069,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         }
         if (shot2Handoff) {
             // Shot 1 has already been moved to its ACTUAL final resting position above.
-            // Consume the visible Shot 2 planner now: its stroke/aim becomes the new
+            // Consume the visible Shot 2 planner now: its aim becomes the new
             // Shot 1 setup, but the separate CB2 marker is removed from the table.
             const cb = S.balls.find(b => b.id === 0);
             // Preserve Shot 2's AIM DIRECTION, not its absolute free-aim coordinate.
@@ -11084,11 +11085,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             else {
                 S.freeAim = Object.assign({}, shot2Handoff.freeAim);
             }
-            // Promote Shot 2's planned stroke settings to the single visible Shot 1.
             if(cb&&shot2Handoff.orientation)cb.orientation=shot2Handoff.orientation.slice();
-            S.speed = shot2Handoff.speed;
-            S.follow = shot2Handoff.follow;
-            S.sideSpin = shot2Handoff.sideSpin;
             S.cueElevationDeg = shot2Handoff.cueElevationDeg;
             S.angleLock = !!shot2Handoff.angleLock;
             // Shot 2 has now been CONSUMED. Hide it and clear its planner state so the
@@ -11115,12 +11112,11 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             };
         }
         else {
-            // Normal single-shot play retains the established neutral teaching default.
-            S.speed = 1.50;
-            S.follow = 0;
-            S.sideSpin = 0;
             if (!S.airbornePhysics || !S.jumpModeLocked) S.cueElevationDeg = PHYSICS_MODEL.defaultCueElevationDeg;
         }
+        S.speed = 1.50;
+        S.follow = 0;
+        S.sideSpin = 0;
         if (S.airbornePhysics && !S.jumpModeLocked) {
             S.airbornePhysics = false;
             S.cueElevationDeg = PHYSICS_MODEL.defaultCueElevationDeg;
@@ -11154,11 +11150,11 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             const backgroundDepth=backgroundMatches?Math.max(nextRunout.shots.length,nextRunout.nextShots?.length||0):0;
             if(autoApply&&continuationMatches&&savedPlan.shots.length>=backgroundDepth){
                 runoutJob={source:S.preview,continuation:false,pending:false,shots:savedPlan.shots};
-                useRunout();
+                useRunout(false,{keepStroke:true});
             }else if(backgroundMatches){
                 Object.assign(nextRunout,{source:S.preview,continuation:false,applyWhenReady:autoApply});runoutJob=nextRunout;
                 if((nextRunout.nextShots?.length||0)>nextRunout.shots.length)nextRunout.shots=nextRunout.nextShots;
-                if(autoApply&&!nextRunout.pending&&!nextRunout.safety&&nextRunout.shots.length)useRunout();
+                if(autoApply&&!nextRunout.pending&&!nextRunout.safety&&nextRunout.shots.length)useRunout(false,{keepStroke:true});
                 else window.dispatchEvent(new Event('billiards:runout'));
             }else if(remainingObjectBalls<=6)requestRunout(false,true);
         }
