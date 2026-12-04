@@ -108,13 +108,19 @@ const origin='http://127.0.0.1:8962';
    if(platform==='Web'){
     const chance=p.locator('#showPocketChances');
     await chance.evaluate(e=>e.click());
-    await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.billiardsMenuReady);assert(await chance.isChecked());
+    const reloadTrainer=async()=>{
+     // A software-rendered 3D Web reload can exceed the interaction timeout
+     // on a shared runner. Keep the separate Trainer-ready assertion below.
+     await p.reload({waitUntil:'domcontentloaded',timeout:45000});
+     await p.waitForFunction(()=>window.billiardsMenuReady);
+    };
+    await reloadTrainer();assert(await chance.isChecked());
     await chance.evaluate(e=>e.click());
     const old=await p.evaluate(()=>{const f=billiardsTourBridge.exportFile();f.kind='session';f.state={...billiardsTourBridge.capture().state,showPocketChances:true};return f;});
     await p.locator('#trainerLayoutFileInput').setInputFiles({name:'old.billiards.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(old))});
     await p.waitForFunction(()=>document.getElementById('toast')?.textContent.includes('Session resumed'));
     assert.equal(await chance.isChecked(),false,'opening an earlier session must not re-enable chances');
-    await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.billiardsMenuReady);assert.equal(await chance.isChecked(),false);
+    await reloadTrainer();assert.equal(await chance.isChecked(),false);
    }
    if(platform==='Windows'){
     await p.evaluate(()=>trainerAppInfo.click());
