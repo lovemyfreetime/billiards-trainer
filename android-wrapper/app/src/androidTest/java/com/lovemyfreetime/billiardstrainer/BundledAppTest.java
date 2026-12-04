@@ -38,6 +38,17 @@ public class BundledAppTest {
         waitFor("location.href==="+org.json.JSONObject.quote(url)+"&&document.readyState==='complete'&&window.BilliardsBundledAndroid&&document.querySelector("+org.json.JSONObject.quote(selector)+")",25);
         System.out.println("ANDROID LOCAL "+path+": "+(SystemClock.elapsedRealtime()-start)+" ms");
     }
+    @Test public void trainerInviteOpensAnInstalledTable()throws Exception {
+        org.junit.Assume.assumeTrue(CuePlayInviteRoute.SITE.equals(BuildConfig.APP_URL));
+        Intent invite=new Intent(Intent.ACTION_VIEW,
+            Uri.parse("billiardstrainer://cue-play/Abcdef_1234567890-ZxYQ.nearby-v1"),
+            InstrumentationRegistry.getInstrumentation().getTargetContext(),MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(invite)){
+            scenario.onActivity(a->activity=a);
+            waitFor("window.BilliardsBundledAndroid&&location.pathname.endsWith('/index.html')&&new URLSearchParams(location.search).get('train')==='1'&&window.billiardsMenuReady",35);
+        }
+    }
     @Test public void completeAppWithoutInternetAndLegacyCacheMigration()throws Exception {
         // A local network may remain connected; public web access must fail.
         HttpURLConnection probe=(HttpURLConnection)new URL("https://example.com/").openConnection();

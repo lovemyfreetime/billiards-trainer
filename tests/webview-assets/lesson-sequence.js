@@ -7,6 +7,13 @@
  function check(value,message){if(!value)throw Error(message)}
  async function until(predicate,message,timeout=20000){const end=performance.now()+timeout;while(performance.now()<end){if(predicate())return;await sleep(25)}throw Error(message)}
  async function playing(id){await until(()=>media.some(a=>a.dataset.topic===id&&!a.paused&&!a.ended&&a.currentTime>0),'Missing narration '+id);return media.find(a=>a.dataset.topic===id&&!a.paused)}
+ function optInAndPlay(){
+  const scope='#bt-guide-pool-root ',auto=document.querySelector(scope+'[data-action="A"]'),guide=window.billiardsPoolGuide;
+  check(auto&&auto.getAttribute('aria-pressed')===String(guide.getState().autoplay),'Autoplay control is not synchronized');
+  if(!guide.getState().autoplay)auto.click();
+  check(guide.getState().autoplay,'Autoplay did not enable for sequence test');
+  if(guide.getPlaybackState().paused)document.querySelector(scope+'[data-action="play-pause"]').click();
+ }
  window.runLessonSequence=async({category=null,quickStartOnly=false}={})=>{
   if(result.status==='running')throw Error('A lesson sequence check is already running');
   result.status='running';result.phase=category?'guide/'+category:quickStartOnly?'quick-start':'all';
@@ -26,7 +33,7 @@
     result.phase='guide/'+selectedCategory;check(ids.length===counts[categoryIndex],'Incomplete '+selectedCategory);
     if(categoryIndex)guide.openCategory(selectedCategory);else guide.openGuide();
     const resources=selectedCategory==='more';
-    if(!resources)check(document.querySelector('#bt-guide-pool-root [data-action="A"]').textContent==='Auto On','Old Auto toolbar');
+    if(!resources)optInAndPlay();
     else document.querySelector('#bt-guide-pool-root [data-action="Replay introduction"]').click();
     const options=resources?[...document.querySelectorAll('.btg-resource-card')].map(o=>o.dataset.resourceId):[...document.querySelectorAll('#bt-guide-pool-root select option')].map(o=>o.value).filter(Boolean);
     check(JSON.stringify(options)===JSON.stringify(ids),'Display order differs in '+selectedCategory);
@@ -53,7 +60,7 @@
    check(JSON.stringify(ended)===JSON.stringify(expected),'Guide skipped or repeated a recording');
    if(category){result.status='passed';result.progress=category+' complete';return;}
    result.phase='quick-start';result.quickStart=0;
-   ended.length=0;billiardsGetStartedTour.start();const steps=billiardsGetStartedTour.steps;
+   ended.length=0;billiardsGetStartedTour.start();optInAndPlay();const steps=billiardsGetStartedTour.steps;
    for(let i=0;i<steps.length;i++){
     const step=steps[i];result.progress=step.topicId;const audio=await playing(step.topicId);
     check(billiardsGetStartedTour.getState().index===i,'Wrong practice index');
