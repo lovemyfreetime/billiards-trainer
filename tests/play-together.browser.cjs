@@ -1,13 +1,14 @@
 'use strict';
 const {chromium}=require('playwright'),{wsServer}=require('playwright-core/lib/utilsBundle');
-const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),E=require('../play-engine');
+const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process'),E=require('../play-engine');
 const root=path.resolve(__dirname,'..');
 const mimes={'.css':'text/css','.js':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp'};
 function transport(){
+ const comparison=process.env.CUE_PLAY_COMPARE_VERSION,overrides=new Map(comparison?['app-display.js','live-session-ui.js','live-session.css','live-together-ui.js','live-together-providers.js','play-mode.js'].map(f=>[f,execFileSync('git',['show',comparison+':'+f],{cwd:root})]):[]);
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost'),file=path.resolve(root,'.'+url.pathname+(url.pathname.endsWith('/')?'index.html':''));
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
-  res.setHeader('Content-Type',mimes[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
+  res.setHeader('Content-Type',mimes[path.extname(file)]||'application/octet-stream');const old=overrides.get(path.relative(root,file));if(old)res.end(old);else fs.createReadStream(file).pipe(res);
  });
  const relays={};
  for(const name of ['primary','backup'])relays[name]={s:new wsServer({noServer:true}),up:true,c:0};
@@ -40,8 +41,11 @@ async function main(){
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-features=WebRtcHideLocalIpsWithMdns']});
   const errors=[],virtual=new Map();
   async function device(i,saved,direct=false){
-   const ctx=await browser.newContext({viewport:i%2?{width:920,height:550}:{width:780,height:460},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+   const ctx=await browser.newContext({viewport:i===0?{width:844,height:390}:i%2?{width:920,height:550}:{width:780,height:460},isMobile:true,hasTouch:true,serviceWorkers:'block'});
    await ctx.addInitScript(({saved,direct})=>{
+    window.cueFullscreenRequests=0;
+    const enter=Element.prototype.requestFullscreen;
+    if(enter)Element.prototype.requestFullscreen=function(...args){window.cueFullscreenRequests++;return enter.apply(this,args);};
     if(!direct)window.RTCPeerConnection=undefined;
     else window.BILLIARDS_TOGETHER_CONFIG={iceServers:[]};
     window.BILLIARDS_TOGETHER_LOCAL_PROVIDER=(name,params)=>{
@@ -97,10 +101,19 @@ async function main(){
    await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
    await p.locator('#startFullRack').evaluate(e=>e.click());
    assert.equal(await p.locator('.cue-play-session').isVisible(),false,'solo has no reserved status banner');
+   const before=await p.locator('#stageWrap').boundingBox();
+   const fullscreen=await p.evaluate(()=>window.cueFullscreenRequests);
    await btn(p,'Open Cue Play').click();
    await btn(p,mode==='match'?'Play a Match':'Start a Lesson').click();
+   if(!process.env.CUE_PLAY_COMPARE_VERSION){
+    assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'Cue Play taps do not request fullscreen');
+    assert.deepEqual(await p.locator('#stageWrap').boundingBox(),before,'Cue Play opens without resizing the Trainer');
+    assert.equal(await p.locator('.cue-play-panel').evaluate(e=>getComputedStyle(e,'::backdrop').backgroundColor),'rgba(6, 17, 22, 0.2)');
+    assert.equal(await p.locator('#appViewHint').isVisible(),false,'the unrelated fullscreen hint stays out of Cue Play');
+   }
    if(mode==='match')await p.getByLabel('Players').selectOption(String(count));
    await btn(p,'Create Invite').click();
+   if(!process.env.CUE_PLAY_COMPARE_VERSION)assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'creating an invite does not request fullscreen');
    return invite(p);
   }
   async function invite(p){
@@ -122,6 +135,17 @@ async function main(){
    await btn(p,what).click();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_LAYOUT_ONLY==='1'){
+   const h=await device(0);
+   await start(h,'match');
+   const layouts=async()=>h.evaluate(()=>['stageWrap','phoneAimRail','phoneSpeedRail','phoneActions'].map(id=>{
+    const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];
+   }));
+   const during=await layouts();
+   await back(h);assert.deepEqual(await layouts(),during,'closing an invite does not move the table or sliders');
+   console.log('PASS: 844×390 landscape, fitted Cue Play, no fullscreen request, no table or slider movement.');
+   return;
+  }
   if(process.env.BTG_DIRECT_ONLY!=='1'){
   const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
   const url=await start(h,'match',4);
@@ -134,7 +158,10 @@ async function main(){
   await b.locator('#table3DToggle').evaluate(e=>e.click());
   await activeBar(b).getByText('3D · Match · Player 1 to shoot',{exact:true}).waitFor();
   await h.locator('#animate').evaluate(e=>e.click());
-  try{await Promise.all([h,b,c,d].map(p=>seq(p,'shot')));}catch(e){console.log('shot debug',await session(h),await h.locator('.cue-play-session-details').textContent(),errors);throw e;}
+  try{await Promise.all([h,b,c,d].map(p=>seq(p,'shot')));}catch(e){
+   const log=await Promise.all([h,b,c,d].map(async p=>({ops:(await session(p))?.list.map(x=>JSON.parse(x.proposal.m).op.type),status:await p.locator('.cue-play-session-details').textContent()})));
+   console.log('shot debug',JSON.stringify({log,errors}));throw e;
+  }
   await activeBar(b).getByText('3D · Match · Your shot',{exact:true}).waitFor();
   const finished=(await session(h)).confirmed;
   for(const p of [b,c,d])assert.deepEqual((await session(p)).confirmed,finished);

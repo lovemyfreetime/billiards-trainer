@@ -63,13 +63,13 @@ function firebase(o,params){
  async function connect(){
   if(closed)return;
   controller=new AbortController();const ac=controller;
+  const initial=setTimeout(()=>ac.abort(),9500);
   // A browser refreshes its short-lived guest token without prompting again.
   try{
    const {url,a}=await reqAuth('/mail');
    if(closed||ac.signal.aborted)return;
    const response=await fetch(url,{headers:{Accept:'text/event-stream'},cache:'no-store',signal:AbortSignal.any([ac.signal,AbortSignal.timeout(65*60*1000)])});
    if(!response.ok||!response.body)throw Error('Primary connection unavailable.');
-   delay=700;up(true);
    clearTimeout(refresh);refresh=setTimeout(()=>ac.abort(),Math.max(5000,a.expires-Date.now()-100000));
    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';
    for(;;){
@@ -81,10 +81,15 @@ function firebase(o,params){
      if(event==='cancel'||event==='auth_revoked')throw Error('The primary connection closed.');
      if(!['put','patch'].includes(event))continue;
      const payload=evt.split('\n').filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trim()).join('\n');
-     if(payload)readAll(JSON.parse(payload).data);
+     if(payload){
+      const data=JSON.parse(payload).data;
+      // HTTP headers alone do not prove the room's event stream is flowing.
+      if(!ready){clearTimeout(initial);delay=700;up(true);}
+      readAll(data);
+     }
     }
    }
-  }catch{}finally{if(controller===ac&&!closed){clearTimeout(refresh);up(false);later();}}
+  }catch{}finally{clearTimeout(initial);if(controller===ac&&!closed){clearTimeout(refresh);up(false);later();}}
  }
  return {start:connect,ready:()=>ready,
   async send(value){

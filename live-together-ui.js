@@ -139,8 +139,10 @@ async function open(args){
 function mount(adapter,target){
  if(!target||!enabled())return;
  bridge=adapter;dialog=U.panel('Cue Play');
+ dialog.d.classList.add('cue-play-panel');
  S?.mount({takeControl(turn){const cp=bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);}});
  const launch=U.button('Cue Play',home);launch.id='trainerLiveTogether';
+ launch.dataset.cuePlayLaunch='';
  launch.setAttribute('aria-label','Open Cue Play');launch.className='trainer-live-launch';target.append(launch);
  const place=()=>{if(root.BilliardsCueArtwork){launch.innerHTML=root.BilliardsCueArtwork();launch.classList.add('cue-play-icon-only');}launch.title='Cue Play';document.getElementById('workspaceTopActions')?.prepend(launch);};
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',place,{once:true});else place();

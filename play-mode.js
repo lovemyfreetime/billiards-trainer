@@ -90,6 +90,7 @@ function init(){
  function tournamentLink(){const a=text('a','Tournament Play','play-tournament-link');a.href='./tournament.html';return a;}
  function cuePlayButton(returnTo=closeDialog){
   const b=button('Cue Play',()=>openCuePlay(returnTo),'play-cue-play');
+  b.dataset.cuePlayLaunch='';
   if(window.BilliardsCueArtwork){
    const mark=text('span','','play-cue-badge');mark.setAttribute('aria-hidden','true');mark.innerHTML=window.BilliardsCueArtwork();b.prepend(mark);
   }

@@ -1,5 +1,7 @@
 .live-session-panel{box-sizing:border-box;width:min(32rem,94vw);max-height:88dvh;overflow:auto;padding:1rem;border:1px solid #416268;border-radius:1rem;background:#101c25;color:#f3fafb;font:1rem system-ui,sans-serif}
 .live-session-panel::backdrop{background:#061116ac}
+.cue-play-panel::backdrop{background:#06111633}
+body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{display:none}
 .live-session-panel h2{margin:.2rem 0 .6rem}
 .live-session-panel button,.live-guest button,.trainer-live-launch{min-height:42px;padding:.45rem .8rem;border-radius:.55rem;border:1px solid #569798;background:#183b43;color:#f8ffff;font:600 .94rem system-ui;cursor:pointer}
 .live-session-panel button:disabled,.live-guest button:disabled{opacity:.55}
