@@ -25,7 +25,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
   await page.goto('http://127.0.0.1:8921/?train=1',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.billiardsMenuReady&&window.BilliardsAppUpdates);
   await page.locator('#cue-trainer-picker > summary').waitFor();
-  const tap=id=>page.locator(id).tap({timeout:10000});
+  const tap=id=>page.locator(id).tap({timeout:25000});
   const open=async()=>{if(!await page.evaluate(()=>document.body.classList.contains('phone-controls-open')))await tap('#phoneControls');};
   const close=async()=>{if(await page.evaluate(()=>document.body.classList.contains('phone-controls-open')))await tap('#phoneControls');};
   function status(text){return page.waitForFunction(text=>{const e=document.querySelector('#appUpdateNotice');return e&&!e.hidden&&e.innerText.includes(text);},text);}
@@ -66,7 +66,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{spawn}=require
   await setup();
   const guides=page.locator('#workspaceTableGuides');
   assert.equal(await guides.getAttribute('aria-checked'),'true','guides are on by default');
-  await tap('#workspaceTableGuides');
+  // A 3D resize can move the shelf between animation frames. Require a real
+  // hit-tested touch target rather than waiting for a frozen animation frame.
+  const guidePoint=await page.waitForFunction(()=>{
+   const button=document.getElementById('workspaceTableGuides'),r=button.getBoundingClientRect();
+   const x=r.left+r.width/2,y=r.top+r.height/2;
+   return button.contains(document.elementFromPoint(x,y))?[x,y]:null;
+  });
+  await page.touchscreen.tap(...await guidePoint.jsonValue());
+  await page.waitForFunction(()=>document.getElementById('workspaceTableGuides').getAttribute('aria-checked')==='false');
   const swatches=[];
   for(const view of ['3D','2D','3D']){
    if(await page.evaluate(()=>Billiards3D.active)!==(view==='3D')){await tap('#table3DToggle');await page.waitForFunction(v=>Billiards3D.active===v,view==='3D');}

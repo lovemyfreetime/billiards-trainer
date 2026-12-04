@@ -1,5 +1,19 @@
 (function(root){'use strict';
 const C=root.BilliardsTogether,P=root.BilliardsTogetherProviders;
+const nearby=()=>{try{return root.BilliardsAndroid?.cuePlayNearbyAvailable?.()===true;}catch{return false;}};
+function nativeNearby(params){
+ let ready=false,active=false;
+ const message=e=>{
+  const d=e.detail;if(!active||d?.room!==params.room)return;
+  if(d.type==='frame'){params.receive(d.value);return;}
+  if(d.type==='error'){ready=false;params.status(false);params.error(d.value);return;}
+  if(d.type==='ready'||d.type==='down'){ready=d.type==='ready';params.status(ready);}
+ };
+ function restart(){if(active&&!root.BilliardsAndroid.startCuePlayNearby(params.room,params.host))params.error('Open this nearby invite in the Android app.');}
+ return {start(){if(active)return;active=true;root.addEventListener('billiards:nearby-frame',message);restart();},restart,ready:()=>ready,
+  async send(wire){if(!ready||!active)throw Error('Waiting for a nearby connection.');root.BilliardsAndroid.sendCuePlayNearby(params.room,wire);},
+  close(){if(!active)return;active=false;ready=false;root.removeEventListener('billiards:nearby-frame',message);root.BilliardsAndroid.releaseCuePlayNearby(params.room);}};
+}
 async function open(token,events={},options={}){
  const ctx=await C.names(token),local=await C.identity(),instance=C.random();
  const pipes=new Map(),seen=new Set(),last=new Map(),signaled=new Map();
@@ -12,7 +26,7 @@ async function open(token,events={},options={}){
   if(closed)return;
   events.status?.({primary:!!remote?.primary?.ready(),backup:!!remote?.backup?.ready(),direct:[...pipes].filter(([,p])=>isDirect(p)).map(([id])=>id),peers:live()});
  };
- const wantDirect=()=>typeof options.direct==='function'?options.direct():options.direct;
+ const wantDirect=()=>!options.nearby&&(typeof options.direct==='function'?options.direct():options.direct);
  function note(id){return last.get(id);}
  function primaryDown(){return !!remote?.primary&&!remote.primary.ready()&&(primarySeen||now()>=primaryGrace);}
  function preferStandby(){return remote?.backup?.standby&&(primaryDown()||now()<backupUntil);}
@@ -135,9 +149,11 @@ async function open(token,events={},options={}){
   lastPing=now();heartbeatPost=send('beacon',{}, {both:!live().length}).finally(()=>{heartbeatPost=null;});
   return heartbeatPost;
  }
- remote=P.create(source=>({room:ctx.room,cap:ctx.cap,device:local.id,host:options.host===true,receive:wire=>receive(wire,source),
+ const params=source=>({room:ctx.room,cap:ctx.cap,device:local.id,host:options.host===true,receive:wire=>receive(wire,source),error:text=>events.error?.(text),
   status:up=>{if(up&&source==='primary')primarySeen=true;status();if(up){ping().catch(()=>{});events.ready?.(source);}
-   else if(source==='primary'&&remote?.backup?.standby){remote.backup.wake();lastPing=0;}}}));
+   else if(source==='primary'&&remote?.backup?.standby){remote.backup.wake();lastPing=0;}}});
+ if(options.nearby&&!nearby())throw Error('Open this nearby invitation in the updated Android app.');
+ remote=options.nearby?{primary:nativeNearby(params('primary'))}:P.create(params);
  function start(){
   if(heartbeat||closed)return;
   for(const p of Object.values(remote))Promise.resolve(p.start()).catch(()=>{});
@@ -161,5 +177,5 @@ async function open(token,events={},options={}){
  }
  return {local,room:ctx.room,live,available,send,start,close,reconnect};
 }
-root.BilliardsTogetherNetwork={enabled:P.enabled,open};
+root.BilliardsTogetherNetwork={enabled:()=>P.enabled()||nearby(),nearby,open};
 })(globalThis);

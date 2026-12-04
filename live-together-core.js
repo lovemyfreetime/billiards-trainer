@@ -49,10 +49,10 @@ async function verify(packet){
  if(data?.from!==entry[0])throw Error('Player does not match.');
  return data;
 }
-async function makeInvite(mode,name,capacity,continued=false,game=null){
+async function makeInvite(mode,name,capacity,continued=false,game=null,nearby=false){
  if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
  const device=await identity(),nonce=random(),token=await tokenFor(device.id,nonce);
- const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1}:{})});
+ const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1,groupVersion:1}:{}),...(nearby?{nearby:true}:{})});
  return {token,manifest};
 }
 async function validateInvite(token,manifest){
@@ -97,8 +97,8 @@ const uiText=(mode,continued,game)=>{
  const again=mode==='lesson'?'Ready to continue our lesson?':mode==='play'?'Want to pick up our game of '+title+'?':'Ready to continue our match?';
  return {title,join:continued?'Continue '+title:mode==='lesson'?'Join Lesson':'Join Game',text:continued?again:fresh};
 };
-const publicRelay='public-v1';
-const validRelay=v=>v===publicRelay||fmt(v);
+const publicRelay='public-v1',nearbyRelay='nearby-v1';
+const validRelay=v=>v===publicRelay||v===nearbyRelay||fmt(v);
 function relayTag(){const f=root.BILLIARDS_TOGETHER_CONFIG?.firebase;return fmt(f?.pilot)?f.pilot:f?.public?publicRelay:'';}
 function inviteURL(token,origin,grant=''){
  if(!fmt(token))throw Error('Invalid invitation.');
@@ -126,6 +126,7 @@ function initial(meta,snapshot=null,scores=[],carry=[]){
  const former=Array.isArray(carry)?carry.slice(0,meta.capacity).filter(row=>fmt(row?.id)).map(row=>({id:row.id,score:validScore(row.score)})):[];
  const values=Array.from({length:meta.capacity},(_,i)=>former.length?(i===0?former.find(row=>row.id===meta.from)?.score||0:0):validScore(scores[i]));
  return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,turnRules:meta.turnRules===1?1:0,
+  ...(meta.mode==='match'&&meta.groupVersion===1?{scene:{kind:'trainer',key:null}}:{}),
   seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
 }
 function reduce(s,op,actor,election=false){
@@ -150,6 +151,7 @@ function reduce(s,op,actor,election=false){
   }
   case 'shot':
   case 'trainer-shot':{
+   if(s.scene?.kind==='play')throw Error('The group is in Billiards Play.');
    if(s.phase!=='playing'||op.player!==s.turn||!fmt(op.shot)||!validTable(op.snapshot)||!Array.isArray(op.removed)||op.removed.length>32||!op.removed.every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('Invalid shot result.');
    const allowed=new Set(s.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
    const left=new Set(op.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
@@ -170,6 +172,12 @@ function reduce(s,op,actor,election=false){
    if(!seat(s,op.to)||op.to===s.leader||(election&&op.to!==actor)||(!election&&op.type==='elect'))throw Error('Invalid host handoff.');
    next.leader=op.to;next.term=s.term+1;
    if(s.mode==='match'&&s.turnRules!==1&&s.turn===s.leader)next.turn=nextTurn(s,s.leader);
+   break;
+  }
+  case 'scene':{
+   if(!s.scene||s.mode!=='match'||s.phase!=='playing'||!['trainer','play'].includes(op.kind)||s.scene.kind===op.kind||!fmt(op.key))throw Error('Invalid group location.');
+   next.scene={kind:op.kind,key:op.key};
+   if(op.snapshot!==undefined){if(op.kind!=='play'||!validTable(op.snapshot))throw Error('Invalid carried table.');next.snapshot=op.snapshot;}
    break;
   }
   case 'layout':{
@@ -226,5 +234,5 @@ class Journal{
  }
 }
 return {fmt,wide,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,inviteLink,
- readInvite,uiText,relayTag,validRelay,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
+ readInvite,uiText,relayTag,nearbyRelay,validRelay,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
 });

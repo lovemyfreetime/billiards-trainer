@@ -3,7 +3,7 @@ const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsT
 let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,editingInvite=false,layoutKey='',aimKey='';
 const RESUME='cue-play-resume-current-tab';
 const resumeArea=()=>root.BilliardsBundledAndroid?'localStorage':'sessionStorage';
-function retain(token){C.store(resumeArea(),RESUME,{token,at:Date.now()});}
+function retain(token,nearby=false){C.store(resumeArea(),RESUME,{token,nearby,at:Date.now()});}
 function forget(){try{root[resumeArea()].removeItem(RESUME);}catch{}}
 function reconnect(show=false,force=false){
  if(!active)return;
@@ -13,9 +13,9 @@ function reconnect(show=false,force=false){
 const enabled=()=>!!N?.enabled();
 const label=k=>k==='lesson'?'Lesson':'Match';
 const input=(text,value)=>{const group=U.node('label',text),field=U.node('input');field.maxLength=28;field.value=value;group.append(field);return {group,field};};
-function url(token){return C.inviteLink(token,new URL('./',location.href),C.relayTag());}
-function shareBox(token,mode,continued=false,game='',showLink=false){
- const href=url(token),words=C.uiText(mode,continued,game),box=U.node('section','','live-share-box'),actions=U.node('div','','live-share-actions');
+function url(token,nearby){return C.inviteLink(token,new URL('./',location.href),nearby?C.nearbyRelay:C.relayTag());}
+function shareBox(token,mode,continued=false,game='',showLink=false,nearby=false){
+ const href=url(token,nearby),words=C.uiText(mode,continued,game),box=U.node('section','','live-share-box'),actions=U.node('div','','live-share-actions');
  const display=U.node('div','','live-qr-display'),link=U.node('input'),hint=U.node('p','','live-invite-hint');
  link.type='url';link.readOnly=true;link.value=href;link.setAttribute('aria-label','Private invite link');
  display.hidden=true;link.hidden=!showLink;
@@ -24,6 +24,7 @@ function shareBox(token,mode,continued=false,game='',showLink=false){
  const {share,options}=U.shareActions(words.title,words.text,()=>href,hint);
  const copyButton=U.button('Copy Invite',copy);
  actions.append(show,share,copyButton);box.append(U.node('p',words.text),actions,options,display,link,hint);
+ if(nearby)box.prepend(U.node('p','Nearby · On the other Android device, open Cue Play and tap Scan nearby invite QR. Both players confirm the matching code.'));
  let state='';
  const paint=s=>{if(s===state)return;state=s;const blocked=['unavailable','connecting','reconnecting'].includes(s);
   show.disabled=share.disabled=copyButton.disabled=blocked;
@@ -54,17 +55,17 @@ function table(cp){
  if(replaying||bridge.frame().moving){deferred=cp;return;}
  layoutKey=layoutID(cp);bridge.restore(cp);
 }
-function prepare(mode,saved,replace=null){
+function prepare(mode,saved,replace=null,nearby=false){
  editingInvite=!!replace;
  dialog.actions.replaceChildren();
- const body=dialog.body,name=input('Your name ',replace?.seats[0]?.name||saved?.name|| (mode==='lesson'?'Instructor':'Player 1'));body.replaceChildren(U.node('h3',replace?'Invite Settings':mode==='lesson'?'Share an Invite':'Match Settings'),name.group);
+ const body=dialog.body,name=input('Your name ',replace?.seats[0]?.name||saved?.name|| (mode==='lesson'?'Instructor':'Player 1'));body.replaceChildren(U.node('h3',replace?'Invite Settings':nearby?'Nearby · Wi-Fi / Bluetooth':mode==='lesson'?'Share an Invite':'Match Settings'),name.group);
  const field=U.node('select'),counter=U.node('label','Players ');
  for(let n=2;n<=C.maxMatchSeats;n++){const x=U.node('option',String(n));x.value=n;field.append(x);}
  field.value=String(replace?.capacity??(saved?.manifest?JSON.parse(saved.manifest.m).capacity||2:2));counter.append(field);
  if(mode==='match')body.append(counter);
  function submit(){
   editingInvite=false;
-  const args={host:true,mode,name:name.field.value,capacity:mode==='lesson'?2:+field.value,snapshot:saved?.snapshot||bridge.checkpoint(),score:saved?.score,carry:saved?.seats?.map((p,i)=>({id:p.id,score:saved.score?.[i]})),snapshotFromSave:!!saved};
+  const args={host:true,mode,nearby,name:name.field.value,capacity:mode==='lesson'?2:+field.value,snapshot:saved?.snapshot||bridge.checkpoint(),score:saved?.score,carry:saved?.seats?.map((p,i)=>({id:p.id,score:saved.score?.[i]})),snapshotFromSave:!!saved};
   if(!replace){void open(args);return;}
   if(active?.state()?.phase!=='waiting'||active.state().seats.length!==1){if(view)paint(view);setStatus('Your friends have started joining this invite.');return;}
   const previous=active;active=null;void previous.leave().then(()=>open(args));
@@ -84,10 +85,11 @@ function home(show=true){
  if(active||preparing){dialog.open();return;}
  view=null;status='';dialog.actions.replaceChildren();
  const body=dialog.body;body.replaceChildren(U.node('h3','Host a session'),U.node('p','Start a match or lesson, then share its link or QR. Keep this table open while guests join.'),U.button('Play with Friends',()=>open({host:true,mode:'match',name:'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
+ if(N.nearby())body.append(U.button('Nearby · Wi-Fi / Bluetooth',()=>prepare('match',null,null,true)));
  const data=saved();
  if(data?.token){
   if(data.phase!=='ended')body.append(U.button('Rejoin '+label(data.mode),()=>open({token:data.token})));
-  if(data.snapshot)body.append(U.button('Continue '+label(data.mode),()=>prepare(data.mode,data)));
+  if(data.snapshot)body.append(U.button('Continue '+label(data.mode),()=>prepare(data.mode,data,null,!!data.nearby)));
  }
  if(!dialog.inline)body.append(U.button('Join with a Link',()=>{dialog.body.replaceChildren(U.cuePlayInviteEntry(false,{hostHint:false}));}));
  body.append(note());if(show)dialog.open();
@@ -97,13 +99,14 @@ function paint(data){
  view=data;S?.setTrainer(data);
  const s=data.state,meta=data.meta;
  if(!s||!data.mine||!active||editingInvite)return;
- if(s.phase==='ended')forget();else retain(active.token);
+ root.BilliardsCueGroup?.navigate(active,s);
+ if(s.phase==='ended')forget();else retain(active.token,active.nearby);
  const type=label(s.mode),instructor=s.chair===data.id,mine=s.seats.find(p=>p.id===data.id),turn=s.seats.find(p=>p.id===s.turn);
  const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:!data.quorum?'Waiting for players to reconnect':turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot');
  const body=dialog.body,actions=[];
  const moreSeats=s.mode==='match'&&s.turnRules===1&&s.phase==='playing'&&s.seats.length<s.capacity;
  const showInvite=data.leader&&(s.phase==='waiting'||moreSeats);
- if(showInvite&&!paintShare)paintShare=shareBox(active.token,s.mode,meta.continued,'',true);
+ if(showInvite&&!paintShare)paintShare=shareBox(active.token,s.mode,meta.continued,'',true,active.nearby);
  if(showInvite)paintShare.paint(data.network?.primary||data.network?.backup||data.network?.direct?.length?'waiting':'connecting');
  const heading=U.node('div','','cue-play-room-heading');
  heading.append(U.node('h3',s.phase==='waiting'&&data.leader?'Share an Invite':type),U.node('p',line,'live-roster-status'));
@@ -129,6 +132,10 @@ function paint(data){
    actions.push(start);
   }
  }else if(s.phase==='playing'){
+  if(s.scene?.kind==='trainer'&&data.leader){
+   const change=U.button('Take group to Billiards Play',()=>{const cp=bridge.checkpoint();if(cp)void active.go('play',cp).catch(e=>setStatus(e.message));});
+   change.disabled=!data.can||!!data.shot;items.push(change);
+  }
   if(s.mode==='lesson'&&instructor){
    const give=s.turn===s.chair,other=s.seats.find(p=>p.id!==s.chair),b=U.button(give?'Pass Control':'Take Control',()=>{
     const snapshot=bridge.checkpoint();if(snapshot)active.lessonControl(give?other.id:s.chair,snapshot);
@@ -145,7 +152,7 @@ function paint(data){
   try{await active.leave();}finally{active=null;paintShare=null;replaying=false;deferred=null;busy=false;S?.setTrainer(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
- if(data.leader&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s);}));
+ if(data.leader&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s,active.nearby);}));
  if(!data.quorum&&s.phase!=='ended')options.append(U.button('Reconnect',()=>reconnect(true)));
  if(data.leader&&s.phase!=='ended'){
   const end=U.button('End for Everyone',()=>{if(!root.confirm('End this '+type.toLowerCase()+' for everyone? The current table will stay saved.'))return;active.control({type:'end'});});
@@ -162,7 +169,7 @@ async function open(args){
  preparing=true;editingInvite=false;dialog.actions.replaceChildren();solo=bridge.checkpoint();paintShare=null;view=null;delete dialog.body.dataset.livePaint;
  const cancel=()=>{forget();active?.close();active=null;preparing=false;home(false);dialog.close();};
  dialog.body.replaceChildren(...(args.host?[U.node('h3','Share an Invite')]:[]),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',cancel));setStatus(args.host?'Preparing your invitation…':'Opening your invitation…');if(!args.quiet)dialog.open();
- if(args.token)retain(args.token);
+ if(args.token)retain(args.token,args.nearby||M.recent()?.token===args.token&&M.recent().nearby);
  try{
   active=await M.open({...args,change:paint,status:setStatus,table,aim:bridge.aim,animate(stroke){replaying=!!bridge.shoot(stroke);},
    play(){forget();const to=new URL('live-join.html',location.href),tag=C.relayTag();to.hash='together='+args.token+(tag?'.'+tag:'');location.replace(to.href);},
@@ -224,12 +231,12 @@ function mount(adapter,target){
  let hiddenAt=0;
  document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else{reconnect(false,hiddenAt>0&&Date.now()-hiddenAt>8000);hiddenAt=0;}});
  const token=location.hash.startsWith('#invite=')&&C.readInvite(location.hash);
- if(token){retain(token);history.replaceState(history.state,'',location.pathname+location.search);void open({token});}
+ if(token){const nearby=location.hash.split('.')[1]===C.nearbyRelay;retain(token,nearby);history.replaceState(history.state,'',location.pathname+location.search);void open({token,nearby});}
  else if(root.BilliardsCuePlayEntry?.takeHostLaunch())home();
  else if(!location.hash){
   const pending=C.load(resumeArea(),RESUME),saved=M.recent();
   if(C.fmt(pending?.token)&&Date.now()-pending.at<C.retain){
-   if(saved?.token!==pending.token||saved.confirmed?.phase!=='ended')void open({token:pending.token,quiet:saved?.token===pending.token&&saved.accepted});
+   if(saved?.token!==pending.token||saved.confirmed?.phase!=='ended')void open({token:pending.token,nearby:pending.nearby,quiet:saved?.token===pending.token&&saved.accepted});
    else forget();
   }
  }

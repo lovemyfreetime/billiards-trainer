@@ -21,3 +21,23 @@ Before publishing the APK, test the native share sheet, a Messages and Email
 invite, QR scans, cold and warm app starts, unchanged saved seats after a
 restart, and App Links verification on real Android hardware. The plain Java
 route test does not exercise the WebView or Android link ownership.
+
+## Nearby rooms and switching games
+
+On an Android Trainer with Google Play services, open Cue Play and choose
+**Nearby · Wi-Fi / Bluetooth**. Turn on both radios. Show the room QR and, on
+the guest's installed Trainer, open Cue Play and choose **Scan nearby invite
+QR**. Frame the QR in the camera capture, then confirm the same pairing code
+on both screens. A nearby room uses encrypted Nearby Connections frames only.
+It does not fall back to the remote relay when internet is unavailable.
+
+In a started match the host can choose **Take group to Billiards Play**.
+Start a game with names from the connected roster. A game with fewer seats
+leaves the other members in the same room as spectators. Cue Play's
+**Return group to Trainer** restores the saved Trainer table. Private game
+views and player choices use pairwise encrypted channels in the shared room.
+
+Check real radio discovery, pairing, QR camera capture, network loss and
+room movement on two installed Android devices before treating nearby play
+as device-verified. The browser bridge test exercises the room protocol
+with the cloud relays disabled, but it does not verify Android radios.

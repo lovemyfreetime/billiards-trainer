@@ -6,12 +6,14 @@ const recent=()=>C.load('localStorage',K),stage=token=>C.fmt(token)&&C.store('se
 const tnow=()=>Date.now(),wait=ms=>new Promise(ok=>setTimeout(ok,ms));
 async function match(args={}){
  const device=await C.identity(),starting=!!args.host;
- const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave):null;
+ const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave,null,!!args.nearby):null;
  const token=made?.token||args.token,local=recent(),restore=local?.token===token?local:null;
+ const nearby=!!(args.nearby||restore?.nearby);
  let net,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
  let accepted=starting||!!restore?.accepted,hydrating=!!restore?.genesis,closed=false,timer,lastAsk=0,lastTip=0,lastElection=0,wantName=C.cleanName(args.guest||restore?.name,'Guest'),
   pending=null,shot=null,preparing=false,asking=null,queue=Promise.resolve(),closing=false,dispatchingHandoff=false,networkState={peers:[]},noticedLeader=false,away=null;
- const entrants=new Map(),missing=new Map(),buffered=new Map();
+ const entrants=new Map(),missing=new Map(),buffered=new Map(),gameKeys=new Map();
+ let gamePair,gamePublic;
  const set=(fn)=>{queue=queue.catch(()=>{}).then(()=>{if(!closed)return fn();});return queue;};
  const active=()=>journal?.state;
  const mine=()=>!!(active()&&C.seat(active(),device.id));
@@ -25,11 +27,12 @@ async function match(args={}){
   // Only the accepted seat is kept. A link viewed but not accepted is not
   // mistaken for a saved game or sent a reservation automatically.
   if(hydrating||!accepted||!manifest)return;
-  const result=C.store('localStorage',K,{token,manifest,genesis,list:journal?.list||[],accepted,name:wantName,at:tnow(),confirmed:journal?{snapshot:active().snapshot,score:active().score,seats:active().seats,phase:active().phase}:null});
+  const result=C.store('localStorage',K,{token,nearby,manifest,genesis,list:journal?.list||[],accepted,name:wantName,at:tnow(),confirmed:journal?{snapshot:active().snapshot,score:active().score,seats:active().seats,phase:active().phase}:null});
   if(!result)tell('This device could not save the match. Keep this tab open.');
  }
  async function takeManifest(packet){
   const x=await C.validateInvite(token,packet);
+  if(!!x.nearby!==nearby)throw Error('Open the original invitation to use its connection type.');
   if(x.mode==='play'){args.play?.(x);return;}
   if(meta&&meta.from!==x.from)throw Error('This invitation changed.');
   meta=x;manifest=packet;args.preview?.(x);report();
@@ -45,7 +48,7 @@ async function match(args={}){
  function ask(force=false){
   if(asking||(!force&&tnow()-lastAsk<1800))return;
   lastAsk=tnow();
-  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1,turnRules:1},{both:true})).finally(()=>{asking=null;});
+  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1,turnRules:1,groupVersion:1},{both:true})).finally(()=>{asking=null;});
  }
  async function sync(to,tip,seq=-1){
   if(!mine()||!C.seat(active(),to))return;
@@ -76,6 +79,7 @@ async function match(args={}){
   const old=active(),had=mine(),{p,next}=await journal.apply(bundle);
   if(pending&&pending.entry.p.base===p.base)pending=null;
   if(next.leader!==old.leader||next.phase==='ended'||['shot','trainer-shot'].includes(p.op.type))shot=null;
+  if(next.scene?.key!==old.scene?.key)gameKeys.clear();
   store();
   if(next.snapshot!==old.snapshot)args.table?.(next.snapshot,{shot:p.op.shot,restore:!had});
   if(!had&&mine())args.joined?.(next);
@@ -92,7 +96,7 @@ async function match(args={}){
   const p=entry.p,s=active(),peers=live();
   if(p.op.type==='elect'&&(peers.has(s.leader)||p.from!==eligibleSuccessor()))return null;
   if(p.op.type==='skip-unavailable'&&peers.has(p.op.player))return null;
-  if(p.op.type==='shot'){
+  if(p.op.type==='shot'||p.op.type==='trainer-shot'){
    // A voter that witnessed the shot may check its ID; other seats can have
    // missed the preview but still verify turn, signed proposal and final state.
    if(shot&&shot.id!==p.op.shot&&shot.at>tnow()-45000)return null;
@@ -144,12 +148,46 @@ async function match(args={}){
   const ruled=s.mode==='match'&&s.turnRules===1;
   await propose({type:ruled?'trainer-shot':'shot',player:m.from,shot:m.shot,snapshot:m.snapshot,removed:removedFrom(m),...(ruled?{report:m.report}:{})},packet);
  }
+ function gameSession(id){
+  const s=active();
+  return s?.scene?.kind==='play'&&s.phase==='playing'&&mine()&&C.seat(s,id)&&id!==device.id&&(leader()||id===s.leader)?s.scene.key:null;
+ }
+ async function gameIdentity(){
+  gamePair ||= root.crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
+  const keys=await gamePair;
+  gamePublic ||= root.crypto.subtle.exportKey('jwk',keys.publicKey).then(({x,y})=>({x,y}));
+  return {keys,pub:await gamePublic};
+ }
+ async function gameHello(id){
+  const scene=gameSession(id);if(!scene)return;
+  const {pub}=await gameIdentity();
+  await send('game-key',{to:id,scene,pub},{to:id,both:true});
+ }
+ function gameAAD(id,scene){return net.room+':game:'+scene+':'+[device.id,id].sort().join(':');}
+ async function gameMessage(m){
+  const scene=gameSession(m.from);
+  if(!scene||m.scene!==scene||m.to!==device.id)return;
+  if(m.type==='game-key'){
+   const {x,y}=m.pub||{};if(!C.wide(x)||!C.wide(y))return;
+   const tag=x+y;
+   if(gameKeys.get(m.from)?.tag===tag)return;
+   const {keys}=await gameIdentity(),pub=await root.crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x,y},{name:'ECDH',namedCurve:'P-256'},false,[]);
+   const key=await root.crypto.subtle.deriveKey({name:'ECDH',public:pub},keys.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   gameKeys.set(m.from,{key,tag});
+   await gameHello(m.from);args.gameReady?.(m.from);
+  }
+  if(m.type==='game-data'){
+   const peer=gameKeys.get(m.from);if(!peer)return;
+   const data=await C.decrypt(peer.key,m.wire,gameAAD(m.from,scene));
+   args.gameMessage?.(m.from,data);
+  }
+ }
  async function message(m,packet){
   if(m.type==='peek'&&meta&&mine()){await send('intro',{to:m.from,manifest},{to:m.from,both:true});return;}
   if(m.type==='intro'&&!meta){await takeManifest(m.manifest);if(accepted)ask(true);return;}
   if(m.type==='seek'&&mine()){
    if(C.seat(active(),m.from)){if(leader()||!live().has(active().leader))void sync(m.from,m.tip,m.seq);return;}
-   if(leader()&&active().turnRules===1&&m.turnRules!==1){void send('denied',{to:m.from,update:true},{to:m.from});return;}
+   if(leader()&&(active().turnRules===1&&m.turnRules!==1||active().scene&&m.groupVersion!==1)){void send('denied',{to:m.from,update:true},{to:m.from});return;}
    if(leader()&&(active().phase==='waiting'||active().mode==='match'&&active().turnRules===1&&active().phase==='playing')){entrants.set(m.from,cleanGuest(m.name));await admissions();}
    else if(leader())send('denied',{to:m.from},{to:m.from});
    return;
@@ -169,6 +207,7 @@ async function match(args={}){
    await applied(m.bundle);return;
   }
   if(!mine())return;
+  if(m.type==='game-key'||m.type==='game-data'){await gameMessage(m);return;}
   if(m.type==='host-request'&&leader()&&m.base===journal.tip&&can()&&!shot){
    const s=active(),op=m.op;
    if(op?.type==='pass'&&s.mode==='match'&&s.turn===m.from&&op.player===m.from||
@@ -201,8 +240,8 @@ async function match(args={}){
  }
  function cleanGuest(name){return typeof name==='string'&&name!=='Guest'?C.cleanName(name):'Player '+(active().seats.length+1);}
  const restoringHost=!!restore?.manifest&&await C.validateInvite(token,restore.manifest).then(x=>x.from===device.id,()=>false);
- net=await N.open(token,{status(s){networkState=s;report();},peer(){if(!mine())ask();else if(leader())send('tip',{tip:journal.tip,seq:active().seq});},
-  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:starting||restoringHost,direct:()=>!!meta&&meta.capacity<=4});
+ net=await N.open(token,{error:tell,status(s){networkState=s;report();},peer(){if(!mine())ask();else if(leader())send('tip',{tip:journal.tip,seq:active().seq});},
+  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:starting||restoringHost,nearby,direct:()=>!!meta&&meta.capacity<=4});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});
@@ -228,7 +267,7 @@ async function match(args={}){
   if(tnow()-lastTip>5000){lastTip=tnow();send('tip',{tip:journal.tip,seq:active().seq});}
   const s=active(),isAlive=live().has(s.leader);
   if(isAlive)noticedLeader=true;
-  if(!isAlive&&noticedLeader&&!leader()&&!pending&&!shot&&quorum()&&eligibleSuccessor()===device.id&&tnow()-lastElection>4000){
+  if(s.scene?.kind!=='play'&&!isAlive&&noticedLeader&&!leader()&&!pending&&!shot&&quorum()&&eligibleSuccessor()===device.id&&tnow()-lastElection>4000){
    lastElection=tnow();await propose({type:'elect',to:device.id},null,true);
   }
   if(shot&&tnow()-shot.at>55000){shot=null;args.table?.(active().snapshot,{restore:true});tell('The shot wasn’t confirmed. The last settled table is still saved.');report();}
@@ -237,7 +276,7 @@ async function match(args={}){
    await admissions();
    // Keep the disconnected seat reserved. A turn can advance only when the
    // same quorum that confirmed the table is still present.
-   if(s.mode==='match'&&s.phase==='playing'&&!live().has(s.turn)){
+   if(s.mode==='match'&&s.scene?.kind!=='play'&&s.phase==='playing'&&!live().has(s.turn)){
     if(away?.id!==s.turn)away={id:s.turn,at:tnow()};
     const next=s.seats.slice(1).concat(s.seats[0]);
     const witness=next.find(x=>live().has(x.id));
@@ -269,7 +308,13 @@ async function match(args={}){
   if(leader())await remoteShot({type:'shot-result',from:device.id,...shot.result});
   else await send('shot-result',shot.result,{both:true});
  }
- const api={token,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
+ const api={token,nearby,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
+  go(kind,snapshot){if(shot||!active()?.scene)return Promise.resolve(false);return control({type:'scene',kind,key:C.random(),...(snapshot?{snapshot}:{})});},
+  gameHello,
+  async gameSend(to,data){
+   const scene=gameSession(to),peer=gameKeys.get(to);if(!scene||!peer)return false;
+   const wire=await C.encrypt(peer.key,data,gameAAD(to,scene));await send('game-data',{to,scene,wire},{to});return true;
+  },
   reconnect(){if(!closed&&active()?.phase!=='ended'){net.reconnect();ask(true);void set(sendResult).catch(()=>{});}},
   lessonControl(turn,snapshot){return action({type:'control',chair:device.id,turn,snapshot});},
   lessonLayout(snapshot){return action({type:'layout',player:device.id,snapshot});},
@@ -291,7 +336,7 @@ async function match(args={}){
    });
   },
   aim(stroke){if(mine()&&active().turn===device.id&&C.validStroke(stroke))send('aim',{base:journal.tip,stroke});},
-  canShoot(){const s=active();return !!s&&mine()&&s.phase==='playing'&&s.turn===device.id&&live().has(s.leader)&&!shot&&!pending&&quorum();},
+  canShoot(){const s=active();return !!s&&mine()&&s.phase==='playing'&&s.scene?.kind!=='play'&&s.turn===device.id&&live().has(s.leader)&&!shot&&!pending&&quorum();},
   close(){closed=true;clearInterval(timer);net.close();}
  };
  // Lesson starts when the invited student accepts; match waits for Start Match.

@@ -81,7 +81,18 @@ addEventListener('hashchange',()=>{
 });
 addEventListener('pagehide',e=>{root.BilliardsCuePlayStatus?.setPlay(null);if(!e.persisted||!token)peer?.close();});
 addEventListener('pageshow',e=>{if(e.persisted&&token&&!ended)peer?.reconnect?.();else if(e.persisted&&invitation)location.reload();});
-if(token&&root.BilliardsTogetherPlay.enabled()){
+const group=root.BilliardsCueGroup;
+if(group?.active()){
+ const retry=bt('Reconnect',()=>{say('Reconnecting to your group…');group.reconnect();});status.after(retry);join.hidden=true;
+ say('Reconnecting to your group…');
+ group.mountGuest({status:say,message(m){
+  if(m?.kind==='error'){waiting=false;say(m.message);if(data)paintPrivate();return;}
+  if(m?.kind!=='play'||!m.data?.players?.length||!Number.isInteger(m.revision)||m.revision<revision)return;
+  if(kind!=='play')section.replaceChildren();
+  kind='play';if(m.revision!==revision)waiting=false;revision=m.revision;data=m.data;paintPlay();
+ }});
+ peer={send:group.action,reconnect:group.reconnect,close(){}};
+}else if(token&&root.BilliardsTogetherPlay.enabled()){
  const retry=bt('Reconnect',()=>{if(!ended){say('Reconnecting…');peer?.reconnect?.();}});
  retry.hidden=true;status.after(retry);
  addEventListener('online',()=>{if(!ended)peer?.reconnect?.();});
@@ -103,7 +114,7 @@ if(token&&root.BilliardsTogetherPlay.enabled()){
   }
  }}).then(p=>{peer=p;if(p.accepted()){waiting=true;say('Reconnecting to your seat…');retry.hidden=false;}p.start();}).catch(()=>say('This game invite is unavailable.'));
 }else if(invitation)connect();
-if(!token&&!L.available()&&root.BilliardsHostRelay?.enabled()){
+if(!group?.active()&&!token&&!L.available()&&root.BilliardsHostRelay?.enabled()){
  const setup=bt('Set up hosting',()=>root.BilliardsHostRelay.begin().catch(e=>say(e.message)));
  document.querySelector('.live-guest header')?.append(setup);
 }
@@ -111,7 +122,7 @@ function paintPlay(){
  if(token)root.BilliardsCuePlayStatus?.setPlay(data);
  const refocus=privateVisible&&privateBox?.contains(document.activeElement);
  section.hidden=false;title.textContent=data.name;say(data.paused?'Game paused':data.result?'Game finished':(data.players[data.active]?.name||'Player')+' is up');
- const info=el('p','Your seat · '+data.players[data.you].name+' · Round '+data.round);
+ const info=el('p',(data.you>=0?'Your seat · '+data.players[data.you].name:'Watching with your Cue Play group')+' · Round '+data.round);
  const list=el('ul',null,'live-scores');
  data.players.forEach((p,i)=>list.append(el('li',p.name+' · '+p.stat,i===data.active?'active':'')));
  if(!Object.keys(data.private||{}).length&&!data.actions?.length){

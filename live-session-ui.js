@@ -65,7 +65,25 @@ function cuePlayInviteEntry(play=false,{hostHint=true,canJoin,compact=false}={})
   location.assign(C.inviteURL(token,base,grant));
  }catch{status.textContent='Paste a Cue Play invitation from your host.';}};
  if(!compact)form.append(guide);
- form.append(label,join,status);if(hostHint)form.append(host);return form;
+ form.append(label,join,status);
+ if(typeof root.BilliardsAndroid?.decodeCuePlayQr==='function'){
+  const camera=node('input');camera.type='file';camera.accept='image/*';camera.setAttribute('capture','environment');camera.hidden=true;
+  const scan=button('Scan nearby invite QR',()=>camera.click());
+  camera.onchange=async()=>{
+   const file=camera.files?.[0];camera.value='';if(!file)return;
+   try{
+    const image=await createImageBitmap(file);
+    const fit=Math.min(1,1400/Math.max(image.width,image.height)),c=node('canvas');
+    c.width=Math.max(1,Math.round(image.width*fit));c.height=Math.max(1,Math.round(image.height*fit));
+    c.getContext('2d').drawImage(image,0,0,c.width,c.height);image.close();
+    const url=root.BilliardsAndroid.decodeCuePlayQr(c.toDataURL('image/jpeg',.95).split(',')[1]);
+    if(!url)throw Error();
+    field.value=url;form.requestSubmit();
+   }catch{status.textContent='No Cue Play QR code found. Hold the full code in view and try again.';}
+  };
+  form.append(scan,camera);
+ }
+ if(hostHint)form.append(host);return form;
 }
 function shareActions(title,message,getUrl,feedback){
  const options=node('div','','live-share-actions live-share-options'),share=button('Share Invite',()=>{

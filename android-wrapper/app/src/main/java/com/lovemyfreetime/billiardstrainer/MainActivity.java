@@ -76,6 +76,16 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraOutputUri;
     private String pendingCuePlayInvite;
+    private CuePlayNearby cuePlayNearby;
+
+    private CuePlayNearby nearby(){
+        if(cuePlayNearby==null)cuePlayNearby=new CuePlayNearby(this,(room,type,value)->{
+            if(webView==null||!narrationPageOnUiThread())return;
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('billiards:nearby-frame',{detail:{room:"+
+                org.json.JSONObject.quote(room)+",type:"+org.json.JSONObject.quote(type)+",value:"+org.json.JSONObject.quote(value)+"}}))",null);
+        });
+        return cuePlayNearby;
+    }
 
     private String cuePlayInvite(Intent intent) {
         return CuePlayInviteRoute.SITE.equals(APP_URL) && intent != null && Intent.ACTION_VIEW.equals(intent.getAction())
@@ -325,6 +335,7 @@ public class MainActivity extends Activity {
         if(code==AUDIO_PERMISSION_REQUEST){
             requestingAudioPermission=false;finishAudioRequest();
         }
+        if(code==CuePlayNearby.PERMISSIONS&&cuePlayNearby!=null)cuePlayNearby.permissionsReturned();
     }
     private void launchFileChooser(WebChromeClient.FileChooserParams params) {
         if(params!=null&&params.isCaptureEnabled()&&!cameraAllowed()){
@@ -501,6 +512,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy(){
+        if(cuePlayNearby!=null)cuePlayNearby.close();
         chasePreview.close();
         if(pendingCameraRequest!=null){pendingCameraRequest.deny();pendingCameraRequest=null;}
         if(pendingAudioRequest!=null){pendingAudioRequest.deny();pendingAudioRequest=null;}
@@ -966,6 +978,53 @@ public class MainActivity extends Activity {
                 }catch(Exception e){getContentResolver().delete(uri,null,null);throw e;}
                 runOnUiThread(()->Toast.makeText(MainActivity.this,"Backup saved to Downloads",Toast.LENGTH_LONG).show());
             }catch(Exception e){runOnUiThread(()->Toast.makeText(MainActivity.this,"Backup could not be saved. Keep a copy of the backup text.",Toast.LENGTH_LONG).show());}
+        }
+
+        @JavascriptInterface
+        public boolean cuePlayNearbyAvailable(){
+            return CuePlayInviteRoute.SITE.equals(APP_URL)&&narrationContentAllowed()
+                &&com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(MainActivity.this)
+                  ==com.google.android.gms.common.ConnectionResult.SUCCESS;
+        }
+
+        @JavascriptInterface
+        public boolean startCuePlayNearby(String room,boolean host){
+            if(room==null||!room.matches("[A-Za-z0-9_-]{43}")||!cuePlayNearbyAvailable())return false;
+            runOnUiThread(()->nearby().begin(room,host));return true;
+        }
+
+        @JavascriptInterface
+        public void sendCuePlayNearby(String room,String value){
+            if(room==null||!room.matches("[A-Za-z0-9_-]{43}")||!CuePlayNearby.validFrame(value))return;
+            runOnUiThread(()->{if(narrationPageOnUiThread()&&cuePlayNearby!=null)cuePlayNearby.send(room,value,null);});
+        }
+
+        @JavascriptInterface
+        public void releaseCuePlayNearby(String room){
+            if(room==null||!room.matches("[A-Za-z0-9_-]{43}")||!narrationContentAllowed())return;
+            runOnUiThread(()->{if(cuePlayNearby!=null)cuePlayNearby.release(room);});
+        }
+
+        @JavascriptInterface
+        public String decodeCuePlayQr(String base64){
+            if(base64==null||base64.length()>2500000||!cuePlayNearbyAvailable())return "";
+            android.graphics.Bitmap bitmap=null;
+            try{
+                byte[] bytes=Base64.decode(base64,Base64.DEFAULT);
+                android.graphics.BitmapFactory.Options size=new android.graphics.BitmapFactory.Options();
+                size.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,size);
+                if(size.outWidth<1||size.outHeight<1||size.outWidth>1600||size.outHeight>1600)return "";
+                bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                if(bitmap==null)return "";
+                int w=bitmap.getWidth(),h=bitmap.getHeight();
+                int[] pixels=new int[w*h];bitmap.getPixels(pixels,0,w,0,0,w,h);
+                com.google.zxing.RGBLuminanceSource rgb=new com.google.zxing.RGBLuminanceSource(w,h,pixels);
+                com.google.zxing.BinaryBitmap image=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(rgb));
+                String raw=new com.google.zxing.qrcode.QRCodeReader().decode(image).getText();
+                String route=CuePlayInviteRoute.trainerUrl(raw);
+                return route==null?"":route;
+            }catch(Exception bad){return "";}
+            finally{if(bitmap!=null)bitmap.recycle();}
         }
 
         @JavascriptInterface

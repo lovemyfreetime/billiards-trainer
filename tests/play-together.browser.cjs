@@ -42,13 +42,28 @@ async function main(){
   const errors=[],virtual=new Map();
   async function device(i,saved,direct=false){
    const ctx=await browser.newContext({viewport:i===0?{width:844,height:390}:i%2?{width:920,height:550}:{width:780,height:460},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-   await ctx.addInitScript(({saved,direct})=>{
+   await ctx.addInitScript(({saved,direct,nearby})=>{
     window.cueFullscreenRequests=0;
     const enter=Element.prototype.requestFullscreen;
     if(enter)Element.prototype.requestFullscreen=function(...args){window.cueFullscreenRequests++;return enter.apply(this,args);};
     if(!direct)window.RTCPeerConnection=undefined;
     else window.BILLIARDS_TOGETHER_CONFIG={iceServers:[]};
+    if(nearby){
+     let ws;window.nearbyPackets=0;
+     window.BilliardsAndroid={
+      cuePlayNearbyAvailable:()=>true,
+      startCuePlayNearby(room){
+       if(ws?.readyState===1)return true;
+       const dispatch=(type,value='')=>window.dispatchEvent(new CustomEvent('billiards:nearby-frame',{detail:{room,type,value}}));
+       ws=new WebSocket('ws://'+location.host+'/test/primary/'+room);
+       ws.onopen=()=>dispatch('ready');ws.onmessage=e=>dispatch('frame',e.data);ws.onclose=()=>dispatch('down');return true;
+      },
+      sendCuePlayNearby(room,wire){window.nearbyPackets++;ws.send(wire);},
+      releaseCuePlayNearby(){ws?.close();}
+     };
+    }
     window.BILLIARDS_TOGETHER_LOCAL_PROVIDER=(name,params)=>{
+     if(nearby)throw Error('Nearby mode must not open a cloud relay');
      let ws,up=false;
      return {start(){ws=new WebSocket('ws://'+location.host+'/test/'+name+'/'+params.room);
       ws.onopen=()=>{up=true;params.status(true);};
@@ -57,8 +72,8 @@ async function main(){
      },ready:()=>up,async send(wire){if(name==='backup')await new Promise(ok=>setTimeout(ok,175));if(!up)throw Error('disabled');ws.send(wire);},close(){ws?.close();}};
     };
     if(saved&&!localStorage.getItem('billiardsPlaySession-v1'))localStorage.setItem('billiardsPlaySession-v1',JSON.stringify(saved));
-   },{saved,direct});
-   const p=await ctx.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>errors.push(e.message));
+   },{saved,direct,nearby:process.env.CUE_PLAY_NEARBY_ONLY==='1'});
+   const p=await ctx.newPage();p.setDefaultTimeout(process.env.CUE_PLAY_GROUP_ONLY==='1'||process.env.CUE_PLAY_NEARBY_ONLY==='1'?45000:20000);p.on('pageerror',e=>errors.push(e.message));
    if(direct==='virtual'){
     await p.exposeBinding('__carry',async ({page},key,side,event,payload)=>{
      const ends=virtual.get(key)||{};virtual.set(key,ends);ends[side]=page;
@@ -313,6 +328,52 @@ async function main(){
    await seat.waitFor();
    assert.deepEqual(errors,[]);
    console.log('PASS: same invited player reconnects after guest and host navigation, then keeps the seat through a same-roster game change.');
+   return;
+  }
+  if(process.env.CUE_PLAY_GROUP_ONLY==='1'){
+   const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
+   const url=await start(h,'match',4);
+   for(const p of [b,c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
+   await btn(h,'Start Playing').click();
+   await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
+   await btn(h,'Take group to Billiards Play').click();
+   await h.waitForURL('**/play.html?cueGroup=1');
+   for(const p of [b,c,d])await p.waitForURL('**/live-join.html?cueGroup=1');
+   async function game(id,title){
+    await h.goto(base+'/play.html?cueGroup=1&game='+id,{waitUntil:'domcontentloaded'});
+    await h.waitForFunction(()=>BilliardsCueGroup.ready(),null,{timeout:30000});
+    await h.locator('form button[type=submit]').click();
+    for(const p of [b,c,d])await p.getByRole('heading',{name:title,exact:true}).waitFor();
+   }
+   await game('poker','Poker Pool');
+   await game('cutthroat','Cutthroat');
+   await d.getByText('Watching with your Cue Play group',{exact:false}).waitFor();
+   await btn(h,'Cue Play').click();
+   await btn(h,'Return group to Trainer').click();
+   await Promise.all([h,b,c,d].map(p=>p.waitForURL('**/index.html?train=1&cueGroup=1')));
+   for(const p of [h,b,c,d]){
+    await p.getByRole('complementary',{name:'Active Cue Play session'}).waitFor();
+    assert.equal((await session(p)).confirmed.seats.length,4);
+   }
+   assert.deepEqual(errors,[]);
+   console.log('PASS: four-person group, Trainer to Poker Pool to three-seat Cutthroat with a spectator, and Trainer return without new invites.');
+   return;
+  }
+  if(process.env.CUE_PLAY_NEARBY_ONLY==='1'){
+   const [h,b]=await Promise.all([device(1),device(2)]);
+   await h.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+   await btn(h,'Open Cue Play').click();
+   await btn(h,'Nearby · Wi-Fi / Bluetooth').click();
+   await btn(h,'Create Invite').click();
+   const link=await h.getByLabel('Private invite link').inputValue();
+   assert.match(link,/\/j\/#invite=[\w-]{22}\.nearby-v1$/);
+   await join(b,link,'Join Game');
+   await b.getByText('Your seat ·',{exact:false}).waitFor();
+   await btn(h,'Start Playing').click();
+   await Promise.all([phase(h,'playing'),phase(b,'playing')]);
+   for(const p of [h,b])assert(await p.evaluate(()=>nearbyPackets>0));
+   assert.deepEqual(errors,[]);
+   console.log('PASS: Nearby QR link, two approved seats, encrypted frames routed through a simulated native bridge with cloud providers disabled.');
    return;
   }
   if(process.env.BTG_DIRECT_ONLY!=='1'){

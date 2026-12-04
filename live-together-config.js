@@ -3,7 +3,7 @@
 (function(root){'use strict';
 const hash=root.location.hash;
 const hostLink=/^#cueplay=([\w-]{22})$/;
-const guestLink=/^#(?:invite=|together=)?[\w-]{22}(?:\.([\w-]{22}|public-v1))?$/;
+const guestLink=/^#(?:invite=|together=)?[\w-]{22}(?:\.([\w-]{22}|public-v1|nearby-v1))?$/;
 let hostLaunch=hostLink.test(hash);
 const guest=guestLink.exec(hash),tag=hostLink.exec(hash)?.[1]||guest?.[1];
 const grant=/^[\w-]{22}$/.test(tag||'')?tag:'';

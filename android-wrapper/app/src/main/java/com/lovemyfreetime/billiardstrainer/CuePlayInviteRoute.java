@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 final class CuePlayInviteRoute {
     static final String SITE = "https://lovemyfreetime.github.io/billiards-trainer/";
     private static final Pattern CAPABILITY =
-        Pattern.compile("[A-Za-z0-9_-]{22}(?:\\.(?:public-v1|[A-Za-z0-9_-]{22}))?");
+        Pattern.compile("[A-Za-z0-9_-]{22}(?:\\.(?:public-v1|nearby-v1|[A-Za-z0-9_-]{22}))?");
 
     private CuePlayInviteRoute() {}
 
