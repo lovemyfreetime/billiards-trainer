@@ -2,10 +2,10 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const entry=fs.readFileSync('live-together-providers.js','utf8');
 const room='R'.repeat(43),uid='test-uid',frame='p'+'S'.repeat(16)+'.encrypted';
-function harness(host,{lobby=false,exists=true,concurrent=false}={}){
- const requests=[],closers=[];
+function harness(host,{lobby=false,exists=true,concurrent=false,stall=false}={}){
+ const requests=[],closers=[],received=[];let snapshots=0;
  let listeners=[];
- const context=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,TextDecoderStream,Response,ReadableStream,setTimeout,clearTimeout,
+ const context=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,TextDecoderStream,Response,ReadableStream,setTimeout:(fn,ms)=>setTimeout(fn,stall&&[1000,4000,5000].includes(ms)?25:ms),clearTimeout,
   location:{protocol:'https:',hostname:'example.test'},
   BILLIARDS_TOGETHER_CONFIG:{firebase:{public:true,apiKey:'test-fixture-key',databaseURL:'https://example.firebaseio.com',firestoreProject:'example-test'}},
   BilliardsTogether:{fmt:v=>typeof v==='string'&&/^[\w-]{22}$/.test(v),random:()=>('S'.repeat(22)),load:()=>({uid,id:'fixture',expires:Date.now()+600000}),frameLimit:56000},
@@ -16,20 +16,21 @@ function harness(host,{lobby=false,exists=true,concurrent=false}={}){
    if(lobby&&method==='PUT'&&u.pathname.endsWith('/lease.json')){exists=true;return Response.json({}, {status:concurrent?403:200});}
    if(u.pathname.endsWith('/mail.json')){
     if(lobby&&!exists)return Response.json({}, {status:403});
-    const r=new ReadableStream({start(c){c.enqueue(Buffer.from('event: put\ndata: {"data":null}\n\n'));closers.push(()=>{try{c.close();}catch{}});opt.signal.addEventListener('abort',()=>{try{c.close();}catch{}});}});
+    if(opt?.headers?.Accept==='application/json')return Response.json(stall&&++snapshots>1?{slot:frame}:null);
+    const r=new ReadableStream({start(c){if(!stall)c.enqueue(Buffer.from('event: put\ndata: {"data":null}\n\n'));closers.push(()=>{try{c.close();}catch{}});opt.signal.addEventListener('abort',()=>{try{c.close();}catch{}});}});
     return new Response(r);
    }
    return Response.json(u.pathname.endsWith(':runQuery')?[]:{});
   }
  });
  vm.runInContext(entry,context);
- const transports=context.BilliardsTogetherProviders.create(source=>({room,host,lobby,receive(){},status:up=>{if(up)for(const fire of listeners)fire(source);}}));
+ const transports=context.BilliardsTogetherProviders.create(source=>({room,host,lobby,receive(v){received.push(v);},status:up=>{if(up)for(const fire of listeners)fire(source);}}));
  async function start(){
   const names=new Set();const done=new Promise(ok=>listeners.push(s=>{names.add(s);if(names.size===(lobby?1:2))ok();}));
   transports.primary.start();transports.backup?.start();
   let timer;try{await Promise.race([done,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Transports not ready; requests: '+JSON.stringify(requests.map(x=>x.slice(0,2))))),2000);})]);}finally{clearTimeout(timer);}
  }
- return {requests,transports,start,close(){transports.primary.close();transports.backup?.close();for(const f of closers)f();listeners=[];}};
+ return {requests,received,transports,start,close(){transports.primary.close();transports.backup?.close();for(const f of closers)f();listeners=[];}};
 }
 test('public host registers both relays before sending frames; guest never attempts to register', {timeout:5000},async()=>{
  const h=harness(true),g=harness(false);
@@ -55,10 +56,22 @@ test('lobby visitors use only RTDB and can join a lease just opened by a concurr
  try{
   await Promise.all([existing.start(),fresh.start(),race.start()]);
   assert.equal(existing.transports.backup,undefined);
-  assert.deepEqual(existing.requests.map(x=>x[1]),['GET']);
+  assert.deepEqual(existing.requests.map(x=>x[1]),['GET','GET']);
   for(const visitor of [fresh,race]){
-   assert.deepEqual(visitor.requests.map(x=>x[1]),['GET','GET','PUT','PUT','GET']);
+   assert.deepEqual(visitor.requests.map(x=>x[1]),['GET','PUT','PUT','GET','GET']);
    assert(visitor.requests[4][0].endsWith('/mail.json'));
   }
  }finally{existing.close();fresh.close();race.close();}
+});
+
+test('a buffered lobby stream still publishes presence and reads arrivals through authenticated snapshots',{timeout:5000},async()=>{
+ const p=harness(true,{lobby:true,stall:true});
+ try{
+  await p.start();
+  await p.transports.primary.send(frame);
+  const deadline=Date.now()+1500;
+  while(!p.received.length&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));
+  assert.equal(p.received[0],frame);
+  assert(p.requests.filter(([path])=>path.endsWith('/mail.json')).length>=3);
+ }finally{p.close();}
 });

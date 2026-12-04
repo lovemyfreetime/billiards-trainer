@@ -3,7 +3,7 @@
 export const queues=Object.freeze({
  apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'
 });
-const PERIOD=30*60*1000,PRESENCE=8500,FRESH=28000,REQUEST=30000,MAX_WAIT=20*60*1000;
+const PERIOD=30*60*1000,PRESENCE=8500,FRESH=28000,REQUEST=45000,RETRY=3200,MAX_WAIT=20*60*1000;
 const roles=['player','student','instructor'];
 const apaGame=q=>q==='apa8'?'eight':q==='apa9'?'nine':null;
 const levelValid=(q,n)=>!apaGame(q)||Number.isInteger(n)&&(q==='apa8'?n>=2&&n<=7:n>=1&&n<=9);
@@ -41,23 +41,43 @@ export async function open({queue,role,name,level,change,match},env=globalThis){
  const who=await C.identity(),keys=await subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
  const {x,y}=await subtle.exportKey('jwk',keys.publicKey);
  const self={id:who.id,name:C.cleanName(name,role==='player'?'Player':role==='student'?'Student':'Instructor'),queue,role,...(apaGame(queue)?{level}:{}),ticket:C.random(),pub:{x,y}};
- const roster=new Map(),cooldown=new Map(),entered=Date.now();
+ const roster=new Map(),cooldown=new Map(),dismissed=new Set(),entered=Date.now();
  let net,epoch=-1,connecting=false,online=false,ended=false,expired=false,last=0,pending=null,note='',clock;
  function view(){
   if(ended)return;
   const now=Date.now();
   change({self,online,note,expired,pending:pending?{...pending,peer:pending.peer.name}:null,players:[...roster.values()].filter(p=>now-p.seen<FRESH&&compatible(self,p)&&!p.busy).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))});
  }
- const send=(type,data)=>net?.send(type,data,{cloud:true}).catch(()=>false);
+ const send=(type,data)=>net?net.send(type,data,{cloud:true}).then(()=>true,()=>false):Promise.resolve(false);
+ const presence=()=>({name:self.name,queue,role,...(self.level?{level:self.level}:{}),ticket:self.ticket,pub:self.pub,busy:!!pending});
  function announce(force=false){
   const now=Date.now();
   if(!online||ended||!force&&now-last<PRESENCE)return;
-  last=now;void send('lobby-presence',{presence:{name:self.name,queue,role,...(self.level?{level:self.level}:{}),ticket:self.ticket,pub:self.pub,busy:!!pending}});
+  last=now;void send('lobby-presence',{presence:presence()});
  }
+ const requestKey=(id,request)=>id+':'+request;
  function clear(message){
+  if(pending){dismissed.add(requestKey(pending.peer.id,pending.id));if(dismissed.size>60)dismissed.delete(dismissed.values().next().value);}
   pending=null;note=message;announce(true);view();
  }
- function offer(type,p){return send(type,{to:p.peer.id,request:p.id,ticket:self.ticket,forTicket:p.peer.ticket});}
+ function offer(type,p){
+  return send(type,{to:p.peer.id,request:p.id,ticket:self.ticket,forTicket:p.peer.ticket,...(type==='lobby-request'?{presence:presence()}:{})});
+ }
+ function readPeer(m,p){
+  if(!p||!Object.hasOwn(queues,p.queue)||!roles.includes(p.role)||!C.fmt(p.ticket)||!C.wide(p.pub?.x)||!C.wide(p.pub?.y)||!compatible(self,p))return null;
+  return {id:m.from,name:C.cleanName(p.name),queue:p.queue,role:p.role,level:p.level,ticket:p.ticket,pub:{x:p.pub.x,y:p.pub.y},busy:!!p.busy,seen:Math.min(Date.now(),m.at)};
+ }
+ function retryOffer(){
+  const p=pending,now=Date.now();
+  if(!p||ended||!online||p.sending||now-(p.sentAt||0)<RETRY||now>p.until)return;
+  if(p.stage==='sent'){
+   p.sentAt=now;p.sending=true;
+   void offer('lobby-request',p).finally(()=>{p.sending=false;});
+  }else if(p.stage==='accepting'||p.stage==='starting'&&p.requester!==self.id){
+   p.sentAt=now;p.sending=true;
+   void offer('lobby-accept',p).then(ok=>{if(ok&&p===pending&&p.stage==='accepting')void launch(p);}).finally(()=>{p.sending=false;});
+  }
+ }
  function isPending(m){return pending&&m.request===pending.id&&m.from===pending.peer.id&&m.ticket===pending.peer.ticket&&m.forTicket===self.ticket;}
  async function launch(p){
   if(ended||pending!==p||p.stage==='starting')return;
@@ -71,10 +91,10 @@ export async function open({queue,role,name,level,change,match},env=globalThis){
  async function message(m){
   if(ended||Math.abs(Date.now()-m.at)>FRESH)return;
   if(m.type==='lobby-presence'){
-   const p=m.presence;
-   if(!p||!Object.hasOwn(queues,p.queue)||!roles.includes(p.role)||!C.fmt(p.ticket)||!C.wide(p.pub?.x)||!C.wide(p.pub?.y)||!compatible(self,p))return;
+   const p=readPeer(m,m.presence);
+   if(!p)return;
    const known=roster.has(m.from);
-   roster.set(m.from,{...p,name:C.cleanName(p.name),id:m.from,seen:Math.min(Date.now(),m.at)});
+   roster.set(m.from,p);
    if(roster.size>60)roster.delete(roster.keys().next().value);
    if(!known&&Date.now()-last>2400)announce(true);
    view();return;
@@ -86,14 +106,18 @@ export async function open({queue,role,name,level,change,match},env=globalThis){
   }
   if(m.to!==self.id||!C.fmt(m.request))return;
   if(m.type==='lobby-request'){
-   const peer=roster.get(m.from);
-   if(!peer||peer.ticket!==m.ticket||m.forTicket!==self.ticket||Date.now()-peer.seen>=FRESH||Date.now()-(cooldown.get(peer.id)||0)<10000)return;
-   // Resolve two simultaneous requests deterministically instead of putting
-   // both players into conflicting private rooms.
-   if(pending&&(pending.stage!=='sent'||pending.peer.id!==peer.id||self.id<peer.id))return;
+   if(m.forTicket!==self.ticket||dismissed.has(requestKey(m.from,m.request)))return;
+   if(isPending(m))return;
+   const cached=roster.get(m.from),advertised=readPeer(m,m.presence);
+   // The relayed request is signed by its sender and carries its player card,
+   // so it can arrive before the periodic roster announcement.
+   const peer=cached?.ticket===m.ticket&&Date.now()-cached.seen<FRESH?cached:advertised?.ticket===m.ticket?advertised:null;
+   if(!peer||Date.now()-(cooldown.get(peer.id)||0)<6000)return;
+   const mutual=pending?.stage==='sent'&&pending.peer.id===peer.id&&pending.peer.ticket===peer.ticket;
+   if(pending&&(!mutual||self.id<peer.id))return;
    cooldown.set(peer.id,Date.now());if(cooldown.size>60)cooldown.delete(cooldown.keys().next().value);
-   pending={id:m.request,peer,requester:peer.id,stage:'received',until:Date.now()+REQUEST};
-   note='';announce(true);view();
+   pending={id:m.request,peer,requester:peer.id,stage:mutual?'accepting':'received',until:Date.now()+REQUEST};
+   note='';announce(true);view();if(mutual)retryOffer();
   }else if(isPending(m)){
    if(m.type==='lobby-accept'&&pending.stage==='sent')void launch(pending);
    else if(m.type==='lobby-decline'&&pending.stage!=='starting')clear('That match request closed. You’re still in the lobby.');
@@ -109,7 +133,7 @@ export async function open({queue,role,name,level,change,match},env=globalThis){
    const channel=(await C.hash('Billiards Trainer Cue Play public lobby v1:'+time)).slice(0,22);
    const n=await N.open(channel,{status(status){
     if(ended)return;
-    const up=!!status.primary;if(up!==online){online=up;note='';announce(true);view();}
+    const up=!!status.primary;if(up!==online){online=up;note='';if(pending)pending.sentAt=0;announce(true);retryOffer();view();}
    },message},{host:true,lobby:true,publicRoom:true,direct:false});
    if(ended)n.close();else{net=n;n.start();}
   }catch{note='The lobby could not connect. Try reconnecting.';view();}
@@ -120,16 +144,11 @@ export async function open({queue,role,name,level,change,match},env=globalThis){
    const peer=roster.get(id);
    if(!peer||peer.busy||Date.now()-peer.seen>=FRESH||pending||!online||ended)return;
    pending={id:C.random(),peer,requester:self.id,stage:'sent',until:Date.now()+REQUEST};
-   const p=pending;note='';announce(true);view();
-   void offer('lobby-request',p)?.then(ok=>{if(ok===false&&pending===p)clear('Could not send the request. Try again.');});
+   note='';announce(true);view();retryOffer();
   },
   accept(){
    const p=pending;if(p?.stage!=='received'||!online||ended)return;
-   p.stage='accepting';view();
-   void (async()=>{
-    if(await offer('lobby-accept',p)===false){if(!ended&&p===pending)clear('Could not accept the request. Try again.');return;}
-    if(p===pending&&!ended)void launch(p);
-   })();
+   p.stage='accepting';p.sentAt=0;note='';view();retryOffer();
   },
   decline(){if(!pending||pending.stage==='starting')return;void offer('lobby-decline',pending);clear('Request closed. You’re still in the lobby.');},
   reconnect(){void connect();},
@@ -150,7 +169,7 @@ export async function open({queue,role,name,level,change,match},env=globalThis){
   }
   if(pending&&pending.stage!=='starting'&&now>pending.until)clear('The request timed out. You’re still in the lobby.');
   if(!pending&&Math.floor(now/PERIOD)!==epoch)void connect();
-  announce();view();
+  announce();retryOffer();view();
  },1700);
  void connect();return api;
 }

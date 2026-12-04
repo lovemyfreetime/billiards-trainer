@@ -164,6 +164,47 @@ async function main(){
    else await p.getByText('Your seat ·',{exact:false}).waitFor();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_START_ONLY==='1'){
+   const [teacher,student]=await Promise.all([device(0),device(1)]);
+   async function ready(p,name,role,drop){
+    await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+    await btn(p,'Open Cue Play').click();
+    await btn(p,'Learning Lobby').click();
+    if(drop)await p.evaluate(drop=>{
+     const N=window.BilliardsTogetherNetwork,open=N.open;
+     window.lobbyTestDrops={};
+     N.open=async (...args)=>{
+      const net=await open(...args);
+      if(!args[2]?.lobby)return net;
+      const send=net.send;net.send=(type,...rest)=>{
+       if((window.lobbyTestDrops[type]||0)<(drop[type]||0)){window.lobbyTestDrops[type]=(window.lobbyTestDrops[type]||0)+1;return Promise.resolve();}
+       return send(type,...rest);
+      };
+      return net;
+     };
+    },drop);
+    await p.getByLabel('Display name').fill(name);
+    await p.getByLabel('Join as').selectOption(role);
+    await btn(p,'Join waiting list').click();
+   }
+   await Promise.all([ready(teacher,'Mentor','instructor',{'lobby-accept':1}),ready(student,'Learner','student',{'lobby-presence':4,'lobby-request':1})]);
+   await teacher.getByRole('button',{name:'Open Cue Play waiting list',exact:true}).waitFor();
+   await back(teacher);
+   await teacher.getByRole('button',{name:'Open Cue Play waiting list',exact:true}).waitFor();
+   assert.equal(await teacher.getByRole('heading',{name:'Learning Lobby',exact:true}).isVisible(),false);
+   await btn(student,'Request lesson with Mentor').click();
+   await btn(teacher,'Accept incoming lesson').click();
+   await Promise.all([phase(teacher,'playing'),phase(student,'playing')]);
+   assert.equal(JSON.parse((await session(teacher)).manifest.m).mode,'lesson');
+   assert.equal((await session(student)).confirmed.seats[0].name,'Mentor');
+   assert.equal((await session(teacher)).token,(await session(student)).token);
+   assert.equal(await teacher.evaluate(()=>lobbyTestDrops['lobby-accept']),1);
+   assert.equal(await student.evaluate(()=>lobbyTestDrops['lobby-request']),1);
+   await btn(teacher,'Pass Control').waitFor();
+   assert.deepEqual(errors,[]);
+   console.log('PASS: below-sidebar lobby remains active; teacher accepts at the table; lost request and acceptance retry; lesson starts automatically.');
+   return;
+  }
   if(process.env.CUE_PLAY_APA_LOBBY_ONLY==='1'){
    const [a,b]=await Promise.all([device(0),device(1)]);
    await Promise.all([[a,'Alba',5],[b,'Bree',7]].map(async ([p,name,level])=>{
@@ -175,7 +216,7 @@ async function main(){
     await btn(p,'Join waiting list').click();
    }));
    await btn(b,'Request match with Alba').click();
-   await btn(a,'Accept match').click();
+   await btn(a,'Accept & start match').click();
    await Promise.all([phase(a,'playing'),phase(b,'playing')]);
    await a.getByText('Bree · SL 7 · 0 / 5',{exact:true}).waitFor();
    await b.getByText('Alba · SL 5 · 0 / 3',{exact:true}).waitFor();
@@ -230,6 +271,8 @@ async function main(){
    await Promise.all([phase(h,'playing'),phase(g,'playing')]);
    await h.getByText('Player 1 · SL 4 · 0 / 31',{exact:true}).waitFor();
    await g.getByText('Player 2 · SL 2 · 0 / 19',{exact:true}).waitFor();
+   await back(h);
+   await btn(h,'Choose first breaker').click();
    await btn(h,'Player 1 won the lag').click();
    await Promise.all([seq(h,'apa-lag'),seq(g,'apa-lag')]);
    await h.locator('#tableSpeed1').evaluate(el=>{el.value='5.5';el.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -268,13 +311,13 @@ async function main(){
    await Promise.all([ready(a,'Alba','nine'),ready(b,'Bree','nine'),ready(c,'Cam','eight')]);
    await btn(a,'Request match with Bree').waitFor();
    await btn(b,'Request match with Alba').waitFor();
-   await c.getByText('You’re waiting. No compatible players are here yet.',{exact:true}).waitFor();
+   await c.locator('.cue-lobby-next').getByText('8-ball practice · 0 waiting',{exact:true}).waitFor();
    assert.equal(await btn(a,'Request match with Cam').count(),0);
    await btn(a,'Request match with Bree').click();
    await btn(b,'Decline').click();
    await a.getByText('That match request closed. You’re still in the lobby.',{exact:true}).waitFor();
    await btn(b,'Request match with Alba').click();
-   await btn(a,'Accept match').click();
+   await btn(a,'Accept & start match').click();
    await Promise.all([phase(a,'playing'),phase(b,'playing')]);
    const [x,y]=await Promise.all([session(a),session(b)]);
    assert.equal(x.token,y.token);
@@ -286,10 +329,10 @@ async function main(){
    await Promise.all([a.context().close(),b.context().close(),c.context().close()]);
    const [student,teacher,student2]=await Promise.all([device(3),device(4),device(5)]);
    await Promise.all([ready(student,'Learner',null,'student'),ready(student2,'Other Student',null,'student'),ready(teacher,'Mentor',null,'instructor')]);
-   await btn(student,'Request match with Mentor').waitFor();
-   assert.equal(await btn(student,'Request match with Other Student').count(),0);
-   await btn(student,'Request match with Mentor').click();
-   await btn(teacher,'Accept match').click();
+   await btn(student,'Request lesson with Mentor').waitFor();
+   assert.equal(await btn(student,'Request lesson with Other Student').count(),0);
+   await btn(student,'Request lesson with Mentor').click();
+   await btn(teacher,'Accept & start lesson').click();
    await Promise.all([phase(student,'playing'),phase(teacher,'playing')]);
    const studentRoom=await session(student),teacherRoom=await session(teacher);
    assert.equal(studentRoom.token,teacherRoom.token);

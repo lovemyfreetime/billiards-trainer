@@ -181,3 +181,14 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
  .cue-apa-tv-score{font-size:20px}
  .cue-apa-tv-meta{margin-top:2px}
 }
+
+/* While waiting, put the next step above the roster and keep the same
+   actionable status visible at the table when the sidebar is closed. */
+.cue-lobby-next{display:grid;gap:6px;padding:8px;border:1px solid #6cb9d6;border-radius:9px;background:#143344}
+.cue-lobby-next[hidden],.cue-lobby-setup[hidden]{display:none!important}
+.cue-lobby-next p{margin:0}
+.cue-lobby-setup{display:grid;gap:6px}
+.cue-lobby-setup p{margin:0}
+.cue-lobby-player .cue-lobby-primary,.cue-lobby-next .cue-lobby-primary{color:#eefaff;background:#225b70;border-color:#80cbeb;font-weight:700}
+.cue-play-session[data-kind=lobby] .cue-play-session-control,.cue-play-session[data-compact] .cue-play-session-control{max-width:min(148px,44vw);overflow:hidden;text-overflow:ellipsis}
+.cue-lobby-setup>label{display:grid;gap:4px}

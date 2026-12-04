@@ -1,7 +1,7 @@
 /* Visible only during Cue Play. Only public session metadata crosses app tabs. */
 (function(root,factory){const api=factory(root);if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsCuePlayStatus=api;})(globalThis,function(root){'use strict';
 const KEY='billiards-cue-play-active-v1',LIFE=30000,owner=Math.random().toString(36).slice(2)+Date.now();
-let trainer=null,play=null,render=null,last='',wrote=0;
+let trainer=null,lobby=null,play=null,render=null,last='',wrote=0;
 const tidy=(x,fallback='')=>typeof x==='string'&&x.trim()?x.trim().slice(0,64):fallback;
 function scoreState(s,reconnecting=false){
  const a=s?.apa;
@@ -13,16 +13,18 @@ function scoreState(s,reconnecting=false){
 }
 function trainerState(data){
  const s=data?.state;
- if(!s||!data.mine||s.phase==='ended'||s.phase==='waiting'&&s.seats.length<2)return null;
+ if(!s||!data.mine||s.phase==='ended'||s.phase==='waiting'&&s.seats.length<2&&!s.lobbyQueue)return null;
  const player=s.seats.find(p=>p.id===s.turn),self=player?.id===data.id;
  const waiting=s.phase==='waiting',reconnecting=!waiting&&(!data.quorum||data.hostOnline===false);
  const tone=reconnecting?'lost':waiting||s.phase!=='playing'?'waiting':self?'mine':'other';
  const scoreboard=scoreState(s,reconnecting);
+ const ready=s.lobbyQueue&&s.phase==='waiting';
+ if(ready)return {kind:s.mode,title:s.mode==='lesson'?'Learning Lobby':'Cue Play',turn:'Connecting the other player…',room:data.room,tone:'waiting',control:{label:'Open connection',open:true}};
  const extras={scoreboard,tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
  if(s.apa&&!waiting&&!reconnecting){
-  const a=s.apa,turn=a.stage==='lag'?'Record lag winner':a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
+  const a=s.apa,turn=a.stage==='lag'?(data.leader?'Choose who breaks first':'Waiting for host to record the lag'):a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
   const marked=a.marker!==null&&a.game==='eight'&&root.BilliardsApa?.pockets[a.marker];
-  return {...extras,kind:'match',title:a.game==='eight'?'APA 8-ball':'APA 9-ball',turn:turn+(marked?' · '+marked:''),control:null};
+  return {...extras,kind:'match',title:a.game==='eight'?'APA 8-ball':'APA 9-ball',turn:turn+(marked?' · '+marked:''),control:a.stage==='lag'&&data.leader?{label:'Choose first breaker',open:true}:null};
  }
  if(s.mode==='lesson'){
   const coach=s.chair===data.id,other=s.seats.find(p=>p.id!==s.chair);
@@ -55,6 +57,7 @@ function setPlay(view){
  render?.();
 }
 function setTrainer(view){trainer=trainerState(view);render?.();}
+function setLobby(next){lobby=next?{...next,kind:'lobby'}:null;render?.();}
 function chatDrawer(send){
  const d=root.document,container=d.createElement('section'),messages=d.createElement('ol'),form=d.createElement('form'),input=d.createElement('input'),submit=d.createElement('button'),hint=d.createElement('p');
  container.className='cue-play-chat';container.hidden=true;container.setAttribute('aria-label','Cue Play group chat');
@@ -124,7 +127,7 @@ function mountScoreboard(d){
   announcer.textContent=descriptions.join(' ');
  }};
 }
-function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
+function mount({takeControl,reconnect,chat,openRoom,openLobby,lobbyAction,refresh}={}){
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
  const box=el('aside','cue-play-session'),info=el('span','cue-play-session-info'),brand=el('strong','cue-play-session-brand');
@@ -136,7 +139,8 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  chatButton.type='button';chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
  info.append(brand,details);box.append(info,control,refreshButton,chatButton,chatUI.container);d.body.append(box,scoreboard.board);
- if(openRoom){brand.tabIndex=0;brand.setAttribute('role','button');brand.setAttribute('aria-label','Open active Cue Play room');brand.onclick=openRoom;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRoom();}};}
+ const openStatus=()=>projected?.kind==='lobby'?openLobby?.():openRoom?.();
+ if(openRoom||openLobby){brand.tabIndex=0;brand.setAttribute('role','button');brand.onclick=openStatus;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openStatus();}};}
  chatButton.onclick=()=>{chatUI.toggle();update();};
  d.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chatUI.container.hidden){chatUI.toggle();chatButton.focus();update();}});
  d.addEventListener('pointerdown',e=>{if(!chatUI.container.hidden&&!box.contains(e.target)){chatUI.toggle();update();}},true);
@@ -183,13 +187,14 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  }
  function soon(){if(!raf)raf=root.requestAnimationFrame(()=>{raf=0;resize();});}
  function update(){
-  projected=trainer||play||readPlay();
+  projected=trainer||lobby||play||readPlay();
   box.hidden=!projected;
   const board=projected?.scoreboard;
   scoreboard.paint(board);box.toggleAttribute('data-scoreboard',!!board);
   if(!projected){chatUI.paint(null,[],false);turnKey='';d.body.style.removeProperty('--cue-apa-tv-space');return;}
   const key=(projected.room||'')+'|'+(projected.turnKey||'');
   if(turnKey!==key){turnKey=key;idleFrom=Date.now();}
+  brand.setAttribute('aria-label',projected.kind==='lobby'?'Open Cue Play waiting list':'Open active Cue Play room');
   box.dataset.tone=projected.tone||'waiting';
   box.toggleAttribute('data-idle',!projected.moving&&['mine','other'].includes(projected.tone)&&Date.now()-idleFrom>=12000);
   refreshButton.hidden=!projected.refresh;chatButton.hidden=!projected.chat;
@@ -204,10 +209,10 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
   box.dataset.kind=projected.kind;box.dataset.view=lens;
   const action=projected.control;
   control.hidden=!action;
-  if(action){control.textContent=action.label;control.disabled=!!action.disabled;}
+  if(action){control.textContent=action.label;control.disabled=!!action.disabled;if(action.aria)control.setAttribute('aria-label',action.aria);else control.removeAttribute('aria-label');}
   soon();
  }
- control.onclick=()=>{const action=projected?.control;if(action&&!control.disabled){if(action.retry)reconnect?.();else takeControl?.(action.target);}};
+ control.onclick=()=>{const action=projected?.control;if(action&&!control.disabled){if(projected?.kind==='lobby')lobbyAction?.(action);else if(action.open)openRoom?.();else if(action.retry)reconnect?.();else takeControl?.(action.target);}};
  render=update;
  const observer=new MutationObserver(update);
  const sizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(soon):null;
@@ -226,5 +231,5 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  root.addEventListener('pagehide',()=>{root.clearInterval(clock);observer.disconnect();sizeObserver?.disconnect();markObserver?.disconnect();root.removeEventListener('storage',storage);root.removeEventListener('resize',soon);},{once:true});
  update();
 }
-return {trainerState,scoreState,playState,chatDrawer,mount,setPlay,setTrainer,readPlay};
+return {trainerState,scoreState,playState,chatDrawer,mount,setPlay,setTrainer,setLobby,readPlay};
 });

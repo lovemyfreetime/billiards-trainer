@@ -57,11 +57,14 @@ function firebase(o,params){
  async function admit(a,signal){
   if(!o.pub||!params.host||admitted)return;
   const path=prefix+'/'+params.room+'/lease',headers={'Content-Type':'application/json'};
-  const existing=await fetch(address(path,a),{signal,cache:'no-store',redirect:'error'});
-  if(existing.ok&&(await existing.json())?.owner===a.uid){admitted=true;return;}
+  if(!params.lobby){
+   const existing=await fetch(address(path,a),{signal,cache:'no-store',redirect:'error'});
+   if(existing.ok&&(await existing.json())?.owner===a.uid){admitted=true;return;}
+  }
   const now={'.sv':'timestamp'};
   const put=async(path,value)=>{
-   const res=await fetch(address(path,a),{method:'PUT',headers,signal,body:JSON.stringify(value),redirect:'error'});
+   const attempt=params.lobby?AbortSignal.any([signal,AbortSignal.timeout(9000)]):signal;
+   const res=await fetch(address(path,a),{method:'PUT',headers,signal:attempt,body:JSON.stringify(value),redirect:'error'});
    if(!res.ok)throw Error('Could not start a public game.');
   };
   await put('/cuePlayPublicV1/open/'+a.uid,{room:params.room,openedAt:now});
@@ -77,32 +80,13 @@ function firebase(o,params){
   if(typeof value==='string'){if(value.length<=C.frameLimit)params.receive(value);return;}
   if(value&&typeof value==='object')for(const k of Object.keys(value))readAll(value[k],depth+1);
  }
- async function connect(){
-  if(closed)return;
-  controller=new AbortController();const ac=controller;
-  const initial=setTimeout(()=>ac.abort(),9500);
-  // A browser refreshes its short-lived guest token without prompting again.
+ async function stream(url,signal){
+  return fetch(url,{headers:{Accept:'text/event-stream'},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(65*60*1000)])});
+ }
+ async function readStream(response,readyFrame){
+  if(!response.ok||!response.body)throw Error('Primary connection unavailable.');
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';
   try{
-   const {url,a}=await reqAuth('/mail');
-   if(closed||ac.signal.aborted)return;
-   const stream=()=>fetch(url,{headers:{Accept:'text/event-stream'},cache:'no-store',signal:AbortSignal.any([ac.signal,AbortSignal.timeout(65*60*1000)])});
-   let response;
-   if(params.lobby){
-    // The first visitor opens the rotating public channel. Other authenticated
-    // visitors can already read it without trying to recreate another user's lease.
-    response=await stream();
-    if(response.status===401||response.status===403){
-     await response.body?.cancel();
-     try{await admit(a,ac.signal);}catch{/* A different visitor may have opened it simultaneously. */}
-     response=await stream();
-    }
-   }else{
-    await admit(a,ac.signal);
-    response=await stream();
-   }
-   if(!response.ok||!response.body)throw Error('Primary connection unavailable.');
-   clearTimeout(refresh);refresh=setTimeout(()=>ac.abort(),Math.max(5000,a.expires-Date.now()-100000));
-   const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';
    for(;;){
     const {done,value}=await reader.read();if(done||closed)break;buffer+=value.replace(/\r/g,'');
     if(buffer.length>2000000)throw Error('Incoming stream too large.');
@@ -114,12 +98,78 @@ function firebase(o,params){
      const payload=evt.split('\n').filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trim()).join('\n');
      if(payload){
       const data=JSON.parse(payload).data;
-      // HTTP headers alone do not prove the room's event stream is flowing.
-      if(!ready){clearTimeout(initial);delay=700;up(true);}
-      readAll(data);
+      readyFrame();readAll(data);
      }
     }
    }
+  }finally{void reader.cancel().catch(()=>{});}
+ }
+ async function lobbyJSON(response){
+  const reader=response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if(!reader)throw Error('Waiting list unavailable.');
+  let value='';
+  try{
+   for(;;){
+    const part=await reader.read();if(part.done)break;value+=part.value;
+    if(value.length>2000000)throw Error('Waiting list snapshot too large.');
+   }
+   return JSON.parse(value);
+  }finally{void reader.cancel().catch(()=>{});}
+ }
+ async function lobbyConnection(url,a,ac,initial){
+  const signal=ac.signal;
+  // Read the current list before waiting for a streaming proxy. This also
+  // avoids an extra lease-owner request when the lobby already exists.
+  const snapshot=()=>fetch(url,{headers:{Accept:'application/json'},cache:'no-store',redirect:'error',
+   signal:AbortSignal.any([signal,AbortSignal.timeout(8500)])});
+  let reply=await snapshot();
+  if(reply.status===401||reply.status===403){
+   await reply.body?.cancel();
+   try{await admit(a,signal);}catch{/* Another visitor may have registered the channel first. */}
+   reply=await snapshot();
+  }
+  if(!reply.ok)throw Error('Waiting list unavailable.');
+  const first=await lobbyJSON(reply);
+  if(closed||signal.aborted)return;
+  clearTimeout(initial);delay=700;up(true);readAll(first);
+  clearTimeout(refresh);refresh=setTimeout(()=>ac.abort(),Math.max(5000,a.expires-Date.now()-100000));
+  let timer,streaming=false,failed=0;
+  async function poll(){
+   if(streaming||closed||signal.aborted)return;
+   try{
+    const r=await snapshot();if(!r.ok)throw Error('Waiting list unavailable.');
+    const latest=await lobbyJSON(r);
+    if(streaming||closed||signal.aborted)return;
+    failed=0;up(true);readAll(latest);
+   }catch{if(!streaming&&++failed>=2)up(false);}
+   if(!streaming&&!closed&&!signal.aborted)timer=setTimeout(poll,5000);
+  }
+  timer=setTimeout(poll,4000);
+  try{
+   await readStream(await stream(url,signal),()=>{
+    if(signal.aborted)return;
+    streaming=true;failed=0;clearTimeout(timer);up(true);
+   });
+  }catch{} // A failed stream can continue on authenticated snapshots.
+  if(!closed&&!signal.aborted){
+   streaming=false;clearTimeout(timer);timer=setTimeout(poll,1000);
+   await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+  }
+  clearTimeout(timer);
+ }
+ async function connect(){
+  if(closed)return;
+  controller=new AbortController();const ac=controller;
+  const initial=setTimeout(()=>ac.abort(),params.lobby?34000:9500);
+  // A browser refreshes its short-lived guest token without prompting again.
+  try{
+   const {url,a}=await reqAuth('/mail');
+   if(closed||ac.signal.aborted)return;
+   if(params.lobby){await lobbyConnection(url,a,ac,initial);return;}
+   await admit(a,ac.signal);
+   const response=await stream(url,ac.signal);
+   clearTimeout(refresh);refresh=setTimeout(()=>ac.abort(),Math.max(5000,a.expires-Date.now()-100000));
+   await readStream(response,()=>{if(!ready&&!ac.signal.aborted){clearTimeout(initial);delay=700;up(true);}});
   }catch{}finally{clearTimeout(initial);if(controller===ac&&!closed){clearTimeout(refresh);up(false);later();}}
  }
  function restart(){
