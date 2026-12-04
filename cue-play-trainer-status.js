@@ -3,13 +3,22 @@
 const KEY='billiards-cue-play-active-v1',LIFE=30000,owner=Math.random().toString(36).slice(2)+Date.now();
 let trainer=null,play=null,render=null,last='',wrote=0;
 const tidy=(x,fallback='')=>typeof x==='string'&&x.trim()?x.trim().slice(0,64):fallback;
+function scoreState(s,reconnecting=false){
+ const a=s?.apa;
+ if(!a||s.seats?.length!==2)return null;
+ const units=a.game==='eight'?'games':'points',live=s.phase==='playing'&&!reconnecting&&['break','play'].includes(a.stage);
+ return {units,rack:a.rack,innings:a.innings,dead:a.game==='nine'?a.dead:null,winner:a.stage==='done'?a.winner:null,
+  players:s.seats.map((seat,i)=>({name:tidy(seat.name,'Player '+(i+1)),level:a.levels[i],score:s.score[i],target:a.targets[i],
+   defense:a.defenses[i],group:a.groups[i],active:live&&seat.id===s.turn,matchPoints:a.matchPoints?.[i]??null}))};
+}
 function trainerState(data){
  const s=data?.state;
  if(!s||!data.mine||s.phase==='ended'||s.phase==='waiting'&&s.seats.length<2)return null;
  const player=s.seats.find(p=>p.id===s.turn),self=player?.id===data.id;
  const waiting=s.phase==='waiting',reconnecting=!waiting&&(!data.quorum||data.hostOnline===false);
  const tone=reconnecting?'lost':waiting||s.phase!=='playing'?'waiting':self?'mine':'other';
- const extras={tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
+ const scoreboard=scoreState(s,reconnecting);
+ const extras={scoreboard,tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
  if(s.apa&&!waiting&&!reconnecting){
   const a=s.apa,turn=a.stage==='lag'?'Record lag winner':a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
   const marked=a.marker!==null&&a.game==='eight'&&root.BilliardsApa?.pockets[a.marker];
@@ -79,17 +88,54 @@ function chatDrawer(send){
  }
  return {container,paint,unread:()=>unread,toggle(){container.hidden=!container.hidden;if(!container.hidden){unread=0;messages.scrollTop=messages.scrollHeight;}}};
 }
+function mountScoreboard(d){
+ const make=(tag,cls,text='')=>{const e=d.createElement(tag);e.className=cls;if(text)e.textContent=text;return e;};
+ const board=make('section','cue-apa-tv-board');board.setAttribute('aria-label','APA match scoreboard');board.hidden=true;
+ const cards=make('div','cue-apa-tv-cards'),meta=make('p','cue-apa-tv-meta'),announcer=make('div','cue-apa-tv-announcer');
+ announcer.setAttribute('role','status');announcer.setAttribute('aria-live','polite');announcer.setAttribute('aria-atomic','true');
+ const makePlayer=(i)=>{
+  const card=make('div','cue-apa-tv-player'),name=make('strong','cue-apa-tv-name'),rank=make('span','cue-apa-tv-rank'),
+   score=make('strong','cue-apa-tv-score'),target=make('span','cue-apa-tv-target'),support=make('span','cue-apa-tv-support');
+  card.dataset.side=i===0?'home':'away';card.append(name,score,rank,target,support);
+  return {card,name,rank,score,target,support};
+ };
+ const slots=[makePlayer(0),makePlayer(1)],versus=make('span','cue-apa-tv-vs','VS');versus.setAttribute('aria-hidden','true');
+ cards.append(slots[0].card,versus,slots[1].card);board.append(cards,meta,announcer);
+ let key='';
+ return {board,paint(value){
+  board.hidden=!value;const next=value?JSON.stringify(value):'';
+  if(next===key)return;key=next;
+  if(!value){announcer.textContent='';return;}
+  const descriptions=value.players.map((p,i)=>{
+   const slot=slots[i],won=value.winner===i,group=p.group?p.group[0].toUpperCase()+p.group.slice(1):'';
+   slot.card.toggleAttribute('data-active',p.active);slot.card.toggleAttribute('data-winner',won);
+   slot.name.textContent=p.name;slot.name.title=p.name;
+   slot.rank.textContent='SL '+p.level;
+   slot.rank.title='APA skill level '+p.level;
+   slot.score.textContent=String(p.score);
+   slot.target.textContent='Race to '+p.target;
+   slot.target.title='Race to '+p.target+' '+value.units;
+   const info=[won?'Winner':p.active?'At table':'',group,p.defense+' DS',p.matchPoints===null?'':p.matchPoints+' MP'].filter(Boolean);
+   slot.support.textContent=info.join(' · ');
+   slot.support.title=p.defense+' defensive shots'+(p.matchPoints===null?'':', '+p.matchPoints+' league match points');
+   return p.name+', skill level '+p.level+', '+p.score+' '+value.units+', race to '+p.target+(p.active?', at the table':'')+(won?', winner':'')+'.';
+  });
+  meta.textContent=['Rack '+value.rack,value.innings+' innings',value.units==='games'?'8-ball · games':'9-ball · points',value.dead===null?'':value.dead+' dead'].filter(Boolean).join(' · ');
+  announcer.textContent=descriptions.join(' ');
+ }};
+}
 function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
  const box=el('aside','cue-play-session'),info=el('span','cue-play-session-info'),brand=el('strong','cue-play-session-brand');
  const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat);
+ const scoreboard=mountScoreboard(d);
  const refreshButton=el('button','cue-play-session-control cue-play-status-refresh');
  refreshButton.hidden=true;refreshButton.type='button';refreshButton.textContent='↻';
  refreshButton.setAttribute('aria-label','Refresh shared table');refreshButton.title='Refresh shared table';refreshButton.onclick=()=>refresh?.();
  chatButton.type='button';chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
- info.append(brand,details);box.append(info,control,refreshButton,chatButton,chatUI.container);d.body.append(box);
+ info.append(brand,details);box.append(info,control,refreshButton,chatButton,chatUI.container);d.body.append(box,scoreboard.board);
  if(openRoom){brand.tabIndex=0;brand.setAttribute('role','button');brand.setAttribute('aria-label','Open active Cue Play room');brand.onclick=openRoom;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRoom();}};}
  chatButton.onclick=()=>{chatUI.toggle();update();};
  d.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chatUI.container.hidden){chatUI.toggle();chatButton.focus();update();}});
@@ -117,12 +163,31 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
   const chatWidth=Math.min(320,innerWidth-16);
   box.style.setProperty('--cue-chat-left',Math.max(8-Math.max(8,parseFloat(left)),Math.min(0,innerWidth-chatWidth-8-parseFloat(left)))+'px');
   box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
+  const board=scoreboard.board,stage=d.getElementById('stageWrap');
+  const docked=!board.hidden&&!!stage&&d.body.classList.contains('trainer-workspace')&&d.body.classList.contains('phone-focus');
+  if(board.hidden){d.body.style.removeProperty('--cue-apa-tv-space');return;}
+  if(docked){
+   const w=Math.min(600,Math.max(180,stage.clientWidth),innerWidth-16)+'px';
+   if(board.style.width!==w)board.style.width=w;
+   const room=Math.ceil(board.getBoundingClientRect().height)+8+'px';
+   if(d.body.style.getPropertyValue('--cue-apa-tv-space')!==room)d.body.style.setProperty('--cue-apa-tv-space',room);
+   const r=stage.getBoundingClientRect(),size=board.getBoundingClientRect();
+   const x=Math.max(8,Math.min(innerWidth-size.width-8,r.left+(r.width-size.width)/2));
+   board.style.left=x+'px';board.style.top=(r.bottom+4)+'px';board.dataset.dock='below-table';
+  }else{
+   d.body.style.removeProperty('--cue-apa-tv-space');
+   board.style.width=Math.min(470,innerWidth-16)+'px';
+   board.style.left=Math.max(8,(innerWidth-board.offsetWidth)/2)+'px';
+   board.style.top=(box.getBoundingClientRect().bottom+5)+'px';board.dataset.dock='below-status';
+  }
  }
  function soon(){if(!raf)raf=root.requestAnimationFrame(()=>{raf=0;resize();});}
  function update(){
   projected=trainer||play||readPlay();
   box.hidden=!projected;
-  if(!projected){chatUI.paint(null,[],false);turnKey='';return;}
+  const board=projected?.scoreboard;
+  scoreboard.paint(board);box.toggleAttribute('data-scoreboard',!!board);
+  if(!projected){chatUI.paint(null,[],false);turnKey='';d.body.style.removeProperty('--cue-apa-tv-space');return;}
   const key=(projected.room||'')+'|'+(projected.turnKey||'');
   if(turnKey!==key){turnKey=key;idleFrom=Date.now();}
   box.dataset.tone=projected.tone||'waiting';
@@ -145,6 +210,9 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  control.onclick=()=>{const action=projected?.control;if(action&&!control.disabled){if(action.retry)reconnect?.();else takeControl?.(action.target);}};
  render=update;
  const observer=new MutationObserver(update);
+ const sizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(soon):null;
+ const stage=d.getElementById('stageWrap');if(stage)sizeObserver?.observe(stage);
+ sizeObserver?.observe(scoreboard.board);
  observer.observe(d.body,{attributes:true,attributeFilter:['class']});
  const observeMark=()=>{
   const mark=d.getElementById('cue-chat-trainer-wordmark');
@@ -155,8 +223,8 @@ function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  const storage=e=>{if(e.key===KEY)update();};
  root.addEventListener('storage',storage);root.addEventListener('resize',soon);
  const clock=root.setInterval(update,3500);
- root.addEventListener('pagehide',()=>{root.clearInterval(clock);observer.disconnect();markObserver?.disconnect();root.removeEventListener('storage',storage);root.removeEventListener('resize',soon);},{once:true});
+ root.addEventListener('pagehide',()=>{root.clearInterval(clock);observer.disconnect();sizeObserver?.disconnect();markObserver?.disconnect();root.removeEventListener('storage',storage);root.removeEventListener('resize',soon);},{once:true});
  update();
 }
-return {trainerState,playState,chatDrawer,mount,setPlay,setTrainer,readPlay};
+return {trainerState,scoreState,playState,chatDrawer,mount,setPlay,setTrainer,readPlay};
 });

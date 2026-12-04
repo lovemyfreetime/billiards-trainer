@@ -13,7 +13,7 @@ test('lesson role and match turn use confirmed state and only the instructor can
  assert.equal(S.trainerState(data('student','lesson','student')).turn,'You have control');
  assert.equal(S.trainerState(data('instructor','match','student')).turn,'Learner to shoot');
  assert.equal(S.trainerState(data('student','match','student')).turn,'Your shot');
- assert.equal(S.trainerState({...data('instructor','lesson','instructor'),quorum:false}).control,null);
+ assert.deepEqual(S.trainerState({...data('instructor','lesson','instructor'),quorum:false}).control,{label:'Reconnect',retry:true});
 });
 test('cross-view Play presence omits private seat data, expires, and clears on leaving',()=>{
  let saved;
@@ -23,4 +23,18 @@ test('cross-view Play presence omits private seat data, expires, and clears on l
  assert.doesNotMatch(saved,/secret|private|hand/);
  assert.equal(S.readPlay(Date.now()+31000),null);
  S.setPlay(null);assert.equal(S.readPlay(),null);
+});
+
+test('APA score strip uses each handicap target, keeps names in seat order, and distinguishes games from points',()=>{
+ const view=data('student','match','student',{score:[1,0],apa:{game:'eight',rack:2,innings:5,levels:[7,5],
+  targets:[5,3],stage:'play',groups:['stripes','solids'],defenses:[2,1],matchPoints:null}});
+ const model=S.trainerState(view).scoreboard;
+ assert.equal(model.units,'games');
+ assert.deepEqual(model.players.map(x=>[x.name,x.level,x.score,x.target,x.active]),[['Coach',7,1,5,false],['Learner',5,0,3,true]]);
+ const resumed=S.trainerState({...view,quorum:false}).scoreboard;
+ assert.deepEqual(resumed.players.map(x=>x.score),[1,0]);
+ assert(resumed.players.every(x=>!x.active));
+ const nine=S.scoreState({...view.state,score:[25,19],apa:{...view.state.apa,game:'nine',stage:'done',dead:3,winner:1,targets:[31,19],groups:[null,null],matchPoints:[7,13]}});
+ assert.equal(nine.units,'points');
+ assert.deepEqual(nine.players.map(x=>x.matchPoints),[7,13]);assert.equal(nine.dead,3);assert.equal(nine.winner,1);
 });

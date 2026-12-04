@@ -157,3 +157,27 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 #trainerCuePlay label[hidden]{display:none!important}
 .cue-apa-scoresheet{border-collapse:collapse;width:100%;font-size:.87em}
 .cue-apa-scoresheet :is(th,td){text-align:start;border-bottom:1px solid #64849c45;padding:4px 3px}
+
+/* APA broadcast score strip, docked between the table and bottom controls. */
+.cue-apa-tv-board[hidden]{display:none!important}
+.cue-apa-tv-board{position:fixed;z-index:67;box-sizing:border-box;width:min(600px,calc(100vw - 16px));min-width:0;padding:4px 5px;border:1px solid #5a768d;border-radius:8px;background:#101b26;color:#f3f7fc;font:600 12px/1.2 system-ui;pointer-events:none}
+.cue-apa-tv-cards{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:4px}
+.cue-apa-tv-player{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name score" "rank target" "meta meta";gap:0 5px;align-items:center;min-width:0;border:1px solid #3c5267;background:#1a2b3c;border-radius:5px;padding:3px 6px}
+.cue-apa-tv-player[data-side=away]{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"score name" "target rank" "meta meta";text-align:right}
+.cue-apa-tv-player[data-active]{border-color:#81efd1;background:#123c39}
+.cue-apa-tv-player[data-winner]{border-color:#ffcf7c;background:#4b3823}
+.cue-apa-tv-name{grid-area:name;font-size:clamp(12px,1.5vw,17px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cue-apa-tv-rank{grid-area:rank;color:#c2e1ff;font-size:10px;white-space:nowrap}
+.cue-apa-tv-score{grid-area:score;color:#fff;font-variant-numeric:tabular-nums;font-size:clamp(20px,2.35vw,27px);line-height:1}
+.cue-apa-tv-target{grid-area:target;font-size:9px;color:#d8e7f3;white-space:nowrap}
+.cue-apa-tv-support{grid-area:meta;color:#e4f1f8;font-size:10px;overflow-wrap:anywhere}
+.cue-apa-tv-player[data-active] .cue-apa-tv-support{color:#b8f8df}
+.cue-apa-tv-vs{align-self:center;font-size:9px;color:#c8d9e8;font-weight:800}
+.cue-apa-tv-meta{margin:4px 0 0;text-align:center;color:#c2d4e5;font-size:10px}
+.cue-apa-tv-announcer{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-height:450px){
+ .cue-apa-tv-board{padding:3px 4px}
+ .cue-apa-tv-player{padding:2px 4px}
+ .cue-apa-tv-score{font-size:20px}
+ .cue-apa-tv-meta{margin-top:2px}
+}

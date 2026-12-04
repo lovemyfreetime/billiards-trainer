@@ -179,11 +179,34 @@ async function main(){
    await Promise.all([phase(a,'playing'),phase(b,'playing')]);
    await a.getByText('Bree · SL 7 · 0 / 5',{exact:true}).waitFor();
    await b.getByText('Alba · SL 5 · 0 / 3',{exact:true}).waitFor();
+   const board=p=>p.getByRole('region',{name:'APA match scoreboard'});
+   for(const p of [a,b]){
+    await board(p).getByText('Race to 5',{exact:true}).waitFor();
+    assert.equal(await board(p).getByText('Race to 3',{exact:true}).count(),1);
+    assert.equal(await board(p).getByText('SL 7',{exact:true}).count(),1);
+    assert.equal(await board(p).getByText('8-ball · games',{exact:false}).count(),1);
+   }
+   async function below(p){
+    await p.waitForFunction(()=>{
+     const hud=document.querySelector('.cue-apa-tv-board[data-dock=below-table]'),table=document.querySelector('#stageWrap'),actions=document.querySelector('#phoneActions');
+     if(!hud||!table||!actions)return false;
+     const b=hud.getBoundingClientRect(),t=table.getBoundingClientRect(),a=actions.getBoundingClientRect();
+     return b.height>20&&t.height>75&&b.top>=t.bottom+1&&b.bottom<=a.top+1&&b.left>=0&&b.right<=innerWidth;
+    });
+   }
+   await below(a);await below(b);
    const [as,bs]=await Promise.all([session(a),session(b)]);
    assert.equal(as.token,bs.token);assert.deepEqual(JSON.parse(as.manifest.m).league.levels,[7,5]);
    assert.equal(await a.getByLabel('Private invite link').count(),0);
    await btn(b,'Bree won the lag').click();
    await Promise.all([seq(a,'apa-lag'),seq(b,'apa-lag')]);
+   await b.locator('.cue-apa-tv-player[data-active]').getByText('Bree',{exact:true}).waitFor();
+   await b.setViewportSize({width:2048,height:1280});
+   await below(b);
+   await b.locator('#table3DToggle').evaluate(el=>el.click());
+   await b.waitForFunction(()=>document.body.classList.contains('table-3d'));
+   await below(b);
+   await btn(b,'Open active Cue Play room').click();
    await btn(b,'Call 1-minute time-out').click();
    await Promise.all([seq(a,'apa-timeout'),seq(b,'apa-timeout')]);
    await a.getByLabel('Coaching time-out remaining').waitFor();
@@ -215,6 +238,12 @@ async function main(){
    await Promise.all([seq(h,'trainer-shot'),seq(g,'trainer-shot')]);
    const confirmed=(await session(h)).confirmed;
    assert.deepEqual(confirmed,(await session(g)).confirmed);
+   for(const p of [h,g]){
+    const board=p.getByRole('region',{name:'APA match scoreboard'});
+    await board.getByText('9-ball · points',{exact:false}).waitFor();
+    assert.deepEqual(await board.locator('.cue-apa-tv-score').allTextContents(),confirmed.score.map(String));
+    assert.deepEqual(await board.locator('.cue-apa-tv-target').allTextContents(),['Race to 31','Race to 19']);
+   }
    const op=(await session(h)).list.map(b=>JSON.parse(b.proposal.m).op).find(x=>x.type==='trainer-shot');
    assert(op.report.apa&&op.report.apa.rails.length>0&&op.report.first===1,'actual virtual break is scored with rail and first-contact evidence');
    await btn(h,'Chat').click();

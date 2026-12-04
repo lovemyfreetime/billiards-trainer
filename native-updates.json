@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "7e990680a75f9020377def516d7d6aee80960fa04596f47197ec8448d0dc3441",
-  "sequence": 1796417010,
+  "version": "e3080878645c8a15836e429afe1d017f12ea20ec2da313bb80ccf7936e34bf6a",
+  "sequence": 1796417459,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -89,8 +89,8 @@
       "length": 9540
     },
     "cue-play-trainer-status.js": {
-      "sha256": "2ae6f16a1208d521aa7c0d6df6ae60118df71c89dbee59c2a6b3ec5c01c3676b",
-      "length": 11583
+      "sha256": "40e167998a19d37754e8fddce943d93a1e3f6b8a5f155631d54d22f647e3cf6f",
+      "length": 16424
     },
     "experience-menu.css": {
       "sha256": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
@@ -3925,8 +3925,8 @@
       "length": 3777
     },
     "live-session.css": {
-      "sha256": "9d65140bff546687328da28dd0ad38bcd53d424e7fbf60c8ade1cf14b04356be",
-      "length": 12880
+      "sha256": "4b296f19f24f0589bcc4f4193c0741b8dc7f4efcf058a74a67371573665b548a",
+      "length": 14959
     },
     "live-session.js": {
       "sha256": "c96137491a4b27876ab4931a55c9392faf85b1445ea94d61bc7b6271939ecf5b",
@@ -3981,7 +3981,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "e96e1ec49470d19e1ff69982fc961a75f433fdfb737e8438d8752c27eb14c393",
+      "sha256": "843a9e09d1c0143b30071962d0e60a82f57530489e3a16b23cd1638c0163b4ba",
       "length": 160557
     },
     "phone-play.css": {
@@ -5285,7 +5285,7 @@
       "length": 3201
     },
     "service-worker.js": {
-      "sha256": "7f712b9c029da1066c15049a9d7d3f8cee278f85b394eda16d6ac55b8509262a",
+      "sha256": "2f3ab29eabe4d8b5c5d31e7b8fcc06dfca71f1660bbcfd5be03cc3627d6d203a",
       "length": 8621
     },
     "shot-clock-dial.webp": {
@@ -5569,8 +5569,8 @@
       "length": 37710
     },
     "trainer-workspace.css": {
-      "sha256": "a4ae9ed9dae4021936eb299d81bd8f674aa8164cffcd1a794de6d07567469cfc",
-      "length": 59303
+      "sha256": "bd6376f518ae8b33f559fcc05585cf6170465419d8221d9fd5bfa6395ab0eedc",
+      "length": 59363
     },
     "trainer-workspace.js": {
       "sha256": "3892155dd34f1b65ef8e47b8de50cfad74fc6442267f7fbc9c071cbe2a3c1949",
