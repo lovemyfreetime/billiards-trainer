@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const entry=fs.readFileSync('live-together-providers.js','utf8');
 const room='R'.repeat(43),uid='test-uid',frame='p'+'S'.repeat(16)+'.encrypted';
-function harness(host){
+function harness(host,{lobby=false,exists=true,concurrent=false}={}){
  const requests=[],closers=[];
  let listeners=[];
  const context=vm.createContext({URL,URLSearchParams,AbortController,AbortSignal,TextDecoderStream,Response,ReadableStream,setTimeout,clearTimeout,
@@ -13,7 +13,9 @@ function harness(host){
    const u=new URL(target),method=opt?.method||'GET';
    requests.push([u.pathname,method,opt?.body?JSON.parse(opt.body):undefined]);
    if(method==='GET'&&(u.pathname.endsWith('/lease.json')||u.pathname.endsWith('/'+room)))return Response.json({}, {status:403});
+   if(lobby&&method==='PUT'&&u.pathname.endsWith('/lease.json')){exists=true;return Response.json({}, {status:concurrent?403:200});}
    if(u.pathname.endsWith('/mail.json')){
+    if(lobby&&!exists)return Response.json({}, {status:403});
     const r=new ReadableStream({start(c){c.enqueue(Buffer.from('event: put\ndata: {"data":null}\n\n'));closers.push(()=>{try{c.close();}catch{}});opt.signal.addEventListener('abort',()=>{try{c.close();}catch{}});}});
     return new Response(r);
    }
@@ -21,13 +23,13 @@ function harness(host){
   }
  });
  vm.runInContext(entry,context);
- const transports=context.BilliardsTogetherProviders.create(source=>({room,host,receive(){},status:up=>{if(up)for(const fire of listeners)fire(source);}}));
+ const transports=context.BilliardsTogetherProviders.create(source=>({room,host,lobby,receive(){},status:up=>{if(up)for(const fire of listeners)fire(source);}}));
  async function start(){
-  const names=new Set();const done=new Promise(ok=>listeners.push(s=>{names.add(s);if(names.size===2)ok();}));
-  transports.primary.start();transports.backup.start();
+  const names=new Set();const done=new Promise(ok=>listeners.push(s=>{names.add(s);if(names.size===(lobby?1:2))ok();}));
+  transports.primary.start();transports.backup?.start();
   let timer;try{await Promise.race([done,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Transports not ready; requests: '+JSON.stringify(requests.map(x=>x.slice(0,2))))),2000);})]);}finally{clearTimeout(timer);}
  }
- return {requests,transports,start,close(){transports.primary.close();transports.backup.close();for(const f of closers)f();listeners=[];}};
+ return {requests,transports,start,close(){transports.primary.close();transports.backup?.close();for(const f of closers)f();listeners=[];}};
 }
 test('public host registers both relays before sending frames; guest never attempts to register', {timeout:5000},async()=>{
  const h=harness(true),g=harness(false);
@@ -46,4 +48,17 @@ test('public host registers both relays before sending frames; guest never attem
   assert.equal(g.requests.find(([_,method])=>method==='PUT')[2],frame);
   assert(g.requests.find(([path])=>path.endsWith(':commit'))[2].writes[0].update.name.endsWith(`/cuePlayPublicRoomsV1/${room}/frames/${uid}:${'S'.repeat(22)}:p0`));
  }finally{h.close();g.close();}
+});
+
+test('lobby visitors use only RTDB and can join a lease just opened by a concurrent visitor', {timeout:5000},async()=>{
+ const existing=harness(true,{lobby:true}),fresh=harness(true,{lobby:true,exists:false}),race=harness(true,{lobby:true,exists:false,concurrent:true});
+ try{
+  await Promise.all([existing.start(),fresh.start(),race.start()]);
+  assert.equal(existing.transports.backup,undefined);
+  assert.deepEqual(existing.requests.map(x=>x[1]),['GET']);
+  for(const visitor of [fresh,race]){
+   assert.deepEqual(visitor.requests.map(x=>x[1]),['GET','GET','PUT','PUT','GET']);
+   assert(visitor.requests[4][0].endsWith('/mail.json'));
+  }
+ }finally{existing.close();fresh.close();race.close();}
 });

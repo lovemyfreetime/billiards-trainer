@@ -137,3 +137,12 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-play-session-control[hidden]{display:none!important}
 .cue-play-status-refresh{font-size:17px;padding:2px 5px}
 .cue-play-chat.cue-play-chat-in-panel{position:static;width:100%;margin-top:6px}
+
+.cue-lobby-roster:empty,.cue-lobby-actions:empty{display:none}
+.cue-lobby-roster{display:grid;gap:6px;max-height:min(260px,38dvh);overflow:auto}
+.cue-lobby-player,.cue-lobby-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cue-lobby-player{justify-content:space-between;padding:6px;border-radius:7px;border:1px solid #68889955}
+.cue-lobby-player>span{overflow-wrap:anywhere}
+#trainerCuePlay .live-session-body h4{margin:.4em 0 0}
+.live-lobby-link{display:inline-block;padding:.45rem .6rem;border:1px solid #77b3cb;border-radius:8px;text-decoration:none;color:inherit}
+#trainerCuePlay .cue-lobby-primary{font-weight:700;border-color:#61b8e5;background:#234e66}

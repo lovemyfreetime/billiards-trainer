@@ -149,8 +149,8 @@ async function open(token,events={},options={}){
   lastPing=now();heartbeatPost=send('beacon',{}, {both:!live().length}).finally(()=>{heartbeatPost=null;});
   return heartbeatPost;
  }
- const params=source=>({room:ctx.room,cap:ctx.cap,device:local.id,host:options.host===true,receive:wire=>receive(wire,source),error:text=>events.error?.(text),
-  status:up=>{if(up&&source==='primary')primarySeen=true;status();if(up){ping().catch(()=>{});events.ready?.(source);}
+ const params=source=>({room:ctx.room,cap:ctx.cap,device:local.id,host:options.host===true,lobby:options.lobby===true,publicRoom:options.publicRoom===true,receive:wire=>receive(wire,source),error:text=>events.error?.(text),
+  status:up=>{if(up&&source==='primary')primarySeen=true;status();if(up){if(!options.lobby)ping().catch(()=>{});events.ready?.(source);}
    else if(source==='primary'&&remote?.backup?.standby){remote.backup.wake();lastPing=0;}}});
  if(options.nearby&&!nearby())throw Error('Open this nearby invitation in the updated Android app.');
  remote=options.nearby?{primary:nativeNearby(params('primary'))}:P.create(params);
@@ -158,7 +158,7 @@ async function open(token,events={},options={}){
   if(heartbeat||closed)return;
   for(const p of Object.values(remote))Promise.resolve(p.start()).catch(()=>{});
   heartbeat=setInterval(()=>{
-   if(closed)return;
+   if(closed||options.lobby)return;
    for(const [id,p] of pipes)if(now()-(note(id)?.at||p.opened)>16000)bye(id);
    for(const [id,lastSeen] of last)if(now()-lastSeen.at>120000){last.delete(id);signaled.delete(id);}
    if(now()-lastPing>(preferStandby()?8000:1200))ping().catch(()=>{});
@@ -173,9 +173,9 @@ async function open(token,events={},options={}){
  function reconnect(){
   if(closed)return;
   remote.primary?.restart?.();remote.backup?.wake?.();lastPing=0;
-  void ping().catch(()=>{});
+  if(!options.lobby)void ping().catch(()=>{});
  }
  return {local,room:ctx.room,live,available,send,start,close,reconnect};
 }
-root.BilliardsTogetherNetwork={enabled:()=>P.enabled()||nearby(),nearby,open};
+root.BilliardsTogetherNetwork={enabled:()=>P.enabled()||nearby(),lobbyEnabled:()=>P.lobbyEnabled(),nearby,open};
 })(globalThis);

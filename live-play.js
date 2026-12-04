@@ -84,6 +84,7 @@ function publish(){
 function refresh(){
  if(!ui)return;
  const {node,button}=root.BilliardsLiveUI,s=state();ui.body.replaceChildren();
+ if(root.BilliardsTogetherNetwork?.lobbyEnabled())ui.body.append(root.BilliardsLiveUI.lobbyLink());
  if(!together()&&!root.BilliardsLive?.available()){ui.body.append(node('p','Online invites aren’t enabled in this build.'));return;}
  if(!s){
   ui.body.append(node('p',root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public

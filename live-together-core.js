@@ -49,10 +49,13 @@ async function verify(packet){
  if(data?.from!==entry[0])throw Error('Player does not match.');
  return data;
 }
-async function makeInvite(mode,name,capacity,continued=false,game=null,nearby=false){
+const lobbyModes=Object.freeze({eight:'match',nine:'match',open:'match',learning:'lesson'});
+const lobbyMode=queue=>Object.hasOwn(lobbyModes,queue)?lobbyModes[queue]:null;
+async function makeInvite(mode,name,capacity,continued=false,game=null,nearby=false,lobby=null){
  if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
- const device=await identity(),nonce=random(),token=await tokenFor(device.id,nonce);
- const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1,groupVersion:1}:{}),...(mode!=='play'?{roomUx:1}:{}),...(nearby?{nearby:true}:{})});
+ if(lobby&&(!fmt(lobby.peer)||!fmt(lobby.nonce)||lobbyMode(lobby.queue)!==mode||capacity!==2||nearby))throw Error('Invalid lobby match.');
+ const device=await identity(),nonce=lobby?.nonce||random(),token=await tokenFor(device.id,nonce);
+ const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1,groupVersion:1}:{}),...(mode!=='play'?{roomUx:1}:{}),...(lobby?{lobbyQueue:lobby.queue,reserved:lobby.peer}:{}),...(nearby?{nearby:true}:{})});
  return {token,manifest};
 }
 async function validateInvite(token,manifest){
@@ -60,6 +63,7 @@ async function validateInvite(token,manifest){
  const m=await verify(manifest);
  if(m.type!=='invite'||!fmt(m.nonce)||!validMode(m.mode)||!Number.isSafeInteger(m.born)||m.born>at()+120000||at()-m.born>retain||token!==await tokenFor(m.from,m.nonce)
   ||!validCapacity(m.mode,m.capacity)||m.name!==cleanName(m.name)||typeof m.continued!=='boolean'||(m.mode==='play'&&m.game!==cleanName(m.game)))throw Error('This invite is unavailable.');
+ if((m.lobbyQueue!==undefined||m.reserved!==undefined)&&(!fmt(m.reserved)||m.reserved===m.from||lobbyMode(m.lobbyQueue)!==m.mode||m.capacity!==2||m.nearby))throw Error('This lobby match is unavailable.');
  return m;
 }
 async function names(token){
@@ -127,7 +131,7 @@ function initial(meta,snapshot=null,scores=[],carry=[]){
  const values=Array.from({length:meta.capacity},(_,i)=>former.length?(i===0?former.find(row=>row.id===meta.from)?.score||0:0):validScore(scores[i]));
  return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,turnRules:meta.turnRules===1?1:0,
   ...(meta.mode==='match'&&meta.groupVersion===1?{scene:{kind:'trainer',key:null}}:{}),
-  ...(meta.roomUx===1?{roomUx:1,undo:[],redo:[]}:{}),
+  ...(meta.roomUx===1?{roomUx:1,undo:[],redo:[]}:{}),...(meta.lobbyQueue?{lobbyQueue:meta.lobbyQueue,reserved:meta.reserved}:{}),
   seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
 }
 const tableFrame=s=>({snapshot:s.snapshot,turn:s.turn,score:s.score,seatsSeen:s.seats.length,lastShot:s.lastShot,lastOutcome:s.lastOutcome});
@@ -143,7 +147,7 @@ function reduce(s,op,actor,election=false){
  switch(op.type){
   case 'admit': {
    const open=s.phase==='waiting'||s.mode==='match'&&s.turnRules===1&&s.phase==='playing';
-   if(s.seats.length>=s.capacity||!fmt(op.id)||seat(s,op.id)||!open)throw Error('This match has no open seat.');
+   if(s.seats.length>=s.capacity||!fmt(op.id)||seat(s,op.id)||s.reserved&&s.reserved!==op.id||!open)throw Error('This match has no open seat.');
    next.seats=[...s.seats,{id:op.id,name:cleanName(op.name,'Player '+(s.seats.length+1))}];
    if(s.former?.length){next.score=[...s.score];next.score[s.seats.length]=s.former.find(row=>row.id===op.id)?.score||0;}break;
   }
@@ -256,6 +260,6 @@ class Journal{
   return {p,next,id};
  }
 }
-return {fmt,wide,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,inviteLink,
+return {fmt,wide,tokenFor,lobbyMode,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,inviteLink,
  readInvite,uiText,relayTag,nearbyRelay,validRelay,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
 });

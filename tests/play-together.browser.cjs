@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),{wsServer}=require('playwright-core/lib/utilsBundle');
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process'),E=require('../play-engine');
 const root=path.resolve(__dirname,'..');
-const mimes={'.css':'text/css','.js':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp'};
+const mimes={'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp'};
 function transport(){
  const comparison=process.env.CUE_PLAY_COMPARE_VERSION,overrides=new Map(comparison?['app-display.js','live-session-ui.js','live-session.css','live-together-ui.js','live-together-providers.js','play-mode.js'].map(f=>[f,execFileSync('git',['show',comparison+':'+f],{cwd:root})]):[]);
  const server=http.createServer((req,res)=>{
@@ -164,6 +164,51 @@ async function main(){
    else await p.getByText('Your seat ·',{exact:false}).waitFor();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_LOBBY_ONLY==='1'){
+   const [a,b,c]=await Promise.all([device(0),device(1),device(2)]);
+   const ready=async(p,name,queue,role)=>{
+    await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+    await btn(p,'Open Cue Play').click();
+    await btn(p,role?'Learning Lobby':'Find a match').click();
+    await p.getByLabel('Display name').fill(name);
+    await p.getByLabel(role?'Join as':'Choose a table').selectOption(role||queue);
+    await btn(p,'Join waiting list').click();
+   };
+   await Promise.all([ready(a,'Alba','nine'),ready(b,'Bree','nine'),ready(c,'Cam','eight')]);
+   await btn(a,'Request match with Bree').waitFor();
+   await btn(b,'Request match with Alba').waitFor();
+   await c.getByText('You’re waiting. No compatible players are here yet.',{exact:true}).waitFor();
+   assert.equal(await btn(a,'Request match with Cam').count(),0);
+   await btn(a,'Request match with Bree').click();
+   await btn(b,'Decline').click();
+   await a.getByText('That match request closed. You’re still in the lobby.',{exact:true}).waitFor();
+   await btn(b,'Request match with Alba').click();
+   await btn(a,'Accept match').click();
+   await Promise.all([phase(a,'playing'),phase(b,'playing')]);
+   const [x,y]=await Promise.all([session(a),session(b)]);
+   assert.equal(x.token,y.token);
+   assert.equal(JSON.parse(x.manifest.m).lobbyQueue,'nine');
+   assert.equal(x.confirmed.snapshot.layout.balls.length,10,'9-ball starts with the cue ball and nine object balls');
+   assert.equal(x.confirmed.seats[0].name,'Bree');
+   await a.getByRole('heading',{name:'9-ball practice',exact:true}).waitFor();
+   assert.equal(await a.getByLabel('Private invite link').count(),0,'matched seats do not expose their invite');
+   await Promise.all([a.context().close(),b.context().close(),c.context().close()]);
+   const [student,teacher,student2]=await Promise.all([device(3),device(4),device(5)]);
+   await Promise.all([ready(student,'Learner',null,'student'),ready(student2,'Other Student',null,'student'),ready(teacher,'Mentor',null,'instructor')]);
+   await btn(student,'Request match with Mentor').waitFor();
+   assert.equal(await btn(student,'Request match with Other Student').count(),0);
+   await btn(student,'Request match with Mentor').click();
+   await btn(teacher,'Accept match').click();
+   await Promise.all([phase(student,'playing'),phase(teacher,'playing')]);
+   const studentRoom=await session(student),teacherRoom=await session(teacher);
+   assert.equal(studentRoom.token,teacherRoom.token);
+   assert.equal(JSON.parse(teacherRoom.manifest.m).mode,'lesson');
+   assert.equal(teacherRoom.confirmed.seats[0].name,'Mentor','the instructor hosts even when the student initiates');
+   await btn(teacher,'Pass Control').waitFor();
+   assert.deepEqual(errors,[]);
+   console.log('PASS: game filtering, decline and accept, reserved 9-ball table, two role types, instructor control.');
+   return;
+  }
   if(process.env.CUE_PLAY_REFRESH_ONLY==='1'){
    const [h,g]=await Promise.all([device(0),device(1)]);
    const url=await start(h,'match');

@@ -3,17 +3,18 @@
 const C=root.BilliardsTogether,config=()=>root.BILLIARDS_TOGETHER_CONFIG||{};
 const loop=()=>['localhost','127.0.0.1','[::1]'].includes(root.location?.hostname);
 const safe=(input,regex)=>{try{const u=new URL(input);return u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash&&regex.test(u.hostname)?u:null;}catch{return null;}};
-function options(){
+function options(publicRoom=false){
  if(root.location?.protocol!=='https:'&&!loop())return {};
  const c=config(),db=safe(c.firebase?.databaseURL,/^[a-z\d-]+(?:\.[a-z\d-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/);
  const issuer=safe(c.ablyIssuer,/.+/);
- const pilot=C.fmt(c.firebase?.pilot)?c.firebase.pilot:'';
- const pub=!pilot&&c.firebase?.public===true;
+ const pilot=!publicRoom&&C.fmt(c.firebase?.pilot)?c.firebase.pilot:'';
+ const pub=publicRoom||!pilot&&c.firebase?.public===true;
  return {firebase:db&&/^[\w-]{12,100}$/.test(c.firebase?.apiKey||'')?{url:db.origin,key:c.firebase.apiKey,pilot,pub,
   firestore:(pilot||pub)&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c.firebase.firestoreProject||'')?c.firebase.firestoreProject:''}:null,
   issuer:C.fmt(c.firebase?.pilot)&&issuer?.href,pilot:c.firebase?.pilot,local:loop()&&typeof root.BILLIARDS_TOGETHER_LOCAL_PROVIDER==='function'};
 }
 const enabled=()=>{const o=options();return !!(o.firebase||o.issuer||o.local);};
+const lobbyEnabled=()=>{const o=options(true);return !!(o.firebase||o.local);};
 async function json(url,body,type='application/json'){
  const res=await fetch(url,{method:'POST',headers:{'Content-Type':type},body:type==='application/json'?JSON.stringify(body):new URLSearchParams(body),signal:AbortSignal.timeout(12500),redirect:'error'});
  if(!res.ok)throw Error('Connection unavailable.');
@@ -84,8 +85,21 @@ function firebase(o,params){
   try{
    const {url,a}=await reqAuth('/mail');
    if(closed||ac.signal.aborted)return;
-   await admit(a,ac.signal);
-   const response=await fetch(url,{headers:{Accept:'text/event-stream'},cache:'no-store',signal:AbortSignal.any([ac.signal,AbortSignal.timeout(65*60*1000)])});
+   const stream=()=>fetch(url,{headers:{Accept:'text/event-stream'},cache:'no-store',signal:AbortSignal.any([ac.signal,AbortSignal.timeout(65*60*1000)])});
+   let response;
+   if(params.lobby){
+    // The first visitor opens the rotating public channel. Other authenticated
+    // visitors can already read it without trying to recreate another user's lease.
+    response=await stream();
+    if(response.status===401||response.status===403){
+     await response.body?.cancel();
+     try{await admit(a,ac.signal);}catch{/* A different visitor may have opened it simultaneously. */}
+     response=await stream();
+    }
+   }else{
+    await admit(a,ac.signal);
+    response=await stream();
+   }
    if(!response.ok||!response.body)throw Error('Primary connection unavailable.');
    clearTimeout(refresh);refresh=setTimeout(()=>ac.abort(),Math.max(5000,a.expires-Date.now()-100000));
    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';
@@ -230,12 +244,16 @@ function ably(issuer,params,grant){
   close(){closed=true;clearTimeout(retry);channel?.unsubscribe();rt?.close();up(false);}};
 }
 function create(params){
- const o=options(),out={};
+ const p=params('primary'),o=options(p.publicRoom||p.lobby),out={};
+ if(p.lobby){
+  if(o.local)return {primary:root.BILLIARDS_TOGETHER_LOCAL_PROVIDER('primary',p)};
+  return o.firebase?{primary:firebase(o.firebase,p)}:out;
+ }
  if(o.local)return {primary:root.BILLIARDS_TOGETHER_LOCAL_PROVIDER('primary',params('primary')),backup:root.BILLIARDS_TOGETHER_LOCAL_PROVIDER('backup',params('backup'))};
  if(o.firebase)out.primary=firebase(o.firebase,params('primary'));
  if(o.firebase?.firestore)out.backup=firestore(o.firebase,params('backup'));
  else if(o.issuer)out.backup=ably(o.issuer,params('backup'),o.pilot);
  return out;
 }
-root.BilliardsTogetherProviders={enabled,create};
+root.BilliardsTogetherProviders={enabled,lobbyEnabled,create};
 })(globalThis);

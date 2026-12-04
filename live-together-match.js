@@ -6,9 +6,9 @@ const recent=()=>C.load('localStorage',K),stage=token=>C.fmt(token)&&C.store('se
 const tnow=()=>Date.now(),wait=ms=>new Promise(ok=>setTimeout(ok,ms));
 async function match(args={}){
  const device=await C.identity(),starting=!!args.host;
- const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave,null,!!args.nearby):null;
+ const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave,null,!!args.nearby,args.lobby):null;
  const token=made?.token||args.token,local=recent(),restore=local?.token===token?local:null;
- const nearby=!!(args.nearby||restore?.nearby);
+ const nearby=!!(args.nearby||restore?.nearby),publicRoom=!!(args.publicRoom||args.lobby||restore?.publicRoom);
  let net,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
  let accepted=starting||!!restore?.accepted,hydrating=!!restore?.genesis,closed=false,timer,lastAsk=0,lastTip=0,lastElection=0,wantName=C.cleanName(args.guest||restore?.name,'Guest'),
   pending=null,shot=null,preparing=false,asking=null,queue=Promise.resolve(),closing=false,dispatchingHandoff=false,networkState={peers:[]},noticedLeader=false,away=null,lastChatSent=0;
@@ -29,11 +29,12 @@ async function match(args={}){
   // Only the accepted seat is kept. A link viewed but not accepted is not
   // mistaken for a saved game or sent a reservation automatically.
   if(hydrating||!accepted||!manifest)return;
-  const result=C.store('localStorage',K,{token,nearby,manifest,genesis,list:journal?.list||[],accepted,name:wantName,at:tnow(),confirmed:journal?{snapshot:active().snapshot,score:active().score,seats:active().seats,phase:active().phase}:null});
+  const result=C.store('localStorage',K,{token,nearby,publicRoom,manifest,genesis,list:journal?.list||[],accepted,name:wantName,at:tnow(),confirmed:journal?{snapshot:active().snapshot,score:active().score,seats:active().seats,phase:active().phase}:null});
   if(!result)tell('This device could not save the match. Keep this tab open.');
  }
  async function takeManifest(packet){
   const x=await C.validateInvite(token,packet);
+  if(args.expectedHost&&x.from!==args.expectedHost||x.reserved&&x.from!==device.id&&x.reserved!==device.id)throw Error('This match is reserved for another player.');
   if(!!x.nearby!==nearby)throw Error('Open the original invitation to use its connection type.');
   if(x.mode==='play'){args.play?.(x);return;}
   if(meta&&meta.from!==x.from)throw Error('This invitation changed.');
@@ -190,6 +191,7 @@ async function match(args={}){
   if(m.type==='intro'&&!meta){await takeManifest(m.manifest);if(accepted)ask(true);return;}
   if(m.type==='seek'&&mine()){
    if(C.seat(active(),m.from)){if(leader()||!live().has(active().leader))void sync(m.from,m.tip,m.seq);return;}
+   if(active().reserved&&active().reserved!==m.from)return;
    if(leader()&&(active().roomUx===1&&m.roomUx!==1||active().turnRules===1&&m.turnRules!==1||active().scene&&m.groupVersion!==1)){void send('denied',{to:m.from,update:true},{to:m.from});return;}
    if(leader()&&(active().phase==='waiting'||active().mode==='match'&&active().turnRules===1&&active().phase==='playing')){entrants.set(m.from,cleanGuest(m.name));await admissions();}
    else if(leader())send('denied',{to:m.from},{to:m.from});
@@ -264,7 +266,7 @@ async function match(args={}){
  function cleanGuest(name){return typeof name==='string'&&name!=='Guest'&&name!=='Player'?C.cleanName(name):'Player '+(active().seats.length+1);}
  const restoringHost=!!restore?.manifest&&await C.validateInvite(token,restore.manifest).then(x=>x.from===device.id,()=>false);
  net=await N.open(token,{error:tell,status(s){networkState=s;report();},peer(){report();if(!mine())ask();else if(leader())send('tip',{tip:journal.tip,seq:active().seq});},
-  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:starting||restoringHost,nearby,direct:()=>!!meta&&meta.capacity<=4});
+  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:starting||restoringHost,nearby,publicRoom,direct:()=>!!meta&&meta.capacity<=4});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});
@@ -334,7 +336,7 @@ async function match(args={}){
  function canEdit(){
   const s=active();return !!s&&mine()&&s.phase==='playing'&&s.scene?.kind!=='play'&&s.turn===device.id&&live().has(s.leader)&&!shot&&!pending&&quorum();
  }
- const api={token,nearby,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
+ const api={token,nearby,publicRoom,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
   go(kind,snapshot){if(shot||!active()?.scene)return Promise.resolve(false);return control({type:'scene',kind,key:C.random(),...(snapshot?{snapshot}:{})});},
   gameHello,
   async gameSend(to,data){

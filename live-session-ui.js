@@ -159,5 +159,8 @@ function hostSetup(target){
   target.append(connect,status);
  }
 }
-root.BilliardsLiveUI={node,button,panel,qr,shareBox,shareActions,hostSetup,cuePlayInviteEntry,gameShare};
+function lobbyLink(){
+ const link=node('a','Find a match or lesson','live-lobby-link');link.href=root.BilliardsOfflinePlay?'https://lovemyfreetime.github.io/billiards-trainer/index.html?train=1&cueLobby=1':'./index.html?train=1&cueLobby=1';return link;
+}
+root.BilliardsLiveUI={lobbyLink,node,button,panel,qr,shareBox,shareActions,hostSetup,cuePlayInviteEntry,gameShare};
 })(globalThis);
