@@ -57,6 +57,7 @@
   topActions.append(...document.querySelectorAll('#phoneActions > [data-trainer-action=undoShot],#phoneActions > [data-trainer-action=redoShot]'), byId('phoneControls'));
   bar.append(topActions);
   document.body.append(bar);
+  window.BilliardsTogetherUI?.mountGuest?.(topActions);
   const aiming = document.createElement('div'); aiming.id = 'workspaceAimTools';
   byId('featureAimingOptions').querySelector('legend').after(aiming);
   groups.aiming = aiming;

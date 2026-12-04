@@ -67,7 +67,7 @@ function saved(){
 function home(){
  if(active||preparing){dialog.open();return;}
  view=null;status='';dialog.actions.replaceChildren();
- const body=dialog.body;body.replaceChildren(U.button('Play with Friends',()=>open({host:true,mode:'match',name:'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
+ const body=dialog.body;body.replaceChildren(U.node('p','Start a game, then share the invite so a friend can join.'),U.button('Play with Friends',()=>open({host:true,mode:'match',name:'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
  const data=saved();
  if(data?.token){
   if(data.phase!=='ended')body.append(U.button('Rejoin '+label(data.mode),()=>open({token:data.token})));
@@ -147,7 +147,7 @@ async function open(args){
     if(args.host||M.recent()?.token===args.token&&M.recent().accepted)return;
     const words=C.uiText(meta.mode,meta.continued),name=input('Your name ','');
     setStatus('');
-    dialog.body.replaceChildren(U.node('p',meta.name+' invited you to '+(meta.mode==='lesson'?'a billiards lesson.':'a billiards match.')),name.group,
+    dialog.body.replaceChildren(U.node('h3',words.join),U.node('p',meta.name+' invited you to '+(meta.mode==='lesson'?'a billiards lesson.':'a billiards match.')),name.group,
      U.button(words.join,()=>{active?.accept(name.field.value);setStatus('Joining…');}),note(),
      U.button('Cancel',()=>{forget();active?.close();active=null;dialog.d.close();}));
    },
@@ -160,15 +160,26 @@ async function open(args){
  }catch(e){setStatus(e.message||'Could not open this session.');}
  finally{preparing=false;}
 }
-function mount(adapter,target){
- if(!target||!enabled())return;
- bridge=adapter;dialog=U.panel('Cue Play');
- S?.mount({takeControl(turn){const cp=bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},reconnect:()=>reconnect(true)});
- const launch=U.button('Cue Play',home);launch.id='trainerLiveTogether';
+function addLaunch(target,open){
+ const launch=U.button('Cue Play',open);launch.id='trainerLiveTogether';
  launch.dataset.cuePlayLaunch='';
  launch.setAttribute('aria-label','Open Cue Play');launch.className='trainer-live-launch';target.append(launch);
  const place=()=>{if(root.BilliardsCueArtwork){launch.innerHTML=root.BilliardsCueArtwork();launch.classList.add('cue-play-icon-only');}launch.title='Cue Play';document.getElementById('workspaceTopActions')?.prepend(launch);};
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',place,{once:true});else place();
+}
+function mountGuest(target){
+ if(!target||enabled()||document.querySelector('.trainer-live-launch'))return;
+ let guest;
+ addLaunch(target,()=>{
+  if(!guest){guest=U.panel('Cue Play');guest.body.append(U.cuePlayInviteEntry());}
+  guest.open();
+ });
+}
+function mount(adapter,target){
+ if(!target||!enabled())return;
+ bridge=adapter;dialog=U.panel('Cue Play');
+ S?.mount({takeControl(turn){const cp=bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},reconnect:()=>reconnect(true)});
+ addLaunch(target,home);
  const shareTimer=setInterval(()=>{
   const s=active?.state();
   if(!s||s.mode!=='lesson'||replaying||deferred||!active.canShoot())return;
@@ -192,6 +203,7 @@ function mount(adapter,target){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else{reconnect(false,hiddenAt>0&&Date.now()-hiddenAt>8000);hiddenAt=0;}});
  const token=location.hash.startsWith('#invite=')&&C.readInvite(location.hash);
  if(token){retain(token);history.replaceState(history.state,'',location.pathname+location.search);void open({token});}
+ else if(root.BilliardsCuePlayEntry?.takeHostLaunch())home();
  else if(!location.hash){
   const pending=C.load('sessionStorage',RESUME),saved=M.recent();
   if(C.fmt(pending?.token)&&Date.now()-pending.at<C.retain){
@@ -200,5 +212,5 @@ function mount(adapter,target){
   }
  }
 }
-root.BilliardsTogetherUI={enabled,mount,shareBox,playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&(!active||active.canShoot())};
+root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&(!active||active.canShoot())};
 })(globalThis);

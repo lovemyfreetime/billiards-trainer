@@ -122,9 +122,9 @@ async function main(){
    if(!process.env.CUE_PLAY_COMPARE_VERSION)assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'creating an invite does not request fullscreen');
    return invite(p);
   }
-  async function invite(p){
+  async function invite(p,withGrant=false){
    const url=await p.getByLabel('Private invite link').inputValue();
-   assert.match(url,/\/index\.html\?train=1#invite=[-_\w]{22}$/);
+   assert.match(url,withGrant?/\/index\.html\?train=1#invite=[-_\w]{22}\.[-_\w]{22}$/:/\/index\.html\?train=1#invite=[-_\w]{22}$/);
    await btn(p,'Show QR').click();
    const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
    assert(await canvas.isVisible());
@@ -141,6 +141,42 @@ async function main(){
    await btn(p,what).click();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_ONBOARDING_ONLY==='1'){
+   for(const size of [{width:844,height:390},{width:1366,height:768}]){
+    const ctx=await browser.newContext({viewport:size,isMobile:size.width<900,hasTouch:size.width<900,serviceWorkers:'block'});
+    const pub=await ctx.newPage();pub.on('pageerror',e=>errors.push(e.message));
+    await pub.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+    await pub.locator('#startFullRack').evaluate(e=>e.click());
+    await btn(pub,'Open Cue Play').click();
+    const dialog=pub.getByRole('dialog',{name:'Cue Play',exact:true});
+    assert(await dialog.getByRole('heading',{name:'Join a game'}).isVisible());
+    assert(await dialog.getByText('Hosting? Open your private Cue Play tester link in this browser.').isVisible());
+    assert.equal(await dialog.getByRole('button',{name:'Play with Friends'}).count(),0);
+    await ctx.close();
+   }
+   const [host,guest]=await Promise.all([device(0),device(1)]),gate='G'.repeat(22);
+   await host.goto(base+'/?train=1#cueplay='+gate,{waitUntil:'domcontentloaded'});
+   const hostMenu=host.getByRole('dialog',{name:'Cue Play',exact:true});
+   await hostMenu.getByRole('button',{name:'Play with Friends',exact:true}).waitFor();
+   assert.equal(new URL(host.url()).hash,'','the host link grant is hidden after entry');
+   assert.equal(await host.getByRole('heading',{name:'Share an Invite'}).count(),0,'no room was created behind the menu');
+   await host.reload({waitUntil:'domcontentloaded'});
+   assert.equal(await hostMenu.isVisible(),false,'a routine reload must not pop the host menu');
+   await host.evaluate(g=>{location.hash='cueplay='+g;},gate);
+   await hostMenu.getByRole('button',{name:'Play with Friends',exact:true}).waitFor();
+   await hostMenu.getByRole('button',{name:'Play with Friends',exact:true}).click();
+   await host.getByRole('heading',{name:'Share an Invite',exact:true}).waitFor();
+   const url=await invite(host,true),short=new URL(url);
+   short.pathname='/j/';short.search='';
+   await guest.goto(short.href,{waitUntil:'domcontentloaded'});
+   await guest.getByRole('heading',{name:'Join Game',exact:true}).waitFor();
+   await btn(guest,'Join Game').click();
+   await guest.getByText('Your seat ·',{exact:false}).waitFor();
+   assert.equal(await guest.getByRole('button',{name:'Play with Friends',exact:true}).count(),0,'game invite did not show the host menu');
+   assert.deepEqual(errors,[]);
+   console.log('PASS: private link opens host menu, normal reload does not, same-tab tester link relaunches, public QR route opens Join Game and guest joins.');
+   return;
+  }
   if(process.env.CUE_PLAY_LAYOUT_ONLY==='1'){
    const h=await device(0);
    await start(h,'match');
@@ -159,7 +195,7 @@ async function main(){
   if(process.env.BTG_DIRECT_ONLY!=='1'){
   const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
   const url=await start(h,'match',4);
-  for(const p of [b,c,d]){await join(p,url,'Join Match');await p.getByText('Your seat ·',{exact:false}).waitFor();}
+  for(const p of [b,c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
   await btn(h,'Start Playing').click();
   await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
   await Promise.all([h,b,c,d].map(back));
@@ -220,7 +256,8 @@ async function main(){
   const playURL=await invite(play);
   await player.goto(playURL,{waitUntil:'domcontentloaded'});
   const title=E.games.poker.name,chosen=E.cardLabel(s.pending[0]);
-  await btn(player,'Join '+title).click();
+  await player.getByRole('heading',{name:title,exact:true}).waitFor();
+  await btn(player,'Join Game').click();
   await player.getByText('Your seat · Guest',{exact:false}).waitFor();
   const trainee=await play.context().newPage();trainee.setDefaultTimeout(15000);
   await trainee.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});

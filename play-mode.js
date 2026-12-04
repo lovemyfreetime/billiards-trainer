@@ -100,23 +100,11 @@ function init(){
   if(bridge.busy())return;
   if(window.BilliardsTogetherPlay?.enabled()&&!window.BilliardsLocalSession?.active){window.BilliardsLivePlay.open();return;}
   openDialog('Cue Play');dialog.classList.add('play-cue-dialog');
-  dialog.append(text('p','Give each player their own view of the game.'));
   if(window.BilliardsLocalSession?.active){
    dialog.append(text('p','Share with players on your local network.'),button('Share nearby',()=>{closeDialog();window.BilliardsLocalSession.open();}));
   }
-  const form=text('form','','play-cue-invite-entry'),label=text('label','Invitation link '),field=text('input',''),status=text('p','','play-cue-status');
-  field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);status.setAttribute('role','alert');
-  const join=button('Open Invite',()=>{});join.type='submit';
-  form.onsubmit=e=>{
-   e.preventDefault();try{
-    const base=new URL('./',location.href),entry=field.value.trim().match(/https?:\/\/[^\s]+/)?.[0],u=new URL(entry);
-    if(u.origin!==base.origin||![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
-    const token=window.BilliardsTogether?.readInvite(u.hash),grant=u.hash.split('.')[1];
-    if(!token)throw Error();
-    location.assign(window.BilliardsTogether.inviteURL(token,base,grant));
-   }catch{status.textContent='Paste a Cue Play invitation from your host.';}
-  };
-  form.append(label,join,status);dialog.append(form);
+  const form=window.BilliardsLiveUI?.cuePlayInviteEntry(true);
+  if(form)dialog.append(form);
   const actions=text('div','','play-dialog-actions');
   actions.append(button('Back',returnTo,'play-return'));dialog.append(actions);
  }

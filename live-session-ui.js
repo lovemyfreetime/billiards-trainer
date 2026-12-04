@@ -22,17 +22,24 @@ function panel(title){
  }
  return {d,body,actions,open(){if(!d.open)d.showModal();}};
 }
-function cuePlayInviteEntry(){
- const form=node('form','','cue-play-join'),label=node('label','Invitation link '),field=node('input'),status=node('p');
+function cuePlayInviteEntry(play=false){
+ const form=node('form','',play?'play-cue-invite-entry':'cue-play-join'),label=node('label','Invitation link '),field=node('input'),status=node('p');
+ const guide=node('div','','cue-play-invite-guide');
+ guide.append(node('h3','Join a game'),node('p','Tap the invite your host sent you or scan their QR code. You can also paste the invite below.'));
+ const host=node('p','Hosting? Open your private Cue Play tester link in this browser.');
  field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);
  status.setAttribute('role','alert');const join=button('Open Invite',()=>{});join.type='submit';
  form.onsubmit=e=>{e.preventDefault();try{
   const base=new URL('./',location.href),href=field.value.trim().match(/https?:\/\/[^\s]+/)?.[0],u=new URL(href),C=root.BilliardsTogether;
-  if(u.origin!==base.origin||![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
+  if(u.origin!==base.origin)throw Error();
+  if([base.pathname,base.pathname+'index.html'].includes(u.pathname)&&/^#cueplay=[\w-]{22}$/.test(u.hash)){
+   status.textContent='That’s a tester link. Open it directly in this browser to host a game.';return;
+  }
+  if(![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
   const token=C.readInvite(u.hash),grant=u.hash.split('.')[1];if(!token)throw Error();
   location.assign(C.inviteURL(token,base,grant));
  }catch{status.textContent='Paste a Cue Play invitation from your host.';}};
- form.append(label,join,status);return form;
+ form.append(guide,label,join,status,host);return form;
 }
 function shareBox(peer,title){
  const box=node('section','','live-share-box'),feedback=node('p','Preparing your private invite…'),controls=node('div','','live-share-actions'),display=node('div','','live-qr-display');

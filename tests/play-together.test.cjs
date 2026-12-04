@@ -11,6 +11,9 @@ test('a 22-character link identifies a signed invite without including the cloud
  assert.equal(C.readInvite(new URL(url).hash),token);
  const parsed=await C.validateInvite(token,manifest);
  assert.equal(C.uiText(parsed.mode,parsed.continued).join,'Continue Lesson');
+ assert.equal(C.uiText('match',false).join,'Join Game');
+ assert.equal(C.uiText('play',false,'Poker Pool').join,'Join Game');
+ assert.equal(C.uiText('lesson',false).join,'Join Lesson');
  await assert.rejects(C.validateInvite(C.random(),manifest));
  await assert.rejects(C.validateInvite(token,{...manifest,m:manifest.m.replace('Instructor','Other')}));
  const n=await C.names(token),other=await C.names(C.random());

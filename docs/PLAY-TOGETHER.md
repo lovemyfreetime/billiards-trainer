@@ -4,9 +4,11 @@
 
 | Activity | Host action | Guest action |
 | --- | --- | --- |
-| Trainer match | Play with Friends opens Share an Invite, then Start Playing when the required seats join | Join Match |
+| Trainer match | Play with Friends opens Share an Invite, then Start Playing when the required seats join | Join Game |
 | Instructor and student | Start a Lesson | Join Lesson |
-| Billiards Play | Invite Players inside the selected game | Join [game name] |
+| Billiards Play | Invite Players inside the selected game | Join Game under the game name |
+
+The private tester launch link opens the host menu once, without creating a room. A game invite or QR opens its join screen directly. The regular Trainer and Billiards Play entry points explain joining and point testers to their private link for hosting.
 
 Use one invite sheet. Show QR for nearby players. Share Invite pre-fills the message and short first-party link for text, mail or another app. Copy Invite is the fallback. Guests see the invitation before accepting. No per-player login, provider setup, separate PC software, manual network switching, or typed code.
 

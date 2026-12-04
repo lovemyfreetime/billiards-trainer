@@ -2,7 +2,10 @@
    Firebase's Web API key is public. No server credentials go here. */
 (function(root){'use strict';
 const hash=root.location.hash;
-const grant=(/^#cueplay=([\w-]{22})$/.exec(hash)||/^#(?:(?:invite|together)=)?[\w-]{22}\.([\w-]{22})$/.exec(hash))?.[1];
+const hostLink=/^#cueplay=([\w-]{22})$/;
+const guestLink=/^#(?:invite=)?[\w-]{22}(?:\.[\w-]{22})?$/;
+let hostLaunch=hostLink.test(hash);
+const grant=(hostLink.exec(hash)||/^#(?:(?:invite|together)=)?[\w-]{22}\.([\w-]{22})$/.exec(hash))?.[1];
 let pilot=grant;
 try{
  if(grant)root.sessionStorage.setItem('cue-play-pilot-v1',grant);
@@ -23,7 +26,13 @@ root.BILLIARDS_TOGETHER_CONFIG ||= Object.freeze({
  ablyIssuer:'',
  iceServers:[{urls:'stun:global.stun.twilio.com:3478'}]
 });
-if(grant&&hash.startsWith('#cueplay=')){
+root.BilliardsCuePlayEntry=Object.freeze({takeHostLaunch(){const open=hostLaunch;hostLaunch=false;return open;}});
+// Links pasted into an already-open Trainer can be fragment-only navigations.
+root.addEventListener?.('hashchange',()=>{
+ const next=root.location.hash;
+ if(hostLink.test(next)||next.startsWith('#invite=')&&guestLink.test(next))root.location.reload();
+});
+if(hostLaunch){
  try{root.history.replaceState(root.history.state,'',root.location.pathname+root.location.search);}catch{}
 }
 })(globalThis);

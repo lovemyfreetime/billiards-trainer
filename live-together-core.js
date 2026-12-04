@@ -95,7 +95,7 @@ const uiText=(mode,continued,game)=>{
  const title=mode==='lesson'?'Lesson':mode==='play'?cleanName(game,'Billiards Play'):'Match';
  const fresh=mode==='lesson'?'Would you like a billiards lesson?':mode==='play'?'Join our game of '+title+'.':'Want to play a match?';
  const again=mode==='lesson'?'Ready to continue our lesson?':mode==='play'?'Want to pick up our game of '+title+'?':'Ready to continue our match?';
- return {title,join:(continued?'Continue ':'Join ')+title,text:continued?again:fresh};
+ return {title,join:continued?'Continue '+title:mode==='lesson'?'Join Lesson':'Join Game',text:continued?again:fresh};
 };
 function inviteURL(token,origin,grant=''){
  if(!fmt(token))throw Error('Invalid invitation.');

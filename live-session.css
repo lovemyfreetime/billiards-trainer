@@ -16,6 +16,8 @@
 .cue-play-room-heading>.live-roster-status{margin:0;color:#c5d9e4}
 .cue-play-join{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;max-width:100%}
 .cue-play-join label{display:grid;min-width:0;gap:3px}
+.cue-play-join .cue-play-invite-guide{grid-column:1/-1}
+.cue-play-invite-guide h3{margin:.15rem 0 .3rem}
 .cue-play-join p{grid-column:1/-1;margin:0}
 .cue-play-join p:empty{display:none}
 body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{display:none}
