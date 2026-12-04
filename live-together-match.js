@@ -339,7 +339,7 @@ async function match(args={}){
  }
  function canShoot(){
   const a=active()?.apa;
-  return canEdit()&&(!a||['break','play'].includes(a.stage)&&!a.clock&&!a.ruling);
+  return canEdit()&&(!a||(['break','play'].includes(a.stage)||a.stage==='lag'&&!!a.lagPlay)&&!a.clock&&!a.ruling);
  }
  function canEdit(){
   const s=active();return !!s&&mine()&&s.phase==='playing'&&s.scene?.kind!=='play'&&s.turn===device.id&&live().has(s.leader)&&!shot&&!pending&&quorum();

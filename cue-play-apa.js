@@ -25,20 +25,29 @@ const copy=o=>JSON.parse(JSON.stringify(o));
 const ids=layout=>layout.balls.filter(b=>!b.marker&&b.active!==false).map(b=>b.id);
 const onTable=(layout,id)=>layout.balls.find(b=>b.id===id&&b.active!==false&&!b.marker);
 const levelValid=(game,n)=>Number.isSafeInteger(n)&&(game==='eight'?n>=2&&n<=7:game==='nine'&&n>=1&&n<=9);
-function configure(game,levels){
+function configure(game,levels,version=1){
  if(!Array.isArray(levels)||levels.length!==2||!levels.every(n=>levelValid(game,n)))throw Error('Choose two valid APA skill levels.');
- return {version:1,game,levels:[...levels]};
+ if(version!==1&&version!==2)throw Error('Update Cue Play for this APA match.');
+ return {version,game,levels:[...levels]};
 }
 function targets(game,levels){
  const [a,b]=configure(game,levels).levels;
  return game==='eight'?[eightTargets[a-2][b-2],eightTargets[b-2][a-2]]:[nineTargets[a-1],nineTargets[b-1]];
 }
 function init(config){
- if(config?.version!==1)throw Error('Update Cue Play for this APA match.');
- const {game,levels}=configure(config.game,config.levels);
+ const {game,levels,version}=configure(config?.game,config?.levels,config?.version);
  return {game,levels,targets:targets(game,levels),stage:'lag',lag:null,breaker:null,rack:1,groups:[null,null],marker:null,defensive:false,
+  ...(version===2?{lagPlay:{attempt:1,results:[null,null]}}:{}),
   hand:null,defenses:[0,0],innings:0,dead:0,rackDead:0,rackPoints:[0,0],rackVisits:0,finished:[],winner:null,matchPoints:null,
-  timeouts:[0,0],clock:null,ruling:null,frozen:null,spotLater:[],review:null,notes:[],message:'Record the lag winner to begin.'};
+  timeouts:[0,0],clock:null,ruling:null,frozen:null,spotLater:[],review:null,notes:[],message:version===2?'Each player takes one lag. The closest legal ball wins the break.':'Record the lag winner to begin.'};
+}
+function buildLag(snapshot,i=0,previous=null){
+ const l=snapshot.layout,pool=l.tableType==='pool',L=pool?l.tableL:2.54,W=pool?l.tableW:1.27,R=pool&&l.ballR>0?l.ballR:.028575;
+ const x=.20*L,lane=j=>W*(j===0?.28:.72),y=lane(i),balls=[{id:0,n:'CB',x,y,active:true}];
+ const otherBall=i===0?{x,y:lane(1)}:previous?.rest;
+ if(otherBall)balls.push({...otherBall,id:1,n:'1',active:true});
+ return {...snapshot,layout:{...l,tableL:L,tableW:W,ballR:R,tableType:'pool',ballSet:pool?l.ballSet:'classic',clothNap:0,setupMode:'custom',allowMissingCueBall:false,balls,annotations:null,freeAim:{x:L-R,y}},
+  state:{...snapshot.state,speed:1.5,follow:0,sideSpin:0,pocketedLog:[]}};
 }
 function buildRack(snapshot,game,number=1){
  const l=snapshot.layout,isPool=l.tableType==='pool',L=isPool?l.tableL:2.54,W=isPool?l.tableW:1.27,R=(isPool&&l.ballR>0)?l.ballR:.028575;
@@ -97,7 +106,7 @@ function ensureCue(snapshot,hand){
 }
 function setupProblem(s,before){
  const a=s.apa;
- if(!a||!['break','play'].includes(a.stage))return 'Wait for the league match to be ready.';
+ if(!a||!(a.stage==='lag'?a.lagPlay:['break','play'].includes(a.stage)))return 'Wait for the league match to be ready.';
  const l=s.snapshot.layout,c=before?.layout;
  if(!c||['tableType','tableL','tableW','ballR','ballSet','muRoll','muSlide','clothNap'].some(k=>c[k]!==l[k]))return 'Restore the APA table before shooting.';
  if(['muBall','ballRest','railRest','railTang','cueEndmassRatio','tableRest','bedImpactMu'].some(k=>before.state?.[k]!==s.snapshot.state?.[k]))return 'Restore the APA table settings before shooting.';
@@ -147,6 +156,7 @@ function shot(s,next,op,manual=false){
  if(s.apa.clock||s.apa.ruling)throw Error('Finish the time-out or ruling first.');
  const a=copy(s.apa),i=livePlayer(s,s.turn),opp=other(i),was=ids(before.layout);
  const r=op.report,f=reportCheck(r,s,before,op.snapshot,op.removed);
+ if(a.stage==='lag'){takeLag(s,next,a,i,op,f);return;}
  const pure=a.stage==='break',eight=a.game==='eight',first=r.first,pots=f.pots.filter(([id])=>id>0).map(([id])=>id),
   off=f.off.filter(id=>id>0),objectRails=new Set(f.rails.map(([id])=>id).filter(id=>id>0));
  const owned=a.groups[i],onEight=eight&&!!owned&&!was.some(id=>group(id)===owned)&&!a.spotLater.some(item=>item.group===owned);
@@ -222,6 +232,33 @@ function shot(s,next,op,manual=false){
  a.message=foul?(wrongKitchen?'Contact must be outside the head string. ':failedFrozen?'Declared frozen-ball foul. ':'Foul. ')+(a.hand==='kitchen'?'Ball in hand behind the head string.':'Ball in hand anywhere.'):
   outcome==='made'?'Legal pot. Same player continues.':'Turn passes.';
 }
+function takeLag(s,next,a,i,op,f){
+ if(typeof f.jawRest!=='boolean')throw Error('Update Cue Play to send lag results.');
+ const result=a.lagPlay.results,ball=onTable(op.snapshot.layout,0),R=op.before.layout.ballR;
+ const hits=f.rails.filter(([id])=>id===0).map(([,rail])=>rail);
+ const reason=!ball||op.report.scratch?'Pocketed or off the table':hits.some(rail=>rail==='top rail'||rail==='bottom rail')?'Side rail':!hits.includes('right rail')?'Missed the foot rail':null;
+ const rest=ball?{x:ball.x,y:ball.y}:null;
+ if(rest&&(rest.x < -R||rest.x > op.before.layout.tableL+R||rest.y < -R||rest.y > op.before.layout.tableW+R))throw Error('Invalid lag resting point.');
+ next.apa=a;next.lastShot=op.shot;
+ const retry=message=>{
+  a.lagPlay={attempt:a.lagPlay.attempt+1,results:[null,null]};
+  next.turn=s.seats[0].id;next.snapshot=buildLag(s.snapshot);a.message=message+' Re-lag.';
+ };
+ if(op.report.first!==null)return retry('The lag balls touched.');
+ if(f.jawRest)return retry('A ball stopped in a pocket jaw.');
+ result[i]={rest,distance:reason?null:Math.max(0,rest.x-R),reason};
+ if(i===0){
+  next.snapshot=buildLag(s.snapshot,1,result[0]);next.turn=s.seats[1].id;
+  a.message='First lag recorded. '+s.seats[1].name+' lags next.';return;
+ }
+ const [first,second]=result.map(x=>x?.distance??null);
+ if(first===null&&second===null)return retry('Neither lag was legal.');
+ if(first!==null&&second!==null&&Math.abs(first-second)<=.001)return retry('The lags were tied.');
+ const winner=second===null||first!==null&&first<second?0:1;
+ a.lag=winner;opening(a,next,winner);
+ next.snapshot={...next.snapshot,state:{...next.snapshot.state,speed:4.5,follow:0,sideSpin:0}};
+ a.message=s.seats[winner].name+' won the lag and breaks first.';
+}
 function action(s,next,op){
  const a=copy(s.apa),i=livePlayer(s,op.player),turn=i===livePlayer(s,s.turn);
  if(i<0||s.phase!=='playing')throw Error('Only seated players can score this APA match.');
@@ -278,5 +315,5 @@ function action(s,next,op){
  }
  throw Error('Unknown APA action.');
 }
-return {queues,names,pockets,railNames,levelValid,configure,targets,matchPoints,init,buildRack,setupProblem,shot,action};
+return {queues,names,pockets,railNames,levelValid,configure,targets,matchPoints,init,buildRack,buildLag,setupProblem,shot,action};
 });

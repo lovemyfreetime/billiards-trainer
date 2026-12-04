@@ -31,7 +31,7 @@ export async function deriveMatch(C,subtle,privateKey,self,peer,request,requeste
  const point=await subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:peer.pub.x,y:peer.pub.y},{name:'ECDH',namedCurve:'P-256'},false,[]);
  const secret=await subtle.deriveBits({name:'ECDH',public:point},privateKey,256);
  const tickets=self.id===ids[0]?[self.ticket,peer.ticket]:[peer.ticket,self.ticket];
- const game=apaGame(self.queue),league=game?{version:1,game,levels:host===self.id?[self.level,peer.level]:[peer.level,self.level]}:null;
+ const game=apaGame(self.queue),league=game?{version:2,game,levels:host===self.id?[self.level,peer.level]:[peer.level,self.level]}:null;
  const nonce=(await C.hash(JSON.stringify(['cue-lobby-private-v1',hex(secret),self.queue,ids,tickets,request,...(league?[league.levels]:[])]))).slice(0,22);
  return {host:host===self.id,expectedHost:host,token:await C.tokenFor(host,nonce),lobby:{peer:peer.id,nonce,queue:self.queue},...(league?{league}:{})};
 }

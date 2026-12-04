@@ -55,9 +55,9 @@ const lobbyMode=queue=>Object.hasOwn(lobbyModes,queue)?lobbyModes[queue]:null;
 async function makeInvite(mode,name,capacity,continued=false,game=null,nearby=false,lobby=null,league=null){
  if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
  if(lobby&&(!fmt(lobby.peer)||!fmt(lobby.nonce)||lobbyMode(lobby.queue)!==mode||capacity!==2||nearby))throw Error('Invalid lobby match.');
- if(league&&(!Apa||league.version!==1||mode!=='match'||capacity!==2||continued||lobby&&Apa.queues[lobby.queue]!==league.game))throw Error('Invalid APA league match.');
+ if(league&&(!Apa||![1,2].includes(league.version)||mode!=='match'||capacity!==2||continued||lobby&&Apa.queues[lobby.queue]!==league.game))throw Error('Invalid APA league match.');
  if(lobby&&/^apa/.test(lobby.queue)&&!league)throw Error('APA skill levels are required.');
- const config=league?Apa.configure(league.game,league.levels):null;
+ const config=league?Apa.configure(league.game,league.levels,league.version):null;
  const device=await identity(),nonce=lobby?.nonce||random(),token=await tokenFor(device.id,nonce);
  const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1,groupVersion:1}:{}),...(mode!=='play'?{roomUx:1}:{}),...(lobby?{lobbyQueue:lobby.queue,reserved:lobby.peer}:{}),...(config?{league:config}:{}),...(nearby?{nearby:true}:{})});
  return {token,manifest};
@@ -69,8 +69,8 @@ async function validateInvite(token,manifest){
   ||!validCapacity(m.mode,m.capacity)||m.name!==cleanName(m.name)||typeof m.continued!=='boolean'||(m.mode==='play'&&m.game!==cleanName(m.game)))throw Error('This invite is unavailable.');
  if((m.lobbyQueue!==undefined||m.reserved!==undefined)&&(!fmt(m.reserved)||m.reserved===m.from||lobbyMode(m.lobbyQueue)!==m.mode||m.capacity!==2||m.nearby))throw Error('This lobby match is unavailable.');
  if(m.league!==undefined){
-  if(!Apa||m.league?.version!==1||m.mode!=='match'||m.capacity!==2||m.continued||m.lobbyQueue&&Apa.queues[m.lobbyQueue]!==m.league.game)throw Error('Update the Trainer to use APA matches.');
-  Apa.configure(m.league.game,m.league.levels);
+  if(!Apa||![1,2].includes(m.league?.version)||m.mode!=='match'||m.capacity!==2||m.continued||m.lobbyQueue&&Apa.queues[m.lobbyQueue]!==m.league.game)throw Error('Update the Trainer to use APA matches.');
+  Apa.configure(m.league.game,m.league.levels,m.league.version);
  }else if(m.lobbyQueue&&/^apa/.test(m.lobbyQueue))throw Error('Invalid APA lobby match.');
  return m;
 }
@@ -140,7 +140,7 @@ function initial(meta,snapshot=null,scores=[],carry=[]){
  return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,turnRules:meta.turnRules===1?1:0,
   ...(meta.mode==='match'&&meta.groupVersion===1?{scene:{kind:'trainer',key:null}}:{}),
   ...(meta.roomUx===1?{roomUx:1,undo:[],redo:[]}:{}),...(meta.lobbyQueue?{lobbyQueue:meta.lobbyQueue,reserved:meta.reserved}:{}),...(meta.league?{apa:Apa.init(meta.league)}:{}),
-  seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
+  seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot:meta.league?.version===2&&snapshot?Apa.buildLag(snapshot):snapshot};
 }
 const tableFrame=s=>({snapshot:s.snapshot,turn:s.turn,score:s.score,seatsSeen:s.seats.length,lastShot:s.lastShot,lastOutcome:s.lastOutcome});
 const keepHistory=(frames,frame)=>[...frames.slice(-15),frame];
@@ -167,7 +167,7 @@ function reduce(s,op,actor,election=false){
   case 'start':{
    const ready=s.mode==='match'&&s.turnRules===1?s.seats.length>=2:s.seats.length===s.capacity;
    if(s.phase!=='waiting'||!ready||!validTable(op.snapshot))throw Error('Waiting for the other player.');
-   next.phase='playing';next.snapshot=op.snapshot;break;
+   next.phase='playing';next.snapshot=s.apa?.lagPlay?Apa.buildLag(s.snapshot||op.snapshot):op.snapshot;break;
   }
   case 'control':{
    if(s.mode!=='lesson'||!seat(s,op.turn)||op.chair!==s.chair||!validTable(op.snapshot))throw Error('Invalid lesson control.');
@@ -193,7 +193,7 @@ function reduce(s,op,actor,election=false){
    if(s.apa){
     if(op.type!=='trainer-shot'||!validTable(op.before))throw Error('Invalid APA starting layout.');
     Apa.shot(s,next,op);
-    next.apaLast={op,base:{...tableFrame(s),apa:s.apa},defensiveMarked:s.apa.defensive};break;
+    if(s.apa.stage!=='lag')next.apaLast={op,base:{...tableFrame(s),apa:s.apa},defensiveMarked:s.apa.defensive};break;
    }
    if(op.before!==undefined&&(s.roomUx!==1||!validTable(op.before)))throw Error('Invalid starting layout.');
    const before=op.before||s.snapshot;

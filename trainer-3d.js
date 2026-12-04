@@ -151,7 +151,21 @@
    popover.hidden=true;anchor.setAttribute('aria-expanded','false');
   }
  }
- function positionPopover(pop,anchor){const r=anchor.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;pop.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left))+'px';pop.style.top=Math.max(6,Math.min(innerHeight-h-6,r.top-h-8))+'px';}
+ function positionPopover(pop,anchor){
+  const r=anchor.getBoundingClientRect(),w=pop.offsetWidth,left=Math.max(6,Math.min(innerWidth-w-6,r.left));
+  let bottom=r.top-8;
+  if(pop===orderMenu){
+   const score=document.querySelector('.cue-apa-tv-board[data-dock=below-table]')?.getBoundingClientRect();
+   if(score?.height&&score.left<left+w+4&&score.right>left-4)bottom=Math.min(bottom,score.top-8);
+   pop.style.maxHeight=Math.max(0,Math.floor(Math.min(innerHeight-6,bottom)-6))+'px';
+  }
+  pop.style.left=left+'px';
+  const h=pop.offsetHeight;pop.style.top=Math.max(6,Math.min(innerHeight-h-6,bottom-h))+'px';
+ }
+ if(typeof ResizeObserver==='function'){
+  const placeOrder=new ResizeObserver(()=>{if(!orderMenu.hidden)positionPopover(orderMenu,orderButton);});
+  placeOrder.observe(stage);placeOrder.observe(orderMenu);placeOrder.observe(orderButton);
+ }
  function togglePopover(pop,anchor){if(!active&&pop===tray)return;const show=pop.hidden;closePopovers();if(show){pop.hidden=false;anchor.setAttribute('aria-expanded','true');syncBallTools();syncAnalysis();positionPopover(pop,anchor);}}
  let ballToolsKey='';
  function syncBallTools(){const data=window.billiards3DBallControls?.status();if(!data)return;const key=JSON.stringify([data.busy,data.balls,data.pocketed]);if(key===ballToolsKey)return;ballToolsKey=key;clear.disabled=data.busy||!data.balls.length;trayCount.textContent=data.pocketed.length+' pocketed';for(const b of ballButtons){const id=+b.dataset.ballId,present=data.balls.includes(id),pocketed=data.pocketed.includes(id);b.disabled=data.busy||present&&id!==0;b.classList.toggle('on-table',present);b.classList.toggle('pocketed',pocketed);b.setAttribute('aria-label',(id?'Ball '+id:'Cue ball')+(present?' on table':pocketed?' pocketed — tap or drag to return':' — tap or drag to add'));}rackToggle.disabled=data.busy;random.disabled=data.busy;rackButtons.forEach(b=>b.disabled=data.busy);}

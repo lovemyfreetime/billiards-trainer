@@ -239,6 +239,7 @@ async function main(){
    const [as,bs]=await Promise.all([session(a),session(b)]);
    assert.equal(as.token,bs.token);assert.deepEqual(JSON.parse(as.manifest.m).league.levels,[7,5]);
    assert.equal(await a.getByLabel('Private invite link').count(),0);
+   await b.getByText('Record a lag played in person',{exact:true}).click();
    await btn(b,'Bree won the lag').click();
    await Promise.all([seq(a,'apa-lag'),seq(b,'apa-lag')]);
    await b.locator('.cue-apa-tv-player[data-active]').getByText('Bree',{exact:true}).waitFor();
@@ -272,15 +273,16 @@ async function main(){
    await Promise.all([phase(h,'playing'),phase(g,'playing')]);
    await h.getByText('Player 1 · SL 4 · 0 / 31',{exact:true}).waitFor();
    await g.getByText('Player 2 · SL 2 · 0 / 19',{exact:true}).waitFor();
-   assert.equal(await h.locator('.live-roster-status').textContent(),'Match not started');
-   assert.equal(await g.locator('.live-roster-status').textContent(),'Match not started');
-   await g.getByRole('heading',{name:'Waiting for Player 1 to choose the breaker'}).waitFor();
+   assert.equal(await h.locator('.live-roster-status').textContent(),'Lag for the first break');
+   assert.equal(await g.locator('.live-roster-status').textContent(),'Lag for the first break');
+   await g.getByRole('heading',{name:'Waiting for Player 1 to lag'}).waitFor();
+   assert.equal((await session(h)).confirmed.snapshot.layout.balls.length,2);
    assert.equal(await btn(g,'Choose first breaker').count(),0);
    if(narrow){
     await g.setViewportSize({width:500,height:800});
     await g.locator('.cue-play-session').waitFor({state:'hidden'});
     await g.locator('.cue-apa-tv-board').waitFor({state:'hidden'});
-    await g.getByRole('heading',{name:'Waiting for Player 1 to choose the breaker'}).waitFor();
+    await g.getByRole('heading',{name:'Waiting for Player 1 to lag'}).waitFor();
     await back(g);
     await btn(g,'Chat').waitFor();
     await g.locator('.cue-apa-tv-board').waitFor();
@@ -296,10 +298,10 @@ async function main(){
      const hud=document.querySelector('.cue-play-session'),panel=rect(document.querySelector('#panel')),table=rect(document.querySelector('#stageWrap'));
      const board=rect(document.querySelector('.cue-apa-tv-board')),s=rect(hud);
      const top=rect(hud.querySelector('.cue-play-session-header')),context=rect(hud.querySelector('.cue-play-session-context')),next=rect(hud.querySelector('.cue-play-session-next')), chat=rect(hud.querySelector('.cue-play-chat-toggle'));
-     return s.width<=259&&s.right<=panel.left-3&&s.bottom>=next.bottom&&
+     return s.width<=287&&s.right<=panel.left-3&&s.bottom>=next.bottom&&
       context.top>=top.bottom&&next.top>=context.bottom&&chat.left>=s.left&&chat.right<=s.right&&
-      board.height>=24&&board.height<=55&&board.top>=table.bottom+1&&
-      Math.abs(board.left-table.left)<2&&Math.abs(board.right-table.right)<2;
+      board.height>=24&&board.height<=64&&board.top>=table.bottom+1&&board.width<=741&&
+      board.left>=table.left-1&&board.right<=table.right+1&&Math.abs((board.left+board.right)-(table.left+table.right))<3;
     },null,{timeout:8000});
    }
    await btn(g,'Chat').click();
@@ -309,14 +311,45 @@ async function main(){
    });
    await btn(g,'Chat').click();
    await back(h);
-   await btn(h,'Choose first breaker').click();
-   await h.waitForFunction(()=>document.activeElement?.textContent==='Player 1 won the lag');
-   await btn(h,'Player 1 won the lag').click();
-   await Promise.all([seq(h,'apa-lag'),seq(g,'apa-lag')]);
-   await h.locator('#tableSpeed1').evaluate(el=>{el.value='5.5';el.dispatchEvent(new Event('input',{bubbles:true}));});
-   await back(h);await back(g);
+   await back(g);
+   await h.setViewportSize({width:2048,height:1280});
+   await h.locator('#table3DShotOrder').click();
+   await h.waitForFunction(()=>{
+    const menu=document.getElementById('table3DOrderMenu'),r=menu.getBoundingClientRect(),b=document.querySelector('.cue-apa-tv-board').getBoundingClientRect();
+    return r.height>80&&(r.bottom<=b.top-3||r.right<=b.left||r.left>=b.right)&&
+      menu.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-9));
+   });
+   await h.keyboard.press('Escape');
+   const shootCount=(p,n)=>p.waitForFunction(count=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.list?.filter(x=>JSON.parse(x.proposal.m).op.type==='trainer-shot').length===count,n,{timeout:55000});
+   async function prepareLag(p,near){
+    return p.evaluate(near=>{
+     const speed=document.getElementById('tableSpeed1'),candidates=[];
+     const set=v=>{speed.value=v;speed.dispatchEvent(new Event('input',{bubbles:true}));};
+     for(let n=130;n<=330;n+=15){
+      set(n/100);
+      const result=billiardsTourBridge.predict(),cue=result.finalBalls.find(b=>b.id===0);
+      if(cue?.active&&!result.firstBallContact&&result.railEvents.some(x=>x.id===0&&x.rail==='right rail')&&
+       !result.railEvents.some(x=>x.id===0&&['top rail','bottom rail'].includes(x.rail)))candidates.push([n/100,cue.x]);
+     }
+     candidates.sort((a,b)=>a[1]-b[1]);const pick=near?candidates[0]:candidates.at(-1);
+     if(!pick)throw Error('No legal test lag found');
+     set(pick[0]);return pick[1];
+    },near);
+   }
+   await h.getByText('Your lag for the break',{exact:true}).waitFor();
+   const farther=await prepareLag(h,false);
    await h.locator('#animate').evaluate(el=>el.click());
-   await Promise.all([seq(h,'trainer-shot'),seq(g,'trainer-shot')]);
+   await Promise.all([shootCount(h,1),shootCount(g,1)]);
+   await g.getByText('Your lag for the break',{exact:true}).waitFor();
+   const closer=await prepareLag(g,true);
+   assert(closer+.001<farther,'the guest rolls closer in the physical simulation');
+   await g.locator('#animate').evaluate(el=>el.click());
+   await Promise.all([shootCount(g,2),shootCount(h,2)]);
+   assert.equal((await session(g)).confirmed.snapshot.layout.balls.length,10,'automatic opening rack');
+   await g.getByText('Your shot',{exact:true}).waitFor();
+   await g.locator('#tableSpeed1').evaluate(el=>{el.value='5.5';el.dispatchEvent(new Event('input',{bubbles:true}));});
+   await g.locator('#animate').evaluate(el=>el.click());
+   await Promise.all([shootCount(h,3),shootCount(g,3)]);
    const confirmed=(await session(h)).confirmed;
    assert.deepEqual(confirmed,(await session(g)).confirmed);
    for(const p of [h,g]){
@@ -325,7 +358,7 @@ async function main(){
     assert.deepEqual(await board.locator('.cue-apa-tv-score').allTextContents(),confirmed.score.map(String));
     assert.deepEqual(await board.locator('.cue-apa-tv-target').allTextContents(),['Race to 31','Race to 19']);
    }
-   const op=(await session(h)).list.map(b=>JSON.parse(b.proposal.m).op).find(x=>x.type==='trainer-shot');
+   const op=(await session(h)).list.map(b=>JSON.parse(b.proposal.m).op).filter(x=>x.type==='trainer-shot').at(-1);
    assert(op.report.apa&&op.report.apa.rails.length>0&&op.report.first===1,'actual virtual break is scored with rail and first-contact evidence');
    await btn(h,'Chat').click();
    await btn(g,'Chat').click();

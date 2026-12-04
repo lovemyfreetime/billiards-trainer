@@ -11166,10 +11166,12 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(window.BilliardsTogetherUI?.leagueActive?.()){
             const list=sim.pocketEvents||[],names=['TL','BL','TM','BM','TR','BR'],contact=cuePlayContact?.t??Infinity;
             const rails=(sim.railEvents||[]).filter(e=>window.BilliardsApa.railNames.includes(e.rail));
+            const lag=window.BilliardsTogetherUI?.lagActive?.(),cue=byId.get(0);
             cuePlayReport.apa={pots:list.map(e=>[e.id,names.indexOf(e.pocket)]),
-                rails:[...new Map(rails.filter(e=>e.t>contact+.00001).map(e=>[e.id+':'+e.rail,[e.id,e.rail]])).values()],
+                rails:[...new Map(rails.filter(e=>lag||e.t>contact+.00001).map(e=>[e.id+':'+e.rail,[e.id,e.rail]])).values()],
                 preRail:rails.some(e=>e.id===0&&e.t<contact-.00001),
                 off:(sim.finalBalls||[]).filter(b=>byId.get(b.id)?.active===false&&!list.some(e=>e.id===b.id)).map(b=>b.id)};
+            if(lag)cuePlayReport.apa.jawRest=!!cue?.active&&(sim.jawEvents||[]).some(e=>e.id===0&&Math.hypot(e.x-cue.x,e.y-cue.y)<=S.ballR*.6);
             cuePlayReport.railAfter=cuePlayReport.apa.rails.length>0;
         }
         window.dispatchEvent(new CustomEvent('billiards:shot-complete',{detail:{removed:[...removed],shot2Handoff:!!shot2Handoff,cuePlayReport}}));
@@ -11261,7 +11263,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         const liveTrainer=getLiveTrainer();
         if(!options.liveRemote&&liveTrainer?.allowHostShot()===false){toast(liveTrainer.shotNotice?.()||'It isn’t your shot, or the other players are reconnecting.');return;}
         if (S.speed === 0) { toast('Raise shot speed above zero to shoot.'); return; }
-        const preShot=cleanSnapshot(),sim=simulate(true,null,false,!isZenPage&&!isProjector&&!window.BilliardsShotRecorder?.replayingSession);
+        const preShot=cleanSnapshot(),sim=simulate(true,null,liveTrainer?.lagActive?.()===true,!isZenPage&&!isProjector&&!window.BilliardsShotRecorder?.replayingSession);
         if(!sim.frames.length){if(sim.cueBlocked)toast('No clear stroke at this aim. Change the aim or move the cue ball.');return;}
         window.dispatchEvent(new CustomEvent('billiards:shot-start',{detail:{x:Math.max(0,Math.min(1,S.freeAim.x/S.tableL)),y:Math.max(0,Math.min(1,S.freeAim.y/S.tableW)),speed:S.speed,follow:S.follow,spin:S.sideSpin}}));
         startShotPlayback(sim,preShot,{paused:options.paused===true});

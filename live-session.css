@@ -116,6 +116,9 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-play-session[data-tone=lost]{--cue-tone:#ffab9d}
 .cue-play-session-brand{color:var(--cue-tone);font-size:clamp(12px,1.45vw,18px)}
 .cue-play-session-brand[role=button]{cursor:pointer}
+.cue-play-session[data-position=beside-title]{width:var(--cue-status-width);padding:4px 9px}
+.cue-play-session[data-position=beside-title] .cue-play-session-brand{font-size:20px}
+.cue-play-session[data-position=beside-title] :is(.cue-play-session-context,.cue-play-session-control){font-size:12px}
 .cue-play-session[data-idle]{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 40%,transparent)}
 @media(prefers-reduced-motion:no-preference){
  .cue-play-session[data-idle]{animation:cue-turn-ring 2.6s ease-out 3}
@@ -162,22 +165,29 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-apa-tv-board{position:fixed;z-index:67;box-sizing:border-box;width:min(600px,calc(100vw - 16px));min-width:0;padding:2px 3px;border:1px solid #5a768d;border-radius:8px;background:#101b26;color:#f3f7fc;font:600 12px/1.14 system-ui;pointer-events:none;container-type:inline-size}
 .cue-apa-tv-cards{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:3px}
 .cue-apa-tv-center{display:contents}
-.cue-apa-tv-player{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"name rank score" "meta meta target";gap:0 5px;align-items:center;min-width:0;border:1px solid #3c5267;background:#1a2b3c;border-radius:5px;padding:2px 5px}
-.cue-apa-tv-player[data-side=away]{grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"score rank name" "target meta meta";text-align:right}
+.cue-apa-tv-player{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who score" "meta target";gap:0 8px;align-items:center;min-width:0;border:1px solid #3c5267;background:#1a2b3c;border-radius:5px;padding:2px 7px}
+.cue-apa-tv-player[data-side=away]{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"score who" "target meta";text-align:right}
 .cue-apa-tv-player[data-active]{border-color:#81efd1;background:#123c39}
 .cue-apa-tv-player[data-winner]{border-color:#ffcf7c;background:#4b3823}
-.cue-apa-tv-name{grid-area:name;font-size:clamp(12px,1.5vw,17px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cue-apa-tv-rank{grid-area:rank;color:#c2e1ff;font-size:10px;white-space:nowrap}
-.cue-apa-tv-score{grid-area:score;color:#fff;font-variant-numeric:tabular-nums;font-size:clamp(17px,2.1vw,23px);line-height:.95}
-.cue-apa-tv-target{grid-area:target;font-size:9px;color:#d8e7f3;white-space:nowrap}
-.cue-apa-tv-support{grid-area:meta;color:#e4f1f8;font-size:10px;overflow-wrap:anywhere}
+.cue-apa-tv-identity{grid-area:who;display:flex;align-items:baseline;gap:5px;min-width:0}
+.cue-apa-tv-player[data-side=away] .cue-apa-tv-identity{flex-direction:row-reverse}
+.cue-apa-tv-name{font-size:clamp(13px,1.55vw,19px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cue-apa-tv-rank{color:#c2e1ff;font-size:12px;white-space:nowrap}
+.cue-apa-tv-score{grid-area:score;color:#fff;justify-self:center;font-variant-numeric:tabular-nums;font-size:clamp(20px,2.2vw,28px);line-height:.97}
+.cue-apa-tv-target{grid-area:target;font-size:12px;color:#d8e7f3;white-space:nowrap}
+.cue-apa-tv-support{grid-area:meta;color:#e4f1f8;font-size:12px;overflow-wrap:anywhere}
 .cue-apa-tv-player[data-active] .cue-apa-tv-support{color:#b8f8df}
-.cue-apa-tv-vs{grid-column:2;grid-row:1;align-self:center;text-align:center;font-size:9px;color:#c8d9e8;font-weight:800}
-.cue-apa-tv-meta{grid-column:1/-1;grid-row:2;margin:0;text-align:center;color:#c2d4e5;font-size:10px}
+.cue-apa-tv-vs{grid-column:2;grid-row:1;align-self:center;text-align:center;font-size:11px;color:#c8d9e8;font-weight:800}
+.cue-apa-tv-meta{grid-column:1/-1;grid-row:2;margin:0;text-align:center;color:#c2d4e5;font-size:12px}
 .cue-apa-tv-announcer{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @container (min-width:580px){
- .cue-apa-tv-center{grid-column:2;grid-row:1;display:grid;align-content:center;justify-items:center;gap:1px;padding:0 6px}
+ .cue-apa-tv-center{grid-column:2;grid-row:1;display:grid;align-content:center;justify-items:center;gap:1px;padding:0 5px;max-width:180px}
  .cue-apa-tv-vs,.cue-apa-tv-meta{grid-column:auto;grid-row:auto}
+}
+@container (max-width:430px){
+ .cue-apa-tv-player{padding:2px 4px;column-gap:4px}
+ .cue-apa-tv-identity{gap:3px}
+ .cue-apa-tv-rank,.cue-apa-tv-target,.cue-apa-tv-support,.cue-apa-tv-meta{font-size:10px}
 }
 
 /* While waiting, put the next step above the roster and keep the same

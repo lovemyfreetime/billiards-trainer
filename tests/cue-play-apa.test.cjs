@@ -18,6 +18,39 @@ function played(s,{first=null,pots=[],off=[],rail=[],preRail=false}={}){
   report:{first,scratch:lost.includes(0),railAfter:rail.length>0,apa:{pots:drops,off,rails:rail,preRail}}});
 }
 const cushions = ids=>ids.map(id=>[id,'right rail']);
+function lagTable(game='eight'){
+ const snapshot=table(),s=C.initial({...meta,league:A.configure(game,[3,3],2)},snapshot);
+ return op(op(s,{type:'admit',id:g,name:'Guest'}),{type:'start',snapshot});
+}
+function roll(s,x,{rail='right rail',first=null,jawRest=false,drop=false}={}){
+ const before=s.snapshot,l=before.layout,after={...before,layout:{...l,balls:l.balls.map(b=>b.id===0?{...b,x,active:!drop}:b)}};
+ return op(s,{type:'trainer-shot',player:s.turn,shot:C.random(),before,snapshot:after,removed:[],
+  report:{first,scratch:drop,apa:{pots:drop?[[0,0]]:[],off:[],rails:rail?[[0,rail]]:[],preRail:!!rail,jawRest}}});
+}
+test('playable APA lag places two balls behind the head string, then automatically racks for the winner',()=>{
+ const s=lagTable();
+ assert(s.snapshot.layout.balls.every(b=>b.x<s.snapshot.layout.tableL*.25));
+ assert.equal(s.snapshot.layout.balls.length,2);
+ const second=roll(s,.44);
+ assert.equal(second.snapshot.layout.balls.find(b=>b.id===1).x,.44);
+ assert.equal(second.turn,g);
+ assert.deepEqual(second.score,[0,0]);
+ const won=roll(second,.21);
+ assert.equal(won.apa.stage,'break');assert.equal(won.apa.lag,1);assert.equal(won.turn,g);
+ assert.equal(won.snapshot.layout.balls.length,16);
+ assert.deepEqual(won.score,[0,0]);assert.equal(won.apa.innings,0);
+ const lost=roll(roll(lagTable('nine'),.09,{rail:'top rail'}),.55);
+ assert.equal(lost.turn,g);assert.equal(lost.snapshot.layout.balls.length,10);
+ assert.equal(roll(roll(s,.22),.10,{drop:true}).turn,h);
+});
+test('APA lag resets after contact, a jaw stop, a tie or two illegal results',()=>{
+ const s=lagTable();
+ for(const again of [roll(s,.12,{first:1}),roll(s,.05,{jawRest:true}),
+  roll(roll(s,.42),.4205),roll(roll(s,.40,{rail:null}),.50,{rail:null})]){
+  assert.equal(again.apa.stage,'lag');assert.equal(again.turn,h);assert.equal(again.apa.lagPlay.attempt,2);
+  assert.deepEqual(again.apa.lagPlay.results,[null,null]);assert.equal(again.snapshot.layout.balls.length,2);
+ }
+});
 test('APA handicap races and team points use the official tables',()=>{
  assert.deepEqual(A.targets('eight',[2,7]),[2,7]);
  assert.deepEqual(A.targets('eight',[5,7]),[3,5]);

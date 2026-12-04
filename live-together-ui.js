@@ -123,10 +123,10 @@ function privateApa(){
  for(const id of ['eight','nine']){const x=U.node('option',Apa.names[id]);x.value=id;type.append(x);}
  const update=()=>{populateLevels(a,type.value,C.load('localStorage','cue-apa-level-'+type.value)||3);populateLevels(b,type.value,3);};type.onchange=update;update();
  dialog.body.replaceChildren(U.node('h3','Private APA match'),name.group,field('Format ',type),field('Your skill level ',a),field('Guest skill level ',b),
-  U.node('p','Use the players’ assigned APA skill levels. Agree on the lag winner after the guest joins.'),
+  U.node('p','Enter the players’ APA skill levels. Once both join, the Trainer sets up the lag and gives the winner the break.'),
   U.button('Create APA invite',()=>{
    const snapshot=bridge.checkpoint();if(!snapshot){setStatus('Finish the current shot first.');return;}
-   const league=Apa.configure(type.value,[Number(a.value),Number(b.value)]);
+   const league=Apa.configure(type.value,[Number(a.value),Number(b.value)],2);
    C.store('localStorage','cue-apa-level-'+type.value,league.levels[0]);saveName(name.field.value);
    void open({host:true,mode:'match',name:name.field.value||'Player 1',capacity:2,snapshot,league});
   }),note());
@@ -180,7 +180,7 @@ async function showLobby(kind=Apa?'apa8':'eight'){
   nextStep.hidden=false;
   nextStep.append(U.node('strong',line));
   if(pending?.stage==='received'){
-   nextStep.append(U.node('p',learning?'Accept and the instructor’s table will open automatically.':'Accept to open a private table. APA matches then ask the host to record the lag winner.'));
+   nextStep.append(U.node('p',learning?'Accept and the instructor’s table will open automatically.':'Accept to open a private table. APA matches start with a lag for the first break.'));
    const ok=U.button(acceptLabel,()=>lobby?.accept());ok.className='cue-lobby-primary';nextStep.append(ok,U.button('Decline',()=>lobby?.decline()));
   }else if(pending?.stage==='sent'){
    nextStep.append(U.node('p','The other player should tap '+acceptLabel+' on their screen. You don’t need to start it again.'));
@@ -286,10 +286,15 @@ function apaPanel(s,data){
  if(s.phase==='playing'&&a.stage==='lag'){
   const setup=U.node('div','','cue-apa-first-breaker'),choices=U.node('div','','cue-play-room-actions');
   setup.tabIndex=-1;
-  setup.append(U.node('h4',data.leader?'Choose the first breaker':'Waiting for '+S.matchHost(s)+' to choose the breaker'),
-   U.node('p',data.leader?'Tap the player who won the lag. The match starts on both devices.':'Only the host can choose. Your table will start automatically once they do.'));
+  const shooter=s.seats.find(seat=>seat.id===s.turn)?.name;
+  if(a.lagPlay){
+   setup.append(U.node('h4',mine?'Your lag':'Waiting for '+shooter+' to lag'),U.node('p',a.message),
+    U.node('p','Each player shoots once, in turn. Send your ball to the far cushion and back. The closest legal ball to the head cushion gets the break.'));
+   for(const [n,result] of a.lagPlay.results.entries())if(result)setup.append(U.node('p',s.seats[n].name+' · '+(result.reason||Math.round(result.distance*1000)+' mm from the head rail')));
+  }else setup.append(U.node('h4',data.leader?'Choose the first breaker':'Waiting for '+S.matchHost(s)+' to choose the breaker'),
+    U.node('p',data.leader?'Tap the player who won the lag. The match starts on both devices.':'Only the host can choose. Your table will start automatically once they do.'));
   if(data.leader)for(const [n,seat] of s.seats.entries())choices.append(button(seat.name+' won the lag','lag',{winner:n}));
-  if(data.leader)setup.append(choices);
+  if(data.leader)setup.append(a.lagPlay?details('Record a lag played in person',choices):choices);
   section.append(setup,score);return section;
  }
  section.append(score,U.node('p',a.stage==='done'?s.seats[a.winner].name+' wins the match.':a.message,'cue-apa-notice'));
@@ -391,7 +396,7 @@ function paint(data){
  if(page!=='room'||editingInvite)return;
  if(data.mine&&s.phase==='playing')S?.setLobby(null);
  const type=s.apa?Apa.names[s.apa.game]:label(s.mode),instructor=s.chair===data.id,mine=s.seats.find(p=>p.id===data.id),turn=s.seats.find(p=>p.id===s.turn);
- const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:(!data.quorum||!data.hostOnline)?'Waiting for players to reconnect':s.apa?.stage==='lag'?'Match not started':turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot');
+ const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:(!data.quorum||!data.hostOnline)?'Waiting for players to reconnect':s.apa?.stage==='lag'?(s.apa.lagPlay?'Lag for the first break':'Match not started'):turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot');
  const body=dialog.body,actions=[];
  if(s.lobbyQueue&&s.seats.length>=2&&lobby)stopLobby();
  const moreSeats=s.mode==='match'&&s.turnRules===1&&s.phase==='playing'&&s.seats.length<s.capacity;
@@ -584,7 +589,7 @@ function shotNotice(){
  const s=active?.state(),a=s?.apa;
  if(!a)return '';
  if(s.turn!==active.id)return 'Wait for your APA turn.';
- if(a.stage==='lag')return 'Record the lag winner in Cue Play first.';
+ if(a.stage==='lag'&&!a.lagPlay)return 'Record the lag winner in Cue Play first.';
  if(a.stage==='done')return 'The APA match is complete.';
  if(a.stage==='unmarked'||a.ruling)return 'Resolve the scoring decision in Cue Play first.';
  if(a.clock)return 'Coaching time-out is active.';
@@ -592,6 +597,7 @@ function shotNotice(){
  return Apa.setupProblem(s,bridge.checkpoint())||'';
 }
 const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,shotNotice,leagueActive:()=>!!active?.state()?.apa,
+ lagActive:()=>{const a=active?.state()?.apa;return a?.stage==='lag'&&!!a.lagPlay;},
  playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()&&!shotNotice()),
  historyButtons:()=>{const s=active?.state();if(s?.apa)return {undo:false,redo:false};return s?.roomUx===1&&!previewing?{undo:!!s.undo.length&&active.canEdit(),redo:!!s.redo.length&&active.canEdit()}:null;}
 };

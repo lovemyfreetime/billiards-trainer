@@ -23,9 +23,9 @@ function trainerState(data){
  if(ready)return {kind:s.mode,title:s.mode==='lesson'?'Learning Lobby':'Cue Play',turn:'Connecting the other player…',room:data.room,tone:'waiting',control:{label:'Open connection',open:true}};
  const extras={scoreboard,tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
  if(s.apa&&!waiting&&!reconnecting){
-  const a=s.apa,lag=a.stage==='lag',turn=lag?(data.leader?'You’re the host':'Waiting for '+matchHost(s)+' to pick the breaker'):a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
+  const a=s.apa,lag=a.stage==='lag',turn=lag?(a.lagPlay?(self?'Your lag for the break':tidy(player?.name,'Player')+' lags next'):data.leader?'You’re the host':'Waiting for '+matchHost(s)+' to pick the breaker'):a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
   const marked=a.marker!==null&&a.game==='eight'&&root.BilliardsApa?.pockets[a.marker];
-  return {...extras,tone:lag?'waiting':extras.tone,kind:'match',title:a.game==='eight'?'APA 8-ball':'APA 9-ball',turn:turn+(marked?' · '+marked:''),control:lag&&data.leader?{label:'Choose first breaker',breaker:true}:null};
+  return {...extras,tone:lag&&!a.lagPlay?'waiting':extras.tone,kind:'match',title:a.game==='eight'?'APA 8-ball':'APA 9-ball',turn:turn+(marked?' · '+marked:''),control:lag&&data.leader&&!a.lagPlay?{label:'Choose first breaker',breaker:true}:null};
  }
  if(s.mode==='lesson'){
   const coach=s.chair===data.id,other=s.seats.find(p=>p.id!==s.chair);
@@ -98,9 +98,9 @@ function mountScoreboard(d){
  const cards=make('div','cue-apa-tv-cards'),center=make('div','cue-apa-tv-center'),meta=make('p','cue-apa-tv-meta'),announcer=make('div','cue-apa-tv-announcer');
  announcer.setAttribute('role','status');announcer.setAttribute('aria-live','polite');announcer.setAttribute('aria-atomic','true');
  const makePlayer=(i)=>{
-  const card=make('div','cue-apa-tv-player'),name=make('strong','cue-apa-tv-name'),rank=make('span','cue-apa-tv-rank'),
+  const card=make('div','cue-apa-tv-player'),who=make('div','cue-apa-tv-identity'),name=make('strong','cue-apa-tv-name'),rank=make('span','cue-apa-tv-rank'),
    score=make('strong','cue-apa-tv-score'),target=make('span','cue-apa-tv-target'),support=make('span','cue-apa-tv-support');
-  card.dataset.side=i===0?'home':'away';card.append(name,score,rank,target,support);
+  card.dataset.side=i===0?'home':'away';who.append(name,rank);card.append(who,score,support,target);
   return {card,name,rank,score,target,support};
  };
  const slots=[makePlayer(0),makePlayer(1)],versus=make('span','cue-apa-tv-vs','VS');versus.setAttribute('aria-hidden','true');
@@ -164,7 +164,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   const beside=titleEdge&&right-titleEdge>=156;
   const end=!beside&&title&&title.left>leftEdge+120?Math.min(right,title.left-8):right;
   const start=beside?titleEdge:leftEdge,width=Math.floor(end-start),inRow=!!bar?.height&&width>=148;
-  const limit=Math.min(258,inRow?width:Math.max(1,safeRight-8));
+  const limit=Math.min(beside?286:258,inRow?width:Math.max(1,safeRight-8));
   const max=limit+'px';if(box.style.getPropertyValue('--cue-status-width')!==max)box.style.setProperty('--cue-status-width',max);
   const x=inRow?(beside?start:start+(width-box.offsetWidth)/2):Math.max(8,(safeRight+8-box.offsetWidth)/2);
   const y=inRow?bar.top+Math.max(0,(bar.height-box.offsetHeight)/2):Math.max(bar?.bottom||0,8)+3;
@@ -178,8 +178,8 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   const docked=!board.hidden&&!!stage&&d.body.classList.contains('trainer-workspace')&&d.body.classList.contains('phone-focus');
   if(board.hidden){d.body.style.removeProperty('--cue-apa-tv-space');return;}
   if(docked){
-   const r=stage.getBoundingClientRect(),left=Math.max(8,r.left),right=Math.max(left+1,Math.min(safeRight,r.right));
-   const w=(right-left)+'px';
+   const r=stage.getBoundingClientRect(),edge=Math.max(8,r.left),right=Math.max(edge+1,Math.min(safeRight,r.right));
+   const strip=Math.min(740,right-edge),left=edge+(right-edge-strip)/2,w=strip+'px';
    if(board.style.width!==w)board.style.width=w;
    const room=Math.ceil(board.getBoundingClientRect().height)+8+'px';
    if(d.body.style.getPropertyValue('--cue-apa-tv-space')!==room)d.body.style.setProperty('--cue-apa-tv-space',room);
