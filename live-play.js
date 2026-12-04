@@ -65,6 +65,7 @@ function refresh(){
  if(!s){
   ui.body.append(node('p','Choose a Billiards Play game to invite players to.'));
   if(bridge?.chooseGame)ui.body.append(button('Choose a game',()=>{ui.d.close();bridge.chooseGame();}));
+  if(together())ui.body.append(root.BilliardsLiveUI.cuePlayInviteEntry());
   return;
  }
  if(!together()&&!root.BilliardsLive.available()){root.BilliardsLiveUI.hostSetup(ui.body);return;}

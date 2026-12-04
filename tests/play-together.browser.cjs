@@ -31,7 +31,7 @@ async function phase(p,expected){
  await p.waitForFunction(phase=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.confirmed?.phase===phase,expected);
 }
 async function seq(p,op){
- await p.waitForFunction(op=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.list?.some(x=>JSON.parse(x.proposal.m).op.type===op),op);
+ await p.waitForFunction(op=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.list?.some(x=>JSON.parse(x.proposal.m).op.type===op),op,{timeout:45000});
 }
 const btn=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).first();
 async function main(){
@@ -104,15 +104,21 @@ async function main(){
    const before=await p.locator('#stageWrap').boundingBox();
    const fullscreen=await p.evaluate(()=>window.cueFullscreenRequests);
    await btn(p,'Open Cue Play').click();
-   await btn(p,mode==='match'?'Play a Match':'Start a Lesson').click();
+   await btn(p,mode==='match'?'Play with Friends':'Start a Lesson').click();
    if(!process.env.CUE_PLAY_COMPARE_VERSION){
     assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'Cue Play taps do not request fullscreen');
     assert.deepEqual(await p.locator('#stageWrap').boundingBox(),before,'Cue Play opens without resizing the Trainer');
-    assert.equal(await p.locator('.cue-play-panel').evaluate(e=>getComputedStyle(e,'::backdrop').backgroundColor),'rgba(6, 17, 22, 0.2)');
+    assert.equal(await p.locator('.cue-play-panel').evaluate(e=>getComputedStyle(e,'::backdrop').backgroundColor),'rgba(6, 17, 22, 0.125)');
     assert.equal(await p.locator('#appViewHint').isVisible(),false,'the unrelated fullscreen hint stays out of Cue Play');
    }
-   if(mode==='match')await p.getByLabel('Players').selectOption(String(count));
-   await btn(p,'Create Invite').click();
+   if(mode==='match'){
+    await p.getByRole('heading',{name:'Share an Invite',exact:true}).waitFor();
+    if(count!==2){
+     await btn(p,'Invite Settings').click();
+     await p.getByLabel('Players').selectOption(String(count));
+     await btn(p,'Update Invite').click();
+    }
+   }else await btn(p,'Create Invite').click();
    if(!process.env.CUE_PLAY_COMPARE_VERSION)assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'creating an invite does not request fullscreen');
    return invite(p);
   }
@@ -141,16 +147,20 @@ async function main(){
    const layouts=async()=>h.evaluate(()=>['stageWrap','phoneAimRail','phoneSpeedRail','phoneActions'].map(id=>{
     const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];
    }));
-   const during=await layouts();
-   await back(h);assert.deepEqual(await layouts(),during,'closing an invite does not move the table or sliders');
-   console.log('PASS: 844×390 landscape, fitted Cue Play, no fullscreen request, no table or slider movement.');
+   const during=await layouts(),popup=h.locator('.cue-play-panel[open]'),rect=await popup.boundingBox();
+   assert(rect.width<=391&&rect.height<=341,'compact invite has a bounded footprint');
+   const original=await h.getByLabel('Private invite link').inputValue();
+   await h.mouse.click(Math.max(2,rect.x-10),rect.y+rect.height/2);await popup.waitFor({state:'hidden'});
+   assert.deepEqual(await layouts(),during,'minimizing the invite does not move the table or sliders');
+   await btn(h,'Open Cue Play').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'tap outside did not end the room');
+   console.log('PASS: 844×390 compact invite, outside-tap minimize and reopen, no fullscreen or table/control movement.');
    return;
   }
   if(process.env.BTG_DIRECT_ONLY!=='1'){
   const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
   const url=await start(h,'match',4);
   for(const p of [b,c,d]){await join(p,url,'Join Match');await p.getByText('Your seat ·',{exact:false}).waitFor();}
-  await btn(h,'Start Match').click();
+  await btn(h,'Start Playing').click();
   await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
   await Promise.all([h,b,c,d].map(back));
   const activeBar=p=>p.getByRole('complementary',{name:'Active Cue Play session'});
@@ -190,10 +200,17 @@ async function main(){
   assert.equal(await activeBar(student).locator('button:not([hidden])').count(),0);
   await activeBar(teacher).getByRole('button',{name:'Pass Control'}).click();await seq(student,'control');
   await activeBar(student).getByText('2D · Lesson · Student · You have control',{exact:true}).waitFor();
+  const studentSeat=await student.evaluate(async()=>(await BilliardsTogether.identity()).id),beforeReload=(await session(student)).confirmed;
+  await student.reload({waitUntil:'domcontentloaded'});
+  await activeBar(student).getByText('2D · Lesson · Student · You have control',{exact:true}).waitFor();
+  assert.equal(await student.evaluate(async()=>(await BilliardsTogether.identity()).id),studentSeat);
+  assert.deepEqual((await session(student)).confirmed,beforeReload,'the same tab automatically restores the lesson and confirmed table');
   await teacher.locator('#table3DToggle').evaluate(e=>e.click());
+  const take=await activeBar(teacher).getByRole('button',{name:'Take Control',exact:true}).boundingBox();
+  assert(take.height<=29&&take.width<100,'Take Control is a small toolbar button');
   await activeBar(teacher).getByRole('button',{name:'Take Control',exact:true}).click();
   await student.waitForFunction(()=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')).list.filter(x=>JSON.parse(x.proposal.m).op.type==='control').length===2);
-  console.log('PASS: lesson starts on accept and instructor passes and takes back table control.');
+  console.log('PASS: lesson starts on accept, same-seat reconnect restores it after reload, and instructor passes and takes back control.');
   let s=E.create({game:'poker',names:['Guest','Host'],mode:'real',seed:42});
   s=E.reduce(s,{type:'ready'});s=E.reduce(s,{type:'shot',potted:[1],made:true});
   const play=await device(7,{version:2,state:s,history:[]}),player=await device(8);

@@ -91,7 +91,12 @@ function firebase(o,params){
    }
   }catch{}finally{clearTimeout(initial);if(controller===ac&&!closed){clearTimeout(refresh);up(false);later();}}
  }
- return {start:connect,ready:()=>ready,
+ function restart(){
+  if(closed)return;
+  clearTimeout(retry);retry=null;clearTimeout(refresh);
+  const old=controller;controller=null;old?.abort();up(false);void connect();
+ }
+ return {start:connect,restart,ready:()=>ready,
   async send(value){
    if(!ready||closed)throw Error('Primary connection unavailable.');
    const {a}=await reqAuth('/mail'),full=await reqAuth('/mail/'+a.uid+'/'+sender+'/p'+(slot++%16));

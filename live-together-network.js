@@ -154,7 +154,12 @@ async function open(token,events={},options={}){
   for(const p of Object.values(remote))p.close();
   for(const id of [...pipes.keys()])bye(id);
  }
- return {local,room:ctx.room,live,available,send,start,close};
+ function reconnect(){
+  if(closed)return;
+  remote.primary?.restart?.();remote.backup?.wake?.();lastPing=0;
+  void ping().catch(()=>{});
+ }
+ return {local,room:ctx.room,live,available,send,start,close,reconnect};
 }
 root.BilliardsTogetherNetwork={enabled:P.enabled,open};
 })(globalThis);

@@ -14,7 +14,25 @@ function panel(title){
  const d=node('dialog','','live-session-panel'),h=node('h2',title),body=node('div','','live-session-body'),foot=node('footer','','live-session-footer'),actions=node('div','','live-footer-actions'),done=button('Back to table',()=>d.close());
  h.tabIndex=-1;h.autofocus=true;
  d.setAttribute('aria-label',title);d.dataset.ownWindowControls='';foot.append(actions,done);d.append(h,body,foot);document.body.append(d);
+ if(title==='Cue Play'){
+  d.classList.add('cue-play-panel');let outside=false;
+  const backdrop=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);};
+  d.addEventListener('pointerdown',e=>{outside=backdrop(e);});
+  d.addEventListener('click',e=>{if(outside&&backdrop(e))d.close();outside=false;});
+ }
  return {d,body,actions,open(){if(!d.open)d.showModal();}};
+}
+function cuePlayInviteEntry(){
+ const form=node('form','','cue-play-join'),label=node('label','Invitation link '),field=node('input'),status=node('p');
+ field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);
+ status.setAttribute('role','alert');const join=button('Open Invite',()=>{});join.type='submit';
+ form.onsubmit=e=>{e.preventDefault();try{
+  const base=new URL('./',location.href),href=field.value.trim().match(/https?:\/\/[^\s]+/)?.[0],u=new URL(href),C=root.BilliardsTogether;
+  if(u.origin!==base.origin||![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
+  const token=C.readInvite(u.hash),grant=u.hash.split('.')[1];if(!token)throw Error();
+  location.assign(C.inviteURL(token,base,grant));
+ }catch{status.textContent='Paste a Cue Play invitation from your host.';}};
+ form.append(label,join,status);return form;
 }
 function shareBox(peer,title){
  const box=node('section','','live-share-box'),feedback=node('p','Preparing your private invite…'),controls=node('div','','live-share-actions'),display=node('div','','live-qr-display');
@@ -44,5 +62,5 @@ function hostSetup(target){
   target.append(connect,status);
  }
 }
-root.BilliardsLiveUI={node,button,panel,qr,shareBox,hostSetup};
+root.BilliardsLiveUI={node,button,panel,qr,shareBox,hostSetup,cuePlayInviteEntry};
 })(globalThis);

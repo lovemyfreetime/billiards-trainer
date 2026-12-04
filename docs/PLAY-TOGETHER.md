@@ -4,7 +4,7 @@
 
 | Activity | Host action | Guest action |
 | --- | --- | --- |
-| Trainer match | Play a Match, then Start Match when the required seats join | Join Match |
+| Trainer match | Play with Friends opens Share an Invite, then Start Playing when the required seats join | Join Match |
 | Instructor and student | Start a Lesson | Join Lesson |
 | Billiards Play | Invite Players inside the selected game | Join [game name] |
 
@@ -33,7 +33,7 @@ Continue restores a saved table and score. Rejoin returns to the same seat in th
 1. QR and text share the same compact address. Fresh, continued and rejoin flows have distinct labels and semantics.
 2. Up to twelve devices join a Trainer match, take turns, and keep the same settled positions and score. Larger matches use the relay instead of opening a full direct mesh. Lesson controls pass and return without changing the group's host. Billiards Play uses precise game/seat invites.
 3. Drop a primary connection during play. The backup and direct paths preserve the confirmed save. Step out as host, or disconnect it, and check that rejoin restores the reserved seat without restarting.
-4. Exercise a disconnected/partitioned case and a denied invite. Default UI must not ask for a provider account. Never embed a cloud administrator key in the app.
+4. Exercise a disconnected/partitioned case and a denied invite. Cue Play retries on return to the app or network; an active status can offer Reconnect. A reload in the same tab can resume the last unended seat. Default UI does not ask for a provider account. Never embed a cloud administrator key in the app.
 5. Before a public release, configure real free services and test the same flows on actual phones/tablets/computers across cellular, Wi-Fi and wired connections. The local pilot does not count as that field test.
 
 ## One-time publisher setup and live verification
@@ -60,6 +60,6 @@ Cue Play is the player-facing name. There is no session indicator during solo pr
 
 ## Single field-test handoff
 
-No sample guest panel is part of the test. A host opens Cue Play with publisher access, then creates a match, starts a lesson, or invites a seat from an existing Billiards Play game. Every new QR and share link uses the normal Trainer shell, and then routes privately to the correct game or lesson. Legacy short links redirect to that same entry. The host's start and back actions stay on-screen while the invitation scrolls.
+No sample guest panel is part of the build. A host opens Cue Play with room access, then shares an invite to play with friends, starts a lesson, or invites a seat from an existing Billiards Play game. Larger groups are set through Invite Settings before anyone joins. Every new QR and share link uses the normal Trainer shell, and then routes privately to the correct game or lesson. Legacy short links redirect to that same entry. The panel is compact, start and back actions stay on-screen, and tapping outside hides it without leaving. Take Control is a small toolbar button, separate from the session details.
 
 Do the code and service verification before asking the owner to test. The owner tests one version, using an actual phone and tablet for match, lesson, and Play guest flows. A simulated outage does not verify the live backup provider.

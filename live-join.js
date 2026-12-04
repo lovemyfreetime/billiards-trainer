@@ -79,23 +79,27 @@ addEventListener('hashchange',()=>{
  if(location.hash===originalHash)return;
  peer?.close();location.reload();
 });
-addEventListener('pagehide',()=>{root.BilliardsCuePlayStatus?.setPlay(null);peer?.close();});
-addEventListener('pageshow',e=>{if(e.persisted&&invitation)location.reload();});
+addEventListener('pagehide',e=>{root.BilliardsCuePlayStatus?.setPlay(null);if(!e.persisted||!token)peer?.close();});
+addEventListener('pageshow',e=>{if(e.persisted&&token&&!ended)peer?.reconnect?.();else if(e.persisted&&invitation)location.reload();});
 if(token&&root.BilliardsTogetherPlay.enabled()){
+ const retry=bt('Reconnect',()=>{if(!ended){say('Reconnecting…');peer?.reconnect?.();}});
+ retry.hidden=true;status.after(retry);
+ addEventListener('online',()=>{if(!ended)peer?.reconnect?.();});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!ended&&waiting)peer?.reconnect?.();});
  join.hidden=true;say('Opening your invitation…');
  root.BilliardsTogetherPlay.pair({role:'guest',token,status(s){
-  if(s==='reconnecting'){resetSecret();waiting=true;say('Connection interrupted. Reconnecting…');}
+  if(s==='reconnecting'){resetSecret();waiting=true;retry.hidden=false;say('Connection interrupted. Reconnecting…');}
  },preview(meta){
   const words=root.BilliardsTogether.uiText('play',meta.continued,meta.game);
   title.textContent=meta.game;say(words.text);join.hidden=false;join.textContent=words.join;
   join.onclick=()=>{join.hidden=true;say('Connecting…');peer.accept();};
  },taken(){say('This invite is already reserved for another device.');},
  message(m){
-  if(m.kind==='ended'){root.BilliardsCuePlayStatus?.setPlay(null);resetSecret();section.hidden=true;peer.close();say('The host ended this game invite.');return;}
+  if(m.kind==='ended'){ended=true;retry.hidden=true;root.BilliardsCuePlayStatus?.setPlay(null);resetSecret();section.hidden=true;peer.close();say('The host ended this game invite.');return;}
   if(m.kind==='error'){waiting=false;say(m.message);if(data)paintPrivate();return;}
   if(m.kind==='play'&&m.data?.players?.length&&Number.isInteger(m.revision)&&m.revision>=revision){
    if(kind!=='play'){kind='play';section.replaceChildren();}
-   kind='play';waiting=false;revision=m.revision;data=m.data;paintPlay();
+   kind='play';waiting=false;retry.hidden=true;revision=m.revision;data=m.data;paintPlay();
   }
  }}).then(p=>{peer=p;p.start();}).catch(()=>say('This game invite is unavailable.'));
 }else if(invitation)connect();

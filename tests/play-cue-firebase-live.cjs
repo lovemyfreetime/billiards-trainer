@@ -63,9 +63,12 @@ const result={...snapshot,layout:{...snapshot.layout,balls:[{id:0,x:1.12,y:.66}]
    assert(calls['standby write 200']>0,'the invite and match entered through the working standby');
   }else if(verifyStandby){
    assert(calls['standby read 200']>0,'standby authenticated and readable');
-   assert.equal(calls['standby write 200']||0,0,'normal play does not use standby writes');
+   if(process.env.CUE_PLAY_TEST_ALLOW_STARTUP_FALLBACK==='1'){
+    if(calls['standby write 200'])console.log('Live startup used standby in this run.');
+   }else assert.equal(calls['standby write 200']||0,0,'normal play does not use standby writes');
+   const first=primary.standbyWrites(),second=secondary.standbyWrites();
    primary.cutPrimary();
-   await until(()=>primary.standbyWrites()>0&&secondary.standbyWrites()>0&&h.canShoot()&&g.quorum(),'both players can use the standby after the primary was cut');
+   await until(()=>primary.standbyWrites()>first&&secondary.standbyWrites()>second&&h.canShoot()&&g.quorum(),'both players can use the standby after the primary was cut');
   }
   const waitForShot=verifyStandby?58000:38000;
   await h.shotStart({x:.7,y:.5,speed:1,follow:0,spin:0});

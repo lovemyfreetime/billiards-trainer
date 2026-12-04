@@ -10,7 +10,7 @@ async function pair(o){
   if(s==='relay'||s==='direct'){if(up)return;up=true;}else up=false;
   o.status?.(s);
  }
- const read=()=>{if(hasPeer()&&Date.now()-last>7000)status('reconnecting');};
+ const read=()=>{if((host||accepted)&&hasPeer()&&Date.now()-last>7000)status('reconnecting');};
  const hasPeer=()=>host?member:owner;
  async function ask(){
   if(host)return;
@@ -40,7 +40,8 @@ async function pair(o){
   if(m.type==='seat-msg'){last=Date.now();status('relay');o.message?.(m.data);}
  }},{direct:true});
  return {token,start(){status(host?'waiting':'connecting');n.start();timer=setInterval(()=>{read();if(!host&&(!up||Date.now()-now>4300)){now=Date.now();void ask().catch(()=>{});}},2250);},
-  accept(){accepted=true;now=Date.now();void ask().catch(()=>{});},connected:()=>up,
+  accept(){accepted=true;now=last=Date.now();void ask().catch(()=>{});},connected:()=>up,
+  reconnect(){n.reconnect();if(!host&&accepted)void ask().catch(()=>{});},
   send(data){const to=hasPeer();return to?n.send('seat-msg',{to,data},{to}):Promise.reject(Error('Waiting for player.'));},
   close(){clearInterval(timer);n.close();}
  };

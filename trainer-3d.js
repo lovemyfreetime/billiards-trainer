@@ -405,7 +405,7 @@
  async function enable(){
   if(active)return true;if(loading)return false;loading=true;button.disabled=true;status.textContent='';
   // Request within the entry gesture, before loading WebGL can consume activation.
-  window.BilliardsDisplay?.enter(true);
+  if(!window.BilliardsTogetherUI?.playing())window.BilliardsDisplay?.enter(true);
   try{if(!engine){const [three]=await Promise.all([import('./vendor/three/three-renderer.js?v=4'),import('./trainer-table-construction.js?v=snooker-corners-1'),import('./trainer-zen-shapes.js?v=1')]);engine=createEngine(three);}if(document.getElementById('tableZoom')?.getAttribute('aria-pressed')==='true')document.getElementById('tableZoom').click();
    if(lastFrame)engine.update(lastFrame);
    active=true;document.body.classList.add('table-3d');button.setAttribute('aria-pressed','true');button.textContent='2D';tools.hidden=false;for(const b of [standingButton,alongButton,nextButton,viewLock])b.hidden=false;positionToggle();

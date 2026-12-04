@@ -10,11 +10,11 @@ function trainerState(data){
  const waiting=s.phase==='waiting',reconnecting=!waiting&&!data.quorum;
  if(s.mode==='lesson'){
   const coach=s.chair===data.id,other=s.seats.find(p=>p.id!==s.chair);
-  const control=coach&&other&&!waiting&&!reconnecting&&s.phase==='playing'
+  const control=reconnecting?{label:'Reconnect',retry:true}:coach&&other&&!waiting&&s.phase==='playing'
    ?{target:s.turn===s.chair?other.id:s.chair,label:s.turn===s.chair?'Pass Control':'Take Control',disabled:!!data.shot}:null;
   return {kind:'lesson',title:'Lesson · '+(coach?'Instructor':'Student'),turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'You have control':tidy(player?.name,'Instructor')+' has control',control};
  }
- return {kind:'match',title:'Match',turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'Your shot':tidy(player?.name,'Player')+' to shoot',control:null};
+ return {kind:'match',title:'Match',turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'Your shot':tidy(player?.name,'Player')+' to shoot',control:reconnecting?{label:'Reconnect',retry:true}:null};
 }
 function playState(x){
  if(!x?.name||x.result)return null;
@@ -39,7 +39,7 @@ function setPlay(view){
  render?.();
 }
 function setTrainer(view){trainer=trainerState(view);render?.();}
-function mount({takeControl}={}){
+function mount({takeControl,reconnect}={}){
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
  const box=el('aside','cue-play-session'),info=el('span','cue-play-session-info'),brand=el('strong','cue-play-session-brand');
@@ -49,18 +49,24 @@ function mount({takeControl}={}){
  let projected,raf=0,markObserver;
  function resize(){
   if(box.hidden)return;
-  const bar=d.getElementById('workspaceTools')?.getBoundingClientRect(),mark=d.getElementById('cue-chat-trainer-wordmark');
-  const word=mark?.getBoundingClientRect(),h1=d.querySelector('.btg-pool-title h1')?.getBoundingClientRect();
-  const title=word?.width>0?word:h1?.width>0&&h1.left>=0&&h1.right<=innerWidth?h1:null;
-  const display=d.getElementById('workspaceTopActions')?.getBoundingClientRect();
-  const available=display?.width&&display.top<(title?.bottom||0)&&display.left>(title?.right||0)?display.left-8:innerWidth-8;
-  const beside=title&&title.right+8+box.offsetWidth<=available;
-  const x=beside?title.right+8:Math.max(8,(innerWidth-box.offsetWidth)/2);
-  const y=beside?title.top+(title.height-box.offsetHeight)/2:Math.max(bar?.bottom||0,word?.bottom||0,8)+5;
+  const toolbar=d.getElementById('workspaceTools'),bar=toolbar?.getBoundingClientRect(),actions=d.getElementById('workspaceTopActions');
+  const rect=e=>{if(!e||getComputedStyle(e).visibility==='hidden')return null;const r=e.getBoundingClientRect();return r.width&&r.height?r:null;};
+  const title=rect(d.getElementById('cue-chat-trainer-wordmark'));
+  const right=Math.min(innerWidth-8,(rect(actions)?.left??innerWidth)-8);
+  const leftEdge=Math.max(8,...[...(toolbar?.children||[])].filter(el=>el!==actions).map(el=>rect(el)).filter(r=>r&&r.top<(bar?.bottom||80)&&r.right<=right).map(r=>r.right+8));
+  const titleEdge=title&&bar&&title.top<bar.bottom&&title.right>=leftEdge?title.right+8:0;
+  const beside=titleEdge&&right-titleEdge>=150;
+  const end=!beside&&title&&title.left>leftEdge+120?Math.min(right,title.left-8):right;
+  const start=beside?titleEdge:leftEdge,width=Math.floor(end-start),inRow=!!bar?.height&&width>=118;
+  const limit=Math.max(105,inRow?width:Math.min(innerWidth-16,300));
+  const max=limit+'px';if(box.style.getPropertyValue('--cue-status-width')!==max)box.style.setProperty('--cue-status-width',max);
+  box.toggleAttribute('data-compact',limit<270);
+  const x=inRow?(beside?start:start+(width-box.offsetWidth)/2):Math.max(8,(innerWidth-box.offsetWidth)/2);
+  const y=inRow?bar.top+(bar.height-box.offsetHeight)/2:Math.max(bar?.bottom||0,8)+3;
   const left=Math.max(8,Math.min(innerWidth-box.offsetWidth-8,x))+'px',top=Math.max(4,y)+'px';
   if(box.style.left!==left)box.style.left=left;
   if(box.style.top!==top)box.style.top=top;
-  box.dataset.position=beside?'beside-title':'below-toolbar';
+  box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
  }
  function soon(){if(!raf)raf=root.requestAnimationFrame(()=>{raf=0;resize();});}
  function update(){
@@ -69,14 +75,14 @@ function mount({takeControl}={}){
   if(!projected)return;
   const lens=d.body.classList.contains('table-3d')?'3D':'2D';
   const ctx=[lens,projected.title,projected.turn].filter(Boolean).join(' · ');
-  if(details.textContent!==ctx)details.textContent=ctx;
+  if(details.textContent!==ctx){details.textContent=ctx;details.title=ctx;}
   box.dataset.kind=projected.kind;box.dataset.view=lens;
   const action=projected.control;
   control.hidden=!action;
   if(action){control.textContent=action.label;control.disabled=!!action.disabled;}
   soon();
  }
- control.onclick=()=>{if(projected?.control&&!control.disabled)takeControl?.(projected.control.target);};
+ control.onclick=()=>{const action=projected?.control;if(action&&!control.disabled){if(action.retry)reconnect?.();else takeControl?.(action.target);}};
  render=update;
  const observer=new MutationObserver(update);
  observer.observe(d.body,{attributes:true,attributeFilter:['class']});

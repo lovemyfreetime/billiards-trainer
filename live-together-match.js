@@ -258,6 +258,7 @@ async function match(args={}){
   })();
  }
  const api={token,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
+  reconnect(){if(!closed&&active()?.phase!=='ended'){net.reconnect();ask(true);}},
   lessonControl(turn,snapshot){return action({type:'control',chair:device.id,turn,snapshot});},
   lessonLayout(snapshot){return action({type:'layout',player:device.id,snapshot});},
   pass(){return action({type:'pass',player:device.id});},

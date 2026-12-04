@@ -105,7 +105,7 @@ function init(){
  // A click occurs after a drag ends; do not resize the table during an aiming gesture.
  document.addEventListener('click',event=>{
   if(!automatic||!event.isTrusted||active()||installed()||native())return;
-  if(event.target.closest('a,input,select,textarea,[data-cue-play-launch],.live-session-panel,.cue-play-session,.play-cue-dialog,#appDisplayControl,#appCloseControl,#appDisplayMenu,#btg-fullscreen,#fullscreenPresenterBtn,#installPresenterBtn,#appViewHint'))return;
+  if(event.target.closest('a,input,select,textarea,[data-cue-play-launch],.live-session-panel,.cue-play-session,.play-cue-dialog,#appDisplayControl,#appCloseControl,#appDisplayMenu,#btg-fullscreen,#fullscreenPresenterBtn,#installPresenterBtn,#appViewHint')||window.BilliardsTogetherUI?.playing())return;
   enter(true);
  },true);
  document.addEventListener('keydown',event=>{
