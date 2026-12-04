@@ -1,0 +1,208 @@
+/* Play Together protocol. No provider credentials or server dependencies. */
+(function(root, factory){const api=factory(root);if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsTogether=api;})(globalThis,function(root){'use strict';
+const enc=new TextEncoder(),dec=new TextDecoder(),byteLimit=470000,frameLimit=56000,retain=6*60*60*1000;
+const fmt=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{22}$/.test(s);
+const wide=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(s);
+const cleanName=(s,f='Player')=>typeof s==='string'&&s.trim()?s.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,40):f;
+const at=()=>Date.now(),clone=x=>JSON.parse(JSON.stringify(x)),head=x=>JSON.stringify(x);
+function base(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function unbase(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0));}
+const random=()=>base(root.crypto.getRandomValues(new Uint8Array(16)));
+const hash=async s=>base(new Uint8Array(await root.crypto.subtle.digest('SHA-256',enc.encode(s))));
+const compactHash=async s=>base(unbase(await hash(s)).slice(0,16));
+const store=(area,key,val)=>{try{root[area].setItem(key,head(val));return true;}catch{return false;}};
+const load=(area,key)=>{try{return JSON.parse(root[area].getItem(key));}catch{return null;}};
+const stable=(keys,label)=>label+':'+keys.x+':'+keys.y;
+const fingerprint=p=>compactHash(stable(p,'player'));
+const tokenFor=(id,nonce)=>compactHash('invite:'+id+':'+nonce);
+const validMode=m=>['match','lesson','play'].includes(m);
+let identityTask;
+function identity(){
+ return identityTask||=(async()=>{
+  const subtle=root.crypto.subtle,storage='billiards-play-together-device-v2';
+  let saved=load('localStorage',storage),pair;
+  try{if(saved?.k&&wide(saved.k.x)&&wide(saved.k.y))pair=await subtle.importKey('jwk',saved.k,{name:'ECDSA',namedCurve:'P-256'},true,['sign']);}catch{}
+  if(!pair){
+   pair=(await subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])).privateKey;
+   saved={k:await subtle.exportKey('jwk',pair)};
+   if(!store('localStorage',storage,saved))throw Error('This browser cannot save your seat. Allow site storage to play.');
+  }
+  const p={x:saved.k.x,y:saved.k.y},id=await fingerprint(p);
+  return {id,async sign(type,detail){
+   const m=head({...detail,type,from:id});
+   if(m.length>byteLimit)throw Error('This table is too large for Live Sessions.');
+   return {p,m,s:base(new Uint8Array(await subtle.sign({name:'ECDSA',hash:'SHA-256'},pair,enc.encode(m))))};
+  }};
+ })();
+}
+const publics=new Map();
+async function verify(packet){
+ if(!wide(packet?.p?.x)||!wide(packet?.p?.y)||typeof packet.m!=='string'||packet.m.length>byteLimit||typeof packet.s!=='string'||!/^[\w-]{86}$/.test(packet.s))throw Error('Invalid message.');
+ const keyText=stable(packet.p,'key');let entry=publics.get(keyText);
+ if(!entry){
+  entry=await Promise.all([fingerprint(packet.p),root.crypto.subtle.importKey('jwk',{...packet.p,kty:'EC',crv:'P-256'}, {name:'ECDSA',namedCurve:'P-256'},false,['verify'])]);
+  if(publics.size>96)publics.clear();publics.set(keyText,entry);
+ }
+ if(!await root.crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},entry[1],unbase(packet.s),enc.encode(packet.m)))throw Error('Invalid signature.');
+ const data=JSON.parse(packet.m);
+ if(data?.from!==entry[0])throw Error('Player does not match.');
+ return data;
+}
+async function makeInvite(mode,name,capacity,continued=false,game=null){
+ const device=await identity(),nonce=random(),token=await tokenFor(device.id,nonce);
+ const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at()});
+ return {token,manifest};
+}
+async function validateInvite(token,manifest){
+ if(!fmt(token))throw Error('Invalid invitation.');
+ const m=await verify(manifest);
+ if(m.type!=='invite'||!fmt(m.nonce)||!validMode(m.mode)||!Number.isSafeInteger(m.born)||m.born>at()+120000||at()-m.born>retain||token!==await tokenFor(m.from,m.nonce)
+  ||!Number.isInteger(m.capacity)||m.capacity<2||m.capacity>(m.mode==='match'?4:2)||m.name!==cleanName(m.name)||typeof m.continued!=='boolean'||(m.mode==='play'&&m.game!==cleanName(m.game)))throw Error('This invite is unavailable.');
+ return m;
+}
+async function names(token){
+ if(!fmt(token))throw Error('Invalid invitation.');
+ const cap=await hash('access:'+token),room=await hash('room:'+cap);
+ const key=await root.crypto.subtle.importKey('raw',unbase(await hash('payload:'+token)),{name:'AES-GCM'},false,['encrypt','decrypt']);
+ return {cap,room,key};
+}
+async function encrypt(key,packet,room){
+ const bytes=enc.encode(head(packet)),iv=root.crypto.getRandomValues(new Uint8Array(12));
+ if(bytes.length>byteLimit)throw Error('This table is too large for Live Sessions.');
+ let data=bytes,compressed=false;
+ if(bytes.length>1400&&root.CompressionStream){
+  const gzip=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  if(gzip.length<bytes.length){data=gzip;compressed=true;}
+ }
+ const cipher=new Uint8Array(await root.crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(room+(compressed?'z':'p'))},key,data));
+ const result=(compressed?'z':'p')+base(iv)+'.'+base(cipher);
+ if(result.length>frameLimit)throw Error('This table update is too large to send.');
+ return result;
+}
+async function decrypt(key,wire,room){
+ if(typeof wire!=='string'||wire.length>frameLimit||! /^[zp][\w-]{16}\.[\w-]+$/.test(wire))throw Error('Invalid connection frame.');
+ const [iv,cipher]=wire.slice(1).split('.');
+ const bytes=await root.crypto.subtle.decrypt({name:'AES-GCM',iv:unbase(iv),additionalData:enc.encode(room+wire[0])},key,unbase(cipher));
+ if(wire[0]!=='z')return JSON.parse(dec.decode(bytes));
+ if(!root.DecompressionStream)throw Error('This browser cannot open the compressed update.');
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(),parts=[];let n=0;
+ for(;;){const next=await stream.read();if(next.done)break;n+=next.value.length;if(n>byteLimit){await stream.cancel();throw Error('Update too large.');}parts.push(next.value);}
+ return JSON.parse(await new Blob(parts).text());
+}
+const uiText=(mode,continued,game)=>{
+ const title=mode==='lesson'?'Lesson':mode==='play'?cleanName(game,'Billiards Play'):'Match';
+ const fresh=mode==='lesson'?'Would you like a billiards lesson?':mode==='play'?'Join our game of '+title+'.':'Want to play a match?';
+ const again=mode==='lesson'?'Ready to continue our lesson?':mode==='play'?'Want to pick up our game of '+title+'?':'Ready to continue our match?';
+ return {title,join:(continued?'Continue ':'Join ')+title,text:continued?again:fresh};
+};
+function inviteURL(token,origin){if(!fmt(token))throw Error('Invalid invitation.');const u=new URL('j/',origin);u.hash=token;return u.href;}
+function readInvite(hashString){const token=hashString.replace(/^#/,'');return fmt(token)?token:null;}
+const validStroke=x=>x&&['x','y','speed','follow','spin'].every(k=>Number.isFinite(x[k]))&&x.x>=0&&x.x<=1&&x.y>=0&&x.y<=1&&x.speed>0&&x.speed<=12&&Math.abs(x.follow)<=1&&Math.abs(x.spin)<=1;
+function validTable(x){
+ if(x?.format!=='billiards-trainer'||x.kind!=='session'||!x.layout||!Array.isArray(x.layout.balls)||x.layout.balls.length>128)return false;
+ return Number.isFinite(x.layout.tableL)&&x.layout.tableL>0&&Number.isFinite(x.layout.tableW)&&x.layout.tableW>0&&x.layout.balls.every(b=>Number.isSafeInteger(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y))&&head(x).length<=180000;
+}
+const seats=s=>s.seats.map(x=>x.id);
+const majority=s=>Math.floor(s.seats.length/2)+1;
+const seat=(s,id)=>s.seats.find(x=>x.id===id);
+const nextTurn=(s,id)=>{const ids=seats(s);return ids[(Math.max(0,ids.indexOf(id))+1)%ids.length];};
+function initial(meta,snapshot=null,scores=[],carry=[]){
+ if(snapshot&&!validTable(snapshot))throw Error('Invalid table.');
+ const validScore=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+ const former=Array.isArray(carry)?carry.slice(0,4).filter(row=>fmt(row?.id)).map(row=>({id:row.id,score:validScore(row.score)})):[];
+ const values=former.length?[former.find(row=>row.id===meta.from)?.score||0,0,0,0]:[0,1,2,3].map((_,i)=>validScore(scores[i]));
+ return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,
+  seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
+}
+function reduce(s,op,actor,election=false){
+ if(!s||!op||s.phase==='ended'||!seat(s,actor))throw Error('Invalid table action.');
+ if((!election&&actor!==s.leader)||(election&&op.type!=='elect'))throw Error('Another player is coordinating this table.');
+ let next={...s,seq:s.seq+1};
+ switch(op.type){
+  case 'admit': {
+   if(s.seats.length>=s.capacity||!fmt(op.id)||seat(s,op.id)||s.phase!=='waiting')throw Error('This match is full or already started.');
+   next.seats=[...s.seats,{id:op.id,name:cleanName(op.name,'Player '+(s.seats.length+1))}];
+   if(s.former?.length){next.score=[...s.score];next.score[s.seats.length]=s.former.find(row=>row.id===op.id)?.score||0;}break;
+  }
+  case 'start':{
+   if(s.phase!=='waiting'||s.seats.length!==s.capacity||!validTable(op.snapshot))throw Error('Waiting for the other player.');
+   next.phase='playing';next.snapshot=op.snapshot;break;
+  }
+  case 'control':{
+   if(s.mode!=='lesson'||!seat(s,op.turn)||op.chair!==s.chair||!validTable(op.snapshot))throw Error('Invalid lesson control.');
+   next.turn=op.turn;next.snapshot=op.snapshot;break;
+  }
+  case 'shot':{
+   if(s.phase!=='playing'||op.player!==s.turn||!fmt(op.shot)||!validTable(op.snapshot)||!Array.isArray(op.removed)||op.removed.length>32||!op.removed.every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('Invalid shot result.');
+   const allowed=new Set(s.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
+   const left=new Set(op.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
+   const pts=[...new Set(op.removed)].filter(id=>id>0&&allowed.has(id)&&!left.has(id)).length;
+   next.snapshot=op.snapshot;next.lastShot=op.shot;
+   if(s.mode==='match'){
+    next.score=[...s.score];next.score[seats(s).indexOf(s.turn)]+=pts;next.turn=nextTurn(s,s.turn);
+   }
+   break;
+  }
+  case 'handoff':
+  case 'elect':{
+   if(!seat(s,op.to)||op.to===s.leader||(election&&op.to!==actor)||(!election&&op.type==='elect'))throw Error('Invalid host handoff.');
+   next.leader=op.to;next.term=s.term+1;
+   if(s.mode==='match'&&s.turn===s.leader)next.turn=nextTurn(s,s.leader);
+   break;
+  }
+  case 'layout':{
+   if(s.mode!=='lesson'||s.phase!=='playing'||op.player!==s.turn||!validTable(op.snapshot))throw Error('Invalid lesson layout.');
+   next.snapshot=op.snapshot;break;
+  }
+  case 'skip-unavailable':
+  case 'pass':{
+   if(s.phase!=='playing'||s.mode!=='match'||op.player!==s.turn)throw Error('Invalid turn.');
+   next.turn=nextTurn(s,s.turn);break;
+  }
+  case 'pause':next.phase='paused';break;
+  case 'resume':if(s.phase!=='paused')throw Error('This game isn’t paused.');next.phase='playing';break;
+  case 'end':next.phase='ended';break;
+  default:throw Error('Unknown table action.');
+ }
+ return next;
+}
+class Journal{
+ constructor(init,tip='genesis',room=''){this.state=init;this.tip=tip;this.room=room;this.list=[];this.voted=new Map();}
+ async proposal(packet){
+  const p=await verify(packet);
+  const election=p.op?.type==='elect';
+  if(p.type!=='propose'||(this.room&&p.room!==this.room)||p.base!==this.tip||p.term!==this.state.term||(election&&!seat(this.state,p.from)))throw Error('This update isn’t the next one.');
+  const next=reduce(this.state,p.op,p.from,election);
+  return {p,next,id:await hash(packet.m),packet};
+ }
+ async vote(device,entry,options={}){
+  if(!seat(this.state,device.id))throw Error('No seat to approve from.');
+  const election=entry.p.op.type==='elect';
+  // One regular vote per committed checkpoint; one election vote. Network
+  // recovery may switch route, but an old host never commits without a quorum.
+  const key=entry.p.base+':'+(election?'elect':'turn');
+  const previous=this.voted.get(key);
+  if(previous&&previous!==entry.id)throw Error('Already acknowledged a different update.');
+  if(!election&&this.voted.has(entry.p.base+':elect'))throw Error('Already agreed to a new host.');
+  if(election&&this.voted.has(entry.p.base+':turn')&&!options.allowElection)throw Error('A turn is still being confirmed.');
+  this.voted.set(key,entry.id);
+  if(options.persist&&!options.persist(this.tip,[...this.voted])){if(!previous)this.voted.delete(key);throw Error('This device could not save its vote.');}
+  return device.sign('vote',{candidate:entry.id,base:this.tip,room:this.room});
+ }
+ async apply(bundle){
+  const {p,next,id}=await this.proposal(bundle?.proposal);
+  if(!Array.isArray(bundle.votes)||bundle.votes.length>4)throw Error('Invalid vote list.');
+  const agree=new Set();
+  for(const vote of bundle.votes){
+   const v=await verify(vote);
+   if(v.type!=='vote'||(this.room&&v.room!==this.room)||v.base!==this.tip||v.candidate!==id||!seat(this.state,v.from))throw Error('Invalid acknowledgement.');
+   agree.add(v.from);
+  }
+  if(agree.size<majority(this.state))throw Error('Waiting for enough players to confirm.');
+  this.state=next;this.tip=id;this.list.push(bundle);this.voted.clear();
+  return {p,next,id};
+ }
+}
+return {fmt,wide,validMode,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,
+ readInvite,uiText,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
+});

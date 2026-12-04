@@ -2138,6 +2138,21 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./trainer-layout-files.js?v=retired-companion-1"></script>
 <script src="./layout-sharing.js?v=2"></script>
 <script src="./trainer-table-exchange.js?v=2"></script>
+<link rel="stylesheet" href="./live-session.css">
+<script src="./live-session-config.js"></script>
+<script src="./live-session.js"></script>
+<script src="./live-host-relay.js"></script>
+<script src="./live-handoff.js"></script>
+<script src="./vendor/qrcode-generator-1.4.4/qrcode.js"></script>
+<script src="./live-session-ui.js"></script>
+<script src="./live-trainer.js"></script>
+<script src="./live-together-config.js"></script>
+<script src="./cue-play-trainer-status.js"></script>
+<script src="./live-together-core.js"></script>
+<script src="./live-together-providers.js"></script>
+<script src="./live-together-network.js"></script>
+<script src="./live-together-match.js"></script>
+<script src="./live-together-ui.js"></script>
 <script src="./trainer-saved-files.js?v=2"></script>
 <script src="./photo-ball-crops.js?v=1"></script>
 <script src="./photo-ball-evidence.js?v=1"></script>
@@ -3495,7 +3510,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         window.addEventListener('pagehide',()=>{actionPointer=false;actionKeys=false;finishActionUndo();saveState();});
     }
 
-    function saveState() { if(document.body.classList.contains('app-experience-host'))return;try {
+    function saveState() { if(document.body.classList.contains('app-experience-host')||window.BilliardsTogetherUI?.playing())return;try {
         savedPreferences=window.BilliardsGuidance.preferences(S);localStorage.setItem(PREFERENCE_KEY,JSON.stringify(savedPreferences));
         localStorage.setItem(STATE_STORE_KEY, JSON.stringify(Object.assign(Object.assign({}, S), { preview: null })));
         if(runHistory.length&&(lastSavedHistory!==runHistory||lastSavedHistoryLength!==runHistory.length||lastSavedHistoryEnd!==runHistory.at(-1))){
@@ -11227,11 +11242,46 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     }
     function animateShot(options={}) {
         if(animation)return;
+        if(!options.liveRemote&&getLiveTrainer()?.allowHostShot()===false){toast('It isn’t your shot, or the other players are reconnecting.');return;}
         if (S.speed === 0) { toast('Raise shot speed above zero to shoot.'); return; }
         const preShot=cleanSnapshot(),sim=simulate(true,null,false,!isZenPage&&!isProjector&&!window.BilliardsShotRecorder?.replayingSession);
         if(!sim.frames.length){if(sim.cueBlocked)toast('No clear stroke at this aim. Change the aim or move the cue ball.');return;}
-        window.dispatchEvent(new CustomEvent('billiards:shot-start'));
+        window.dispatchEvent(new CustomEvent('billiards:shot-start',{detail:{x:Math.max(0,Math.min(1,S.freeAim.x/S.tableL)),y:Math.max(0,Math.min(1,S.freeAim.y/S.tableW)),speed:S.speed,follow:S.follow,spin:S.sideSpin}}));
         startShotPlayback(sim,preShot,{paused:options.paused===true});
+        return true;
+    }
+    const getLiveTrainer=()=>window.BilliardsTogetherUI?.enabled()?window.BilliardsTogetherUI:(window.BilliardsLive?.available()||window.BilliardsHostRelay?.enabled()||new URLSearchParams(location.search).get('liveResume')==='1')?window.BilliardsLiveTrainer:null;
+    if(!isZenPage&&!isProjector&&getLiveTrainer()){
+        const aimFromLive=stroke=>{
+            const cue=cueBall();if(!cue?.active||animation)return false;
+            const x=stroke.x*S.tableL,y=stroke.y*S.tableW;
+            if(Math.hypot(x-cue.x,y-cue.y)<.001)return false;
+            S.freeAim={x,y};S.speed=stroke.speed;S.follow=stroke.follow;S.sideSpin=stroke.spin;
+            S.activeShot=1;S.angleLock=false;S.autoGhostLock=false;
+            updateUI();draw();return true;
+        };
+        getLiveTrainer().mount({
+            frame(){
+                const num=x=>+x.toFixed(4),balls=animation?.current||S.balls,L=S.tableL,W=S.tableW;
+                return {width:Math.round(W/L*1000),radius:num(S.ballR/L*1000),pockets:S.tableType!=='carom',moving:!!animation,
+                    aim:{x:num(Math.max(0,Math.min(1,S.freeAim.x/L))),y:num(Math.max(0,Math.min(1,S.freeAim.y/W)))},
+                    balls:balls.filter(b=>b.active&&!b.marker).slice(0,32).map(b=>[b.id,num(b.x/L),num(b.y/W)]),
+                    marks:(S.annotations?.items||[]).filter(m=>['arrow','line','draw','circle','text'].includes(m.tool)&&/^#[a-f0-9]{6}$/i.test(m.color)).slice(0,16).map(m=>({
+                        tool:m.tool,color:m.color,text:m.tool==='text'?String(m.text||'').slice(0,120):undefined,
+                        points:m.points.filter((p,i)=>i===m.points.length-1||i%Math.max(1,Math.ceil(m.points.length/31))===0).map(p=>({x:num(p.x),y:num(p.y)}))
+                    }))};
+            },
+            checkpoint(){
+                if(animation)return null;
+                const layout=captureBallLayout('Live session'),state={};
+                delete layout.id;delete layout.savedAt;
+                for(const k of ['speed','follow','sideSpin','muBall','ballRest','railRest','railTang','cueEndmassRatio','tableRest','bedImpactMu','pocketedLog','activePlayer','practiceCounter','playerNames','scores'])if(S[k]!==undefined)state[k]=S[k];
+                return {format:'billiards-trainer',version:1,kind:'session',name:'Live session',layout,state,history:[]};
+            },
+            restore(file){applyTableFile(window.BilliardsLayoutFiles.parse(JSON.stringify(file)));},
+            aim:aimFromLive,
+            shoot(stroke){return aimFromLive(stroke)&&!!animateShot({liveRemote:true});}
+        },document.getElementById('btg-pool-launchers'));
     }
     function captureShotMapLayout(state){
         const layout=captureBallLayout(state.lastLayoutName||'Runout layout',state);

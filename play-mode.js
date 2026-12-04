@@ -66,7 +66,7 @@ function init(){
  function text(tag,value,cls){const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;}
  function button(label,action,cls=''){const b=text('button',label,cls);b.type='button';b.onclick=action;return b;}
  function capture(){return {state:JSON.parse(JSON.stringify(state))};}
- function save(){if(!state)return;try{localStorage.setItem(KEY,JSON.stringify({version:2,...capture(),history}));window.BilliardsLocalSession?.publish({...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)});storageError='';}catch(e){storageError='Browser storage is full or unavailable. This game is in memory only.';}}
+ function save(){if(!state)return;window.BilliardsLivePlay?.publish();try{localStorage.setItem(KEY,JSON.stringify({version:2,...capture(),history}));window.BilliardsLocalSession?.publish({...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)});storageError='';}catch(e){storageError='Browser storage is full or unavailable. This game is in memory only.';}}
  function commit(event,before){
   if(!state||bridge.busy())return false;
   try{const previous=state,next=E.reduce(state,event);history.push(before||capture());history=history.slice(-45);state=next;inputRevision++;selected.clear();save();render();speech(A.event(previous,state,event));}
@@ -97,6 +97,7 @@ function init(){
  }
  function openCuePlay(returnTo){
   if(bridge.busy())return;
+  if(window.BilliardsTogetherPlay?.enabled()&&!window.BilliardsLocalSession?.active){window.BilliardsLivePlay.open();return;}
   openDialog('Cue Play');dialog.classList.add('play-cue-dialog');
   dialog.append(text('p','Give each player their own view of the game.'));
   if(window.BilliardsLocalSession?.active){
@@ -141,7 +142,7 @@ function init(){
  function dismiss(label='Back to table'){const row=text('div','','play-dialog-actions');row.append(button(label,label==='Back to table'?backToTable:closeDialog,'play-return'));dialog.append(row);}
  function narrate(parent,keys,label){const holder=text('div','','play-popup-audio');N.attach(holder,keys,label?{label}:undefined);parent.append(holder);}
  async function clearSavedGame(){
-  try{if(bridge.busy())return;await window.BilliardsLocalSession?.clearGame?.();localStorage.removeItem(KEY);N.stop();stopSpeech();state=null;history=[];hostSeat=null;inputRevision++;selected.clear();paused=false;render();setup();}
+  try{if(bridge.busy())return;await window.BilliardsLocalSession?.clearGame?.();window.BilliardsLivePlay?.end();localStorage.removeItem(KEY);N.stop();stopSpeech();state=null;history=[];hostSeat=null;inputRevision++;selected.clear();paused=false;render();setup();}
   catch(e){const notice=text('p',e.message||'The saved game could not be cleared.');notice.setAttribute('role','alert');dialog.append(notice);}
  }
  function confirmClear(){openDialog('Clear saved game?');dialog.append(text('p','Clear the saved game and its shot history? Your drills, table-tool settings and tournament events will stay. Connected player screens will be disconnected.'));narrate(dialog,'clear-game-help');const row=text('div','','play-dialog-actions');row.append(button('Keep saved game',()=>setup(),'play-return'),button('Clear saved game',clearSavedGame,'play-clear-game'));dialog.append(row);}
@@ -243,7 +244,7 @@ function init(){
   const error=text('p','','play-setup-error');error.setAttribute('role','alert');form.append(error);
   if(state)form.append(text('p','Starting a new game replaces the saved game. Back to table keeps your current game.','play-setup-saved'));
   const row=text('div','','play-dialog-actions');row.append(button('Back to table',backToTable,'play-return'),button(familyReturn?'Back to '+P.groups.find(f=>f.id===familyReturn).name:'Other games',()=>{if(familyReturn)familyPage(familyReturn);else setup();}));const start=button(state?'Start new game':'Rack them up',null,'play-primary');start.type='submit';row.append(start);form.append(row);
-  form.onsubmit=e=>{e.preventDefault();try{const seed=crypto.getRandomValues(new Uint32Array(1))[0],next=E.create({game,mode:'real',names:names.value.split(',').map(n=>n.slice(0,28)),balls:count?.value,allowances:allowances?.value.split(',').map(Number),seed});window.BilliardsLocalSession?.newGame();state=next;inputRevision++;hostSeat=null;history=[];paused=false;selected.clear();save();closeDialog();render();speech(A.start(state));}catch(e){error.textContent=e.message;}};panel.append(form);
+  form.onsubmit=e=>{e.preventDefault();try{const seed=crypto.getRandomValues(new Uint32Array(1))[0],next=E.create({game,mode:'real',names:names.value.split(',').map(n=>n.slice(0,28)),balls:count?.value,allowances:allowances?.value.split(',').map(Number),seed});window.BilliardsLocalSession?.newGame();window.BilliardsLivePlay?.end();state=next;inputRevision++;hostSeat=null;history=[];paused=false;selected.clear();save();closeDialog();render();speech(A.start(state));}catch(e){error.textContent=e.message;}};panel.append(form);
  }
  function report(foul=false){if(!state||state.phase!=='ready')return;if(!foul&&needsBalls()&&!selected.size){$('playNotice').textContent='Select the ball numbers made, then Record balls.';return;}if(foul){openDialog('Record a foul');narrate(dialog,'foul-help');dialog.append(text('p',selected.size?`Balls made: ${[...selected].join(', ')}. The foul will be resolved with these balls as one shot.`:'Report any balls made first if this game needs their numbers.'));const row=text('div','','play-dialog-actions');row.append(button('Scratch',()=>{closeDialog();transact({type:'shot',potted:[...selected],foul:true,scratch:true});},'play-foul'),button('Other foul',()=>{closeDialog();transact({type:'shot',potted:[...selected],foul:true});},'play-foul'));dialog.append(row);dismiss('Cancel');return;}transact({type:'shot',potted:[...selected],made:!needsBalls(),pockets:selectedPockets(),now:Date.now()});}
 
@@ -361,7 +362,10 @@ function init(){
  try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if([1,2].includes(saved?.version)&&E.games[saved.state?.game]){state=saved.state;state.mode='real';if(state.game==='speed'&&state.timer)state.interrupted=true;history=(saved.history||[]).filter(h=>h.state&&E.games[h.state.game]).map(h=>({state:{...h.state,mode:'real'}}));save();}}catch(e){storageError='Saved game could not be restored. Start a new game.';}
  // The photographic Play entrance keeps the restored session and Undo history.
  render();if(standaloneClock)openClock();else if(params.get('catalog')==='all')setup(null,'all');else if(familyReturn)familyPage(familyReturn);else setup();
- window.BilliardsLocalSession?.mount({getState:()=>state?{...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)}:null,applyAction(event,seat,meta={}){return inputs.dispatch({type:'engine',event},{source:'remote',seat,id:meta.id});}});
+ const playerRoomAdapter={getState:()=>state?{...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)}:null,applyAction(event,seat,meta={}){return inputs.dispatch({type:'engine',event},{source:'remote',seat,id:meta.id});}};
+ window.BilliardsLocalSession?.mount(playerRoomAdapter);
+ window.BilliardsLivePlay?.mount(playerRoomAdapter);
+ window.addEventListener('pagehide',()=>window.BilliardsLivePlay?.end());
  // Read-only inspection supports browser QA without exposing secret cards through a public UI.
  window.billiardsPlayStatus=()=>state?{game:state.game,phase:state.phase,mode:state.mode,active:state.active,round:state.round,shots:state.shots,lives:state.players.map(p=>p.lives),remaining:[...state.remaining],undo:history.length}:null;
 }

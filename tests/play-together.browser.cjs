@@ -1,0 +1,209 @@
+'use strict';
+const {chromium}=require('playwright'),{wsServer}=require('playwright-core/lib/utilsBundle');
+const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),E=require('../play-engine');
+const root=path.resolve(__dirname,'..');
+const mimes={'.css':'text/css','.js':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp'};
+function transport(){
+ const server=http.createServer((req,res)=>{
+  const url=new URL(req.url,'http://localhost'),file=path.resolve(root,'.'+url.pathname+(url.pathname.endsWith('/')?'index.html':''));
+  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
+  res.setHeader('Content-Type',mimes[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);
+ });
+ const relays={};
+ for(const name of ['primary','backup'])relays[name]={s:new wsServer({noServer:true}),up:true,c:0};
+ server.on('upgrade',(req,sock,head)=>{
+  const route=/^\/test\/(primary|backup)\/([\w-]{43})$/.exec(req.url), r=route&&relays[route[1]];
+  if(!r?.up){sock.destroy();return;}
+  r.s.handleUpgrade(req,sock,head,ws=>{
+   ws.room=route[2];ws.on('message',bytes=>{
+    assert(/^[pz][\w-]{16}\./.test(bytes.toString()),'no plaintext through the services');
+    r.c++;for(const client of r.s.clients)if(client!==ws&&client.room===ws.room&&client.readyState===1)client.send(bytes.toString());
+   });
+  });
+ });
+ return {listen:()=>new Promise(ok=>server.listen(0,'127.0.0.1',()=>ok('http://127.0.0.1:'+server.address().port))),
+  count:name=>relays[name].c,stop(name){const r=relays[name];r.up=false;for(const c of r.s.clients)c.terminate();},
+  close(){for(const name of Object.keys(relays))this.stop(name);server.close();}};
+}
+async function session(p){return p.evaluate(()=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')));}
+async function phase(p,expected){
+ await p.waitForFunction(phase=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.confirmed?.phase===phase,expected);
+}
+async function seq(p,op){
+ await p.waitForFunction(op=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.list?.some(x=>JSON.parse(x.proposal.m).op.type===op),op);
+}
+const btn=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).first();
+async function main(){
+ const f=transport(),base=await f.listen();
+ let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-features=WebRtcHideLocalIpsWithMdns']});
+  const errors=[],virtual=new Map();
+  async function device(i,saved,direct=false){
+   const ctx=await browser.newContext({viewport:i%2?{width:920,height:550}:{width:780,height:460},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+   await ctx.addInitScript(({saved,direct})=>{
+    if(!direct)window.RTCPeerConnection=undefined;
+    else window.BILLIARDS_TOGETHER_CONFIG={iceServers:[]};
+    window.BILLIARDS_TOGETHER_LOCAL_PROVIDER=(name,params)=>{
+     let ws,up=false;
+     return {start(){ws=new WebSocket('ws://'+location.host+'/test/'+name+'/'+params.room);
+      ws.onopen=()=>{up=true;params.status(true);};
+      ws.onclose=()=>{up=false;params.status(false);};
+      ws.onmessage=e=>params.receive(e.data);
+     },ready:()=>up,send(wire){if(!up)throw Error('disabled');ws.send(wire);},close(){ws?.close();}};
+    };
+    if(saved&&!localStorage.getItem('billiardsPlaySession-v1'))localStorage.setItem('billiardsPlaySession-v1',JSON.stringify(saved));
+   },{saved,direct});
+   const p=await ctx.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>errors.push(e.message));
+   if(direct==='virtual'){
+    await p.exposeBinding('__carry',async ({page},key,side,event,payload)=>{
+     const ends=virtual.get(key)||{};virtual.set(key,ends);ends[side]=page;
+     if(event==='ready'&&ends.offer&&ends.answer){
+      await Promise.all(Object.values(ends).map(endpoint=>endpoint.evaluate(k=>window.__channel(k,'open'),key)));
+     }
+     if(event==='data'){const target=ends[side==='offer'?'answer':'offer'];if(target&&!target.isClosed())await target.evaluate(([k,v])=>window.__channel(k,'data',v),[key,payload]);}
+    });
+    await p.addInitScript(()=>{
+     const bus=new Map();
+     window.__channel=(key,event,payload)=>{const c=bus.get(key);if(!c)return;
+      if(event==='open'){c.readyState='open';c.onopen?.();}
+      if(event==='data')c.onmessage?.({data:payload});
+     };
+     window.RTCPeerConnection=class{
+      make(label){const c={label,bufferedAmount:0,readyState:'connecting',
+       send:data=>void window.__carry(this.key,this.side,'data',data),close:()=>{c.readyState='closed';bus.delete(this.key);}};
+       bus.set(this.key,c);void window.__carry(this.key,this.side,'ready');
+       return this.dc=c;
+      }
+      createDataChannel(label){this.side='offer';this.key=crypto.randomUUID();return this.make(label);}
+      async createOffer(){return {type:'offer',sdp:this.key};}
+      async createAnswer(){return {type:'answer',sdp:this.key};}
+      async setLocalDescription(d){this.localDescription={...d,toJSON:()=>d};}
+      async setRemoteDescription(d){if(d.type==='offer'){this.side='answer';this.key=d.sdp;this.ondatachannel?.({channel:this.make('btg-data')});}}
+      close(){this.dc?.close();}
+     };
+    });
+   }else if(direct){
+    await p.addInitScript(()=>{
+     const PC=window.RTCPeerConnection,trace=window.rtcTrace=[];
+     window.RTCPeerConnection=class extends PC{
+      constructor(...a){super(...a);for(const type of ['signalingstatechange','connectionstatechange','iceconnectionstatechange','icegatheringstatechange'])this.addEventListener(type,()=>trace.push([type,this.signalingState,this.connectionState,this.iceConnectionState,this.iceGatheringState]));this.addEventListener('icecandidate',e=>trace.push(['ice',e.candidate?.type||null]));}
+     };
+    });
+   }
+   return p;
+  }
+  async function start(p,mode,count=2){
+   await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+   await p.locator('#startFullRack').evaluate(e=>e.click());
+   assert.equal(await p.locator('.cue-play-session').isVisible(),false,'solo has no reserved status banner');
+   await btn(p,'Open Cue Play').click();
+   await btn(p,mode==='match'?'Play a Match':'Start a Lesson').click();
+   if(mode==='match')await p.getByLabel('Players').selectOption(String(count));
+   await btn(p,'Create Invite').click();
+   return invite(p);
+  }
+  async function invite(p){
+   const url=await p.getByLabel('Private invite link').inputValue();
+   assert.match(url,/\/j\/#[-_\w]{22}$/);
+   await btn(p,'Show QR').click();
+   const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
+   assert(await canvas.isVisible());
+   const code=process.env.BILLIARDS_QR_TEST_DECODER;
+   if(code){await p.addScriptTag({path:code});const decoded=await canvas.evaluate(c=>window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data);assert.equal(decoded,url);}
+   return url;
+  }
+  async function join(p,url,what){
+   await p.goto(url,{waitUntil:'domcontentloaded'});
+   await btn(p,what).click();
+  }
+  async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.BTG_DIRECT_ONLY!=='1'){
+  const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
+  const url=await start(h,'match',4);
+  for(const p of [b,c,d]){await join(p,url,'Join Match');await p.getByText('Your seat ·',{exact:false}).waitFor();}
+  await btn(h,'Start Match').click();
+  await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
+  await Promise.all([h,b,c,d].map(back));
+  const activeBar=p=>p.getByRole('complementary',{name:'Active Cue Play session'});
+  await activeBar(h).getByText('2D · Match · Your shot',{exact:true}).waitFor();
+  await b.locator('#table3DToggle').evaluate(e=>e.click());
+  await activeBar(b).getByText('3D · Match · Player 1 to shoot',{exact:true}).waitFor();
+  await h.locator('#animate').evaluate(e=>e.click());
+  try{await Promise.all([h,b,c,d].map(p=>seq(p,'shot')));}catch(e){console.log('shot debug',await session(h),await h.locator('.cue-play-session-details').textContent(),errors);throw e;}
+  await activeBar(b).getByText('3D · Match · Your shot',{exact:true}).waitFor();
+  const finished=(await session(h)).confirmed;
+  for(const p of [b,c,d])assert.deepEqual((await session(p)).confirmed,finished);
+  const before=f.count('backup');
+  f.stop('primary');
+  await btn(h,'Open Cue Play').click();await btn(h,'Leave').click();await seq(b,'handoff');
+  assert(f.count('backup')>before,'backup carried handoff after primary fail');
+  for(const p of [b,c,d])assert.deepEqual((await session(p)).confirmed,finished);
+  await btn(h,'Open Cue Play').click();await btn(h,'Rejoin Match').click();
+  await h.getByText('Your seat · Player 1',{exact:true}).waitFor();await seq(h,'handoff');
+  assert.deepEqual((await session(h)).confirmed,finished);
+  console.log('PASS: four independent browser devices, short URL and QR, actual Trainer shot, settled table and score, primary failure, backup handoff, same-seat rejoin.');
+  const successor=JSON.parse((await session(h)).list.find(x=>JSON.parse(x.proposal.m).op.type==='handoff').proposal.m).op.to;
+  const gs=[b,c,d],ids=await Promise.all(gs.map(p=>p.evaluate(async()=>(await BilliardsTogether.identity()).id)));
+  const successorIndex=ids.indexOf(successor);assert(successorIndex>=0);
+  const lost=gs[successorIndex],survivors=[h,...gs.filter(p=>p!==lost)];
+  await lost.context().close();
+  await Promise.all(survivors.map(p=>seq(p,'elect')));
+  for(const p of survivors)assert.deepEqual((await session(p)).confirmed,finished);
+  console.log('PASS: unexpected coordinator loss triggers an election with the remaining three devices and preserves the confirmed state.');
+
+  const teacher=await device(5),student=await device(6),lesson=await start(teacher,'lesson');
+  await join(student,lesson,'Join Lesson');await phase(teacher,'playing');await phase(student,'playing');
+  await back(teacher);await back(student);
+  await activeBar(teacher).getByText('2D · Lesson · Instructor · You have control',{exact:true}).waitFor();
+  assert.equal(await activeBar(student).locator('button:not([hidden])').count(),0);
+  await activeBar(teacher).getByRole('button',{name:'Pass Control'}).click();await seq(student,'control');
+  await activeBar(student).getByText('2D · Lesson · Student · You have control',{exact:true}).waitFor();
+  await teacher.locator('#table3DToggle').evaluate(e=>e.click());
+  await activeBar(teacher).getByRole('button',{name:'Take Control',exact:true}).click();
+  await student.waitForFunction(()=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')).list.filter(x=>JSON.parse(x.proposal.m).op.type==='control').length===2);
+  console.log('PASS: lesson starts on accept and instructor passes and takes back table control.');
+  let s=E.create({game:'poker',names:['Guest','Host'],mode:'real',seed:42});
+  s=E.reduce(s,{type:'ready'});s=E.reduce(s,{type:'shot',potted:[1],made:true});
+  const play=await device(7,{version:2,state:s,history:[]}),player=await device(8);
+  await play.goto(base+'/play.html?catalog=all',{waitUntil:'domcontentloaded'});
+  await play.locator('#playResume').evaluate(e=>e.click());await btn(play,'Cue Play').click();
+  await play.locator('.live-seat').filter({hasText:'Guest'}).getByRole('button',{name:'Invite',exact:true}).click();
+  const playURL=await invite(play);
+  await player.goto(playURL,{waitUntil:'domcontentloaded'});
+  const title=E.games.poker.name,chosen=E.cardLabel(s.pending[0]);
+  await btn(player,'Join '+title).click();
+  await player.getByText('Your seat · Guest',{exact:false}).waitFor();
+  const trainee=await play.context().newPage();trainee.setDefaultTimeout(15000);
+  await trainee.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+  await activeBar(trainee).getByText('2D · '+title+' · Guest is up',{exact:true}).waitFor();
+  await trainee.locator('#table3DToggle').evaluate(e=>e.click());
+  await activeBar(trainee).getByText('3D · '+title+' · Guest is up',{exact:true}).waitFor();
+  assert.equal(await btn(player,'Keep '+chosen).count(),0);
+  await btn(player,'Show my private view').click();await btn(player,'Keep '+chosen).click();
+  await play.waitForFunction(()=>billiardsPlayStatus().phase!=='choose');
+  await play.locator('.live-seat').filter({hasText:'Guest'}).getByRole('button',{name:'Revoke invite',exact:true}).click();
+  await player.getByText('The host ended this game invite.').waitFor();
+  await activeBar(trainee).waitFor({state:'hidden'});
+  console.log('PASS: active-only Trainer status in 2D and 3D, match turn, instructor-only control, active Play game and clear on leaving.');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: Billiards Play game-specific link, private Poker choice, and revocation.');
+  }else f.stop('primary');
+  {
+   const actual=process.env.BTG_REAL_DIRECT==='1',direct=actual?'real':'virtual';
+   const [a,z]=await Promise.all([device(9,null,direct),device(10,null,direct)]);
+   await Promise.all([a,z].map(p=>p.goto(base+'/j/',{waitUntil:'domcontentloaded'})));
+   const t=await a.evaluate(()=>BilliardsTogether.random());
+   await Promise.all([a,z].map(p=>p.evaluate(async token=>{
+    window.probe=await BilliardsTogetherNetwork.open(token,{status:s=>window.route=s,message:m=>{window.lastProbe=m;}},{direct:true});
+    probe.start();
+   },t)));
+   try{await Promise.all([a,z].map(p=>p.waitForFunction(()=>window.route?.direct.length===1,null,{timeout:12000})));}catch(e){console.log('Direct route diagnostic:',await Promise.all([a,z].map(p=>p.evaluate(()=>({route:window.route,ice:window.rtcTrace})))));throw e;}
+   f.stop('backup');
+   await a.evaluate(()=>probe.send('probe',{value:'peer only'}));
+   await z.waitForFunction(()=>window.lastProbe?.value==='peer only');
+   console.log('PASS: '+(actual?'native Chromium WebRTC':'simulated WebRTC data channel')+' carried an encrypted packet after both local test transports stopped.');
+  }
+ }finally{await browser?.close();f.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

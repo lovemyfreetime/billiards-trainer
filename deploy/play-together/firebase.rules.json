@@ -1,0 +1,21 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "playTogetherV2": {
+      "$room": {
+        "mail": {
+          ".read": "auth != null && $room.matches(/^[a-zA-Z0-9_-]{43}$/)",
+          "$uid": {
+            "$connection": {
+              "$slot": {
+                ".write": "auth != null && auth.uid == $uid && $room.matches(/^[a-zA-Z0-9_-]{43}$/) && $connection.matches(/^[a-zA-Z0-9_-]{22}$/) && $slot.matches(/^p([0-9]|1[0-5])$/)",
+                ".validate": "newData.isString() && newData.val().length <= 56000"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'billiards-trainer-4-12-offline-b39fee59bbe43e7b';
+const CACHE_NAME = 'billiards-trainer-4-12-offline-3fa921b1cf9aa6df';
 const CACHE_PREFIX = 'billiards-trainer-4-12-';
 const APP_SHELL = [
   './play-narration-data.js?v=3',
@@ -119,6 +119,8 @@ function navigationShell(url){
   const path=new URL(url).pathname;
   // Directory links must retain their own cached index, including installer pages.
   if(path.includes('/install/')&&path.endsWith('/'))return './'+path.slice(path.indexOf('/install/')+1)+'index.html';
+  if(path.endsWith('/j/')||path.endsWith('/j/index.html'))return './j/index.html';
+  if(path.endsWith('/live-join.html'))return './live-join.html';
   if(path.endsWith('/welcome.html'))return './welcome.html';
   if(path.endsWith('/tournament.html'))return './tournament.html';
   if(path.endsWith('/play-calibration.html'))return './play-calibration.html';

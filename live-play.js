@@ -1,0 +1,105 @@
+/* Seat-filtered Play views for live invitations. Real-table scoring remains host-owned. */
+(function(root,factory){const common=typeof module==='object'&&module.exports;
+const api=factory(root,common?require('./play-engine.js'):root.BilliardsPlay,common?require('./play-catalog.js'):root.BilliardsCatalog);
+if(common)module.exports=api;else root.BilliardsLivePlay=api;
+})(globalThis,function(root,E,C){'use strict';
+function actions(s,seat){
+ if(!s?.players[seat]||s.localPaused||seat===(s.localHostSeat??-1)||seat!==(s.phase==='vote'?s.voteSeat:s.active)||s.phase==='result')return [];
+ if(s.game==='poker'&&s.phase==='choose')return ['choose'];
+ if(s.game==='saboteur'&&s.phase==='vote')return ['vote'];
+ if(s.game==='battleship'&&s.phase==='fleet')return ['fleet-shuffle','fleet-lock'];
+ if(s.game==='blackjack'&&s.phase==='ready')return ['stand'];
+ return [];
+}
+function view(s,seat){
+ if(!s?.players[seat]||seat===(s.localHostSeat??-1))return null;
+ const p=s.players[seat],personal={};
+ if(['poker','blackjack'].includes(s.game))personal.hand=(p.hand||[]).map(E.cardLabel);
+ if(s.game==='poker'&&s.active===seat&&s.phase==='choose')personal.choices=s.pending.map(E.cardLabel);
+ if(['kelly','bounty'].includes(s.game))personal.target=p.target;
+ if(s.game==='saboteur')personal.role=seat===s.saboteur?'Saboteur':'Crew';
+ if(s.game==='battleship'){personal.fleet=[...p.fleet];personal.attacks=(p.attacks||[]).map(cell=>({cell,hit:s.players[1-seat].fleet.includes(cell)}));}
+ if(s.game==='blackjack')personal.total=C.total(p.hand);
+ return {game:s.game,name:E.games[s.game].name,phase:s.phase,round:s.round,rack:s.rack,shots:s.shots,active:s.phase==='vote'?s.voteSeat:s.active,paused:!!s.localPaused,
+  players:s.players.map((p,i)=>({name:p.name,stat:C.games[s.game]?C.stat(s,i):s.game==='killer'?p.lives+' lives':s.game==='poker'?p.hand.length+' cards':s.game==='ghost'?(s.points||[0,0]).join(' – '):'Balls '+(i*5+1)+'–'+(i*5+5)})),
+  you:seat,private:personal,actions:actions(s,seat),result:s.result?{winners:s.result.winners}:null};
+}
+function action(s,seat,actual,available){
+ if(!actual||!actions(s,seat).includes(actual.type)||!available||!Number.isInteger(actual.revision)||actual.revision!==available||typeof actual.id!=='string'||!/^[\w-]{8,64}$/.test(actual.id))return null;
+ if(actual.type==='choose'&&![0,1].includes(actual.index))return null;
+ if(actual.type==='vote'&&(!Number.isInteger(actual.index)||actual.index< -1||actual.index>=s.players.length))return null;
+ return {type:actual.type,...(['choose','vote'].includes(actual.type)?{index:actual.index}:{})};
+}
+let bridge,ui,now=null,revision=0;
+const peers=new Map(),creating=new Set();
+const together=()=>root.BilliardsTogetherPlay?.enabled();
+let pulse;
+function roomStatus(){
+ const s=state(),seated=[...peers].find(([,m])=>m.peer.connected());
+ const projected=s&&seated?view(s,seated[0]):null;
+ root.BilliardsCuePlayStatus?.setPlay(projected?{...projected,you:s.localHostSeat}:null);
+ if(seated&&!pulse)pulse=root.setInterval(roomStatus,5000);
+ if(!seated&&pulse){root.clearInterval(pulse);pulse=null;}
+}
+function mount(value){bridge=value;}
+function state(){return bridge?.getState?.()||null;}
+function closeOne(seat){
+ const member=peers.get(seat);if(!member)return;
+ if(member.peer.connected())member.peer.send({kind:'ended'}).catch(()=>{}).finally(()=>member.peer.close());
+ else member.peer.close();
+ member.share.box.remove();peers.delete(seat);roomStatus();
+}
+function end(){creating.clear();for(const seat of [...peers.keys()])closeOne(seat);now=null;refresh();}
+function publish(){
+ const current=state();roomStatus();if(!current)return;
+ const key=JSON.stringify(current);if(key===now)return;now=key;revision++;
+ for(const [seat,item] of peers){
+  if(!view(current,seat)){closeOne(seat);continue;}
+  if(item.peer.connected())item.peer.send({kind:'play',revision,data:view(current,seat)}).catch(()=>{});
+ }
+}
+function refresh(){
+ if(!ui)return;
+ const {node,button}=root.BilliardsLiveUI,s=state();ui.body.replaceChildren();
+ if(!together()&&!root.BilliardsLive?.available()){ui.body.append(node('p','Online invites aren’t enabled in this build.'));return;}
+ if(!s){ui.body.append(node('p','Start a game first, then invite a player.'));return;}
+ if(!together()&&!root.BilliardsLive.available()){root.BilliardsLiveUI.hostSetup(ui.body);return;}
+ ui.body.append(node('p','Choose a player’s seat. That invite shows only that player’s cards or role. You still score the game on this device.'));
+ s.players.forEach((player,seat)=>{
+  if(seat===(s.localHostSeat??-1))return;
+  const entry=node('div','','live-seat');entry.append(node('strong',player.name));const item=peers.get(seat);
+  if(item)entry.append(item.share.box,button('Revoke invite',()=>{closeOne(seat);refresh();}));
+  else if(creating.has(seat))entry.append(node('span','Preparing invite…'));
+  else{entry.append(button('Invite',()=>void make(seat,player.name,false)));if(together()&&s.shots>0)entry.append(button('Invite to continue',()=>void make(seat,player.name,true)));}
+  ui.body.append(entry);
+ });
+}
+async function make(seat,name,continued){
+ const U=root.BilliardsLiveUI,L=root.BilliardsLive;
+ if(peers.has(seat)||creating.has(seat))return;
+ creating.add(seat);refresh();
+ publish();let share,peer;
+ const sendView=()=>{const s=state(),data=view(s,seat);if(data&&peer.connected())peer.send({kind:'play',revision,data}).catch(()=>{});};
+ const args={role:'host',name,continued,game:E.games[state().game].name,status(status){share?.paint(status);roomStatus();if(status==='relay'||status==='direct')sendView();},message(msg){
+  if(msg?.kind==='hello'){sendView();return;}
+  if(msg?.kind!=='playAction')return;
+  const event=action(state(),seat,msg,revision),item=peers.get(seat);
+  if(!event||!item||item.last===msg.id){peer.send({kind:'error',message:'That choice is no longer available.'}).catch(()=>{});sendView();return;}
+  const result=bridge.applyAction(event,seat,{id:msg.id});item.last=msg.id;
+  if(!result?.ok)peer.send({kind:'error',message:result?.message||'That choice could not be recorded.'}).catch(()=>{});
+  sendView();
+ }};
+ try{
+  peer=together()?await root.BilliardsTogetherPlay.pair(args):L.pair(args);
+  if(!creating.has(seat)){peer.close();return;}
+  share=together()?root.BilliardsTogetherUI.shareBox(peer.token,'play',continued,args.game):U.shareBox(peer,'Join '+name+' in Billiards Play');
+  peers.set(seat,{peer,share});peer.start();
+ }catch{ui.body.append(U.node('p','Could not create the invitation. Try again.'));}
+ finally{creating.delete(seat);refresh();}
+}
+function open(){
+ if(!ui)ui=root.BilliardsLiveUI.panel(together()?'Cue Play':'Invite to Billiards Play');
+ refresh();ui.open();
+}
+return {view,actions,action,mount,publish,end,open};
+});
