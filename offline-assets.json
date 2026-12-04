@@ -1,5 +1,5 @@
 {
-  "version": "b0240b19f8961fe3",
+  "version": "8ed321042901bb24",
   "files": {
     "ai_model/pool_ball_classifier.onnx": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
     "ai_model/pool_ball_detector.part1.bin": "4e65f0a9757e11558b8d4137f69a833ba7215a54d30f2c55c15348d96191e7af",
@@ -1361,7 +1361,7 @@
     "trainer-learning.js": "5042779fd823d50322f4e088eefffadc6d3a1112483c14d26b232ed167539840",
     "trainer-marker-targets.js": "e393fd590f5900c9d3ede33d571cdb45d654c4246a45f2b1b0ef60e1a35a89d0",
     "trainer-menu.css": "a83d7232f2b911a302f296caf7c690828590e1b553df73b828c63f91cec661df",
-    "trainer-menu.js": "5065a2e1070af6de9a4926f54ef70ea43dc5b210b48ced814fb6c6b5df449bae",
+    "trainer-menu.js": "0128d2eca6961d0757adc7c0e44e038501e0204f26fab97d4933296d52958122",
     "trainer-player-view.css": "2dcbe7ca0fa3ed2f50aacfcb54dbd571f144d188a9eb005689d0af0fa8a41b33",
     "trainer-player-view.js": "5d5d119bcd9bb3893efbd98f5b21706adbf08f3deea0c16901f1a8b8cea248f7",
     "trainer-pocket-entry.js": "9d48349871c65a003e863f6638f7a7a1cc7bd0123d8031017280eb90cef728ac",

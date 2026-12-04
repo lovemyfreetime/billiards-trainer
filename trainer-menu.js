@@ -158,7 +158,9 @@
   const fileActions = disclosure('menuFileActions', 'Import, Export & Auto-save', 'exchange', [grid(['trainerLoadFile', 'trainerSaveFile', 'trainerSaveSession', 'sessionFolder'].map(byId)), byId('sessionFolderStatus'), byId('trainerLayoutFileInput')]);
   const cueRegion = byId('trainerCuePlay') || document.createElement('div');
   cueRegion.id = 'trainerCuePlay'; cueRegion.dataset.btgAllow = '1';
-  const cuePlay = disclosure('menuCuePlay', 'Cue Play', 'rack', [cueRegion], true);
+  const cuePlay = disclosure('menuCuePlay', 'Cue Play', 'rack', [cueRegion]);
+  const collapseCuePlay=()=>{cuePlay.open=false;};
+  byId('savedSection').querySelector(':scope > .sectionToggle').addEventListener('click',collapseCuePlay);
   layouts.replaceChildren(cuePlay, layoutSection, savedFiles, fileActions);
 
   // Feature groups and Calibration/Advanced Physics are peers.
@@ -221,7 +223,7 @@
     if(!options.classList.contains('open')||!stats.classList.contains('open'))collapseStats();
   });
   for(const section of [options,stats])resetStats.observe(section,{attributes:true,attributeFilter:['class']});
-  window.addEventListener('billiards:tools-visibility',e=>{if(!e.detail.open){collapseBallSection();collapseStats();}});
+  window.addEventListener('billiards:tools-visibility',e=>{if(!e.detail.open){collapseBallSection();collapseStats();collapseCuePlay();}});
   function close(){if(document.body.classList.contains('phone-controls-open'))byId('phoneControls').click();}
   window.BilliardsTrainerMenu = {reveal,close};
   window.billiardsMenuReady = true;

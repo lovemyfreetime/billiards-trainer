@@ -177,12 +177,24 @@ async function main(){
     for(const three of [false,true]){
      if(three){await p.locator('#table3DToggle').evaluate(e=>e.click());await p.waitForFunction(()=>window.Billiards3D?.active);}
      const before=await tableBounds();
-     const toolsBounds=await p.evaluate(()=>{
+     const {toolsBounds,defaults}=await p.evaluate(()=>{
       const tools=document.getElementById('phoneControls');tools.click();
-      const bounds=document.getElementById('stageWrap').getBoundingClientRect().toJSON();
+      const cue=document.getElementById('menuCuePlay'),share=document.getElementById('savedSection');
+      const header=share.querySelector(':scope > .sectionToggle');
+      const drawerCollapsed=!cue.open;
+      if(share.classList.contains('open'))header.click();
+      header.click();
+      const manualCollapsed=share.classList.contains('open')&&!cue.open;
+      cue.querySelector('summary').click();
+      const manualCueOpens=cue.open;
+      header.click();header.click();
+      const reentryCollapsed=share.classList.contains('open')&&!cue.open;
+      header.click();
+      const toolsBounds=document.getElementById('stageWrap').getBoundingClientRect().toJSON();
       tools.click();document.getElementById('trainerLiveTogether').click();
-      return bounds;
+      return {toolsBounds,defaults:{drawerCollapsed,manualCollapsed,manualCueOpens,reentryCollapsed}};
      });
+     assert.deepEqual(defaults,{drawerCollapsed:true,manualCollapsed:true,manualCueOpens:true,reentryCollapsed:true},'Table Share and Tools open without expanding Cue Play');
      await p.waitForFunction(()=>{
       const panel=document.querySelector('#panel');
       return document.querySelector('#savedSection.open #menuCuePlay[open]')&&document.querySelector('#stageWrap').getBoundingClientRect().right<=panel.getBoundingClientRect().left+1;
@@ -209,7 +221,7 @@ async function main(){
     await ctx.close();
    }
    assert.deepEqual(errors,[]);
-   console.log('PASS: 2D/3D Table Share on phone and at 2048×1280, no custom table inset, invite field and standard sidebar close. Live Shot is nested, gradient, and resets its sub-tabs.');
+   console.log('PASS: 2D/3D Table Share on phone and at 2048×1280, Cue Play stays collapsed on manual open and expands via the shortcut, and the sidebar keeps normal table geometry. Live Shot is nested, gradient, and resets its sub-tabs.');
    return;
   }
   if(process.env.CUE_PLAY_ONBOARDING_ONLY==='1'){
