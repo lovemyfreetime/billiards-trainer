@@ -271,8 +271,33 @@ async function main(){
    await Promise.all([phase(h,'playing'),phase(g,'playing')]);
    await h.getByText('Player 1 · SL 4 · 0 / 31',{exact:true}).waitFor();
    await g.getByText('Player 2 · SL 2 · 0 / 19',{exact:true}).waitFor();
+   assert.equal(await h.locator('.live-roster-status').textContent(),'Match not started');
+   assert.equal(await g.locator('.live-roster-status').textContent(),'Match not started');
+   await g.getByRole('heading',{name:'Waiting for Player 1 to choose the breaker'}).waitFor();
+   assert.equal(await btn(g,'Choose first breaker').count(),0);
+   const sizes=[{width:920,height:550},{width:1366,height:854},{width:2048,height:1280}];
+   for(const size of sizes){
+    await g.setViewportSize(size);
+    await g.waitForFunction(()=>{
+     const rect=e=>e.getBoundingClientRect();
+     const hud=document.querySelector('.cue-play-session'),panel=rect(document.querySelector('#panel')),table=rect(document.querySelector('#stageWrap'));
+     const board=rect(document.querySelector('.cue-apa-tv-board')),s=rect(hud);
+     const top=rect(hud.querySelector('.cue-play-session-header')),context=rect(hud.querySelector('.cue-play-session-context')),next=rect(hud.querySelector('.cue-play-session-next')), chat=rect(hud.querySelector('.cue-play-chat-toggle'));
+     return s.width<=259&&s.right<=panel.left-3&&s.bottom>=next.bottom&&
+      context.top>=top.bottom&&next.top>=context.bottom&&chat.left>=s.left&&chat.right<=s.right&&
+      board.height>=24&&board.height<=55&&board.top>=table.bottom+1&&
+      Math.abs(board.left-table.left)<2&&Math.abs(board.right-table.right)<2;
+    },null,{timeout:8000});
+   }
+   await btn(g,'Chat').click();
+   await g.waitForFunction(()=>{
+    const r=document.querySelector('.cue-play-chat').getBoundingClientRect(),panel=document.querySelector('#panel').getBoundingClientRect();
+    return r.width>0&&r.right<=panel.left-3;
+   });
+   await btn(g,'Chat').click();
    await back(h);
    await btn(h,'Choose first breaker').click();
+   await h.waitForFunction(()=>document.activeElement?.textContent==='Player 1 won the lag');
    await btn(h,'Player 1 won the lag').click();
    await Promise.all([seq(h,'apa-lag'),seq(g,'apa-lag')]);
    await h.locator('#tableSpeed1').evaluate(el=>{el.value='5.5';el.dispatchEvent(new Event('input',{bubbles:true}));});

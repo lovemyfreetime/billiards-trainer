@@ -38,3 +38,12 @@ test('APA score strip uses each handicap target, keeps names in seat order, and 
  assert.equal(nine.units,'points');
  assert.deepEqual(nine.players.map(x=>x.matchPoints),[7,13]);assert.equal(nine.dead,3);assert.equal(nine.winner,1);
 });
+
+test('APA setup names the host and never signals a turn before the breaker is chosen',()=>{
+ const state={leader:'instructor',score:[0,0],apa:{game:'eight',rack:1,innings:0,stage:'lag',levels:[7,5],targets:[5,3],groups:[null,null],defenses:[0,0]}};
+ const host=S.trainerState({...data('instructor','match','instructor',state),leader:true});
+ assert.equal(host.tone,'waiting');assert.deepEqual(host.control,{label:'Choose first breaker',breaker:true});
+ const guest=S.trainerState(data('student','match','instructor',state));
+ assert.equal(guest.tone,'waiting');assert.equal(guest.turn,'Waiting for Coach to pick the breaker');
+ assert.equal(guest.control,null);assert(guest.scoreboard.players.every(p=>!p.active));
+});

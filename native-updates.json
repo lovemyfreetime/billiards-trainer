@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "ee5dbc90d48610a63a6524e00fb95ebbede1451a662ff79f0811ba523d81e5b9",
-  "sequence": 1796418954,
+  "version": "ad5a59e49b1724cb50744e8e190812d9e319c3b28d1fd98dc0a2b0203f6c15d1",
+  "sequence": 1796420456,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -89,8 +89,8 @@
       "length": 10634
     },
     "cue-play-trainer-status.js": {
-      "sha256": "4a8dcea53a17283b4b7b1cc772402847a6d4c72f1c5cfb8a57db43a3a044d233",
-      "length": 17277
+      "sha256": "014025948ade64fcafff905a44ce2ef4968d10bbc7b53e8e2558d93e9cde00c8",
+      "length": 17941
     },
     "experience-menu.css": {
       "sha256": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
@@ -3925,8 +3925,8 @@
       "length": 3777
     },
     "live-session.css": {
-      "sha256": "9c594b97308e7e6d64f013bfb539aa507864dbbfd4d273b2bbd2b6fae713bfc3",
-      "length": 15758
+      "sha256": "115b000c4ec29cd21a5c1e307665d1a76a34a365ce602a11449019351788730d",
+      "length": 15664
     },
     "live-session.js": {
       "sha256": "c96137491a4b27876ab4931a55c9392faf85b1445ea94d61bc7b6271939ecf5b",
@@ -3961,8 +3961,8 @@
       "length": 16306
     },
     "live-together-ui.js": {
-      "sha256": "6d813a11c6392e3f3ea0e81917d7504161ca7ff710fbb82627a912a330cdc3a4",
-      "length": 42352
+      "sha256": "58d891a15b488f03d8ffcc3c2d6089aed9d310b04cbb653c2d29077db44de234",
+      "length": 42979
     },
     "live-trainer.js": {
       "sha256": "eba7be4b1f5e151e0121eb63caea5e580b1935794651f5bf747e1ae26e87be57",
@@ -3981,7 +3981,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "3072855dfffe00cf003ddf1a67b4db328f0c8dfc96b219a16470b96a9832b68e",
+      "sha256": "3dac67edcaac0c4bb55bb709ec503a69c08d88f052a0babb29426ad283f23a4d",
       "length": 160557
     },
     "phone-play.css": {
@@ -5285,7 +5285,7 @@
       "length": 3201
     },
     "service-worker.js": {
-      "sha256": "db24fa32cac9c5aa566861c4d69b6d45c63e582bc73c5d241c271eafb2b1ea44",
+      "sha256": "34508105ab9ebb7ad29e3ad6e238b04c86186cc078ef4339b1e85874b46d17ba",
       "length": 8621
     },
     "shot-clock-dial.webp": {

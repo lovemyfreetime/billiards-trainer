@@ -48,14 +48,14 @@ body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{dis
 .live-session-body>label{display:grid;gap:.25rem}
 .live-session-body>label input,.live-session-body>label select{min-height:2.4rem}
 
-.cue-play-session{position:fixed;z-index:68;display:flex;align-items:center;gap:5px;box-sizing:border-box;max-width:var(--cue-status-width,calc(100vw - 16px));max-height:42px;border:1px solid #547684;border-radius:10px;padding:3px 6px;background:#172a34;color:#f4faff;font:600 clamp(11px,1.6vw,13px)/1.2 system-ui}
+.cue-play-session{position:fixed;z-index:68;display:grid;gap:2px;box-sizing:border-box;width:max-content;max-width:var(--cue-status-width,calc(100vw - 16px));border:1px solid #547684;border-radius:10px;padding:4px 7px;background:#172a34;color:#f4faff;font:600 clamp(11px,1.6vw,13px)/1.18 system-ui}
 .cue-play-session[hidden],.cue-play-session-control[hidden]{display:none!important}
-.cue-play-session-info{display:flex;align-items:center;gap:6px;min-width:0}
+.cue-play-session-header,.cue-play-session-tools,.cue-play-session-next{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;min-width:0}
+.cue-play-session-header{justify-content:space-between}
 .cue-play-session-brand{white-space:nowrap;color:#aef5cd}
-.cue-play-session[data-compact] .cue-play-session-brand{display:none}
-.cue-play-session:is([data-position=in-toolbar],[data-position=beside-title]){background:transparent;border-color:transparent;padding:1px 3px}
-.cue-play-session-details{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cue-play-session-control{flex:none;min-height:28px;padding:3px 6px;border:1px solid #89c9b6;border-radius:7px;background:#214d46;color:#fff;font:600 11px/1.1 system-ui;cursor:pointer;white-space:nowrap}
+.cue-play-session-context{color:#c0dae9;font-size:.85em}
+.cue-play-session-details,.cue-play-session-context{min-width:0;overflow-wrap:anywhere}
+.cue-play-session-control{flex:0 1 auto;max-width:100%;min-height:25px;padding:3px 6px;border:1px solid #89c9b6;border-radius:7px;background:#214d46;color:#fff;font:600 11px/1.1 system-ui;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
 .cue-play-session-control:disabled{opacity:.55}
 #trainerLiveTogether{min-width:60px}
 
@@ -114,18 +114,14 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-play-session[data-tone=mine]{--cue-tone:#82f5ad}
 .cue-play-session[data-tone=other]{--cue-tone:#ffd587}
 .cue-play-session[data-tone=lost]{--cue-tone:#ffab9d}
-.cue-play-session:is([data-position=in-toolbar],[data-position=beside-title]){background:#172a34;border-color:var(--cue-tone);padding:3px 5px}
 .cue-play-session-brand{color:var(--cue-tone);font-size:clamp(12px,1.45vw,18px)}
 .cue-play-session-brand[role=button]{cursor:pointer}
-.cue-play-session[data-compact] .cue-play-session-brand{display:inline}
-.cue-play-session[data-compact] .cue-play-session-info{display:grid;gap:1px}
-.cue-play-session[data-compact] .cue-play-session-details{font-size:10px}
 .cue-play-session[data-idle]{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 40%,transparent)}
 @media(prefers-reduced-motion:no-preference){
  .cue-play-session[data-idle]{animation:cue-turn-ring 2.6s ease-out 3}
  @keyframes cue-turn-ring{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 38%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--cue-tone) 20%,transparent)}}
 }
-.cue-play-chat{box-sizing:border-box;position:absolute;top:calc(100% + 7px);left:var(--cue-chat-left,0);width:min(320px,calc(100vw - 16px));padding:9px;background:#142832;border:1px solid #76a6b7;border-radius:10px;color:#f4faff;font:500 13px/1.4 system-ui;box-shadow:0 8px 24px #0008}
+.cue-play-chat{box-sizing:border-box;position:absolute;top:calc(100% + 7px);left:var(--cue-chat-left,0);width:var(--cue-chat-width,min(320px,calc(100vw - 16px)));padding:9px;background:#142832;border:1px solid #76a6b7;border-radius:10px;color:#f4faff;font:500 13px/1.4 system-ui;box-shadow:0 8px 24px #0008}
 .cue-play-chat[hidden],.cue-play-back[hidden],.cue-play-join[hidden]{display:none!important}
 .cue-play-chat ol{list-style:none;max-height:min(190px,40dvh);min-height:36px;overflow:auto;margin:0 0 8px;padding:0}
 .cue-play-chat li{display:grid;gap:1px;padding:4px 0;overflow-wrap:anywhere}
@@ -151,6 +147,9 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-apa-match>p{margin:0}
 .cue-apa-match details{margin:2px 0}
 .cue-apa-match summary{cursor:pointer;padding:5px 0}
+.cue-apa-first-breaker{display:grid;gap:6px;padding:8px;border:1px solid #80cbeb;border-radius:9px;background:#143344}
+.cue-apa-first-breaker :is(h4,p){margin:0}
+.cue-apa-first-breaker button{background:#225b70;border-color:#80cbeb;color:#eefaff;font-weight:700}
 .cue-apa-match details>label{display:grid}
 .cue-apa-pocket-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .cue-apa-pocket-map button[aria-pressed=true]{border-color:#ffd682;background:#634c26;color:#fff}
@@ -160,26 +159,25 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 
 /* APA broadcast score strip, docked between the table and bottom controls. */
 .cue-apa-tv-board[hidden]{display:none!important}
-.cue-apa-tv-board{position:fixed;z-index:67;box-sizing:border-box;width:min(600px,calc(100vw - 16px));min-width:0;padding:4px 5px;border:1px solid #5a768d;border-radius:8px;background:#101b26;color:#f3f7fc;font:600 12px/1.2 system-ui;pointer-events:none}
-.cue-apa-tv-cards{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:4px}
-.cue-apa-tv-player{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name score" "rank target" "meta meta";gap:0 5px;align-items:center;min-width:0;border:1px solid #3c5267;background:#1a2b3c;border-radius:5px;padding:3px 6px}
-.cue-apa-tv-player[data-side=away]{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"score name" "target rank" "meta meta";text-align:right}
+.cue-apa-tv-board{position:fixed;z-index:67;box-sizing:border-box;width:min(600px,calc(100vw - 16px));min-width:0;padding:2px 3px;border:1px solid #5a768d;border-radius:8px;background:#101b26;color:#f3f7fc;font:600 12px/1.14 system-ui;pointer-events:none;container-type:inline-size}
+.cue-apa-tv-cards{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:3px}
+.cue-apa-tv-center{display:contents}
+.cue-apa-tv-player{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"name rank score" "meta meta target";gap:0 5px;align-items:center;min-width:0;border:1px solid #3c5267;background:#1a2b3c;border-radius:5px;padding:2px 5px}
+.cue-apa-tv-player[data-side=away]{grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"score rank name" "target meta meta";text-align:right}
 .cue-apa-tv-player[data-active]{border-color:#81efd1;background:#123c39}
 .cue-apa-tv-player[data-winner]{border-color:#ffcf7c;background:#4b3823}
 .cue-apa-tv-name{grid-area:name;font-size:clamp(12px,1.5vw,17px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cue-apa-tv-rank{grid-area:rank;color:#c2e1ff;font-size:10px;white-space:nowrap}
-.cue-apa-tv-score{grid-area:score;color:#fff;font-variant-numeric:tabular-nums;font-size:clamp(20px,2.35vw,27px);line-height:1}
+.cue-apa-tv-score{grid-area:score;color:#fff;font-variant-numeric:tabular-nums;font-size:clamp(17px,2.1vw,23px);line-height:.95}
 .cue-apa-tv-target{grid-area:target;font-size:9px;color:#d8e7f3;white-space:nowrap}
 .cue-apa-tv-support{grid-area:meta;color:#e4f1f8;font-size:10px;overflow-wrap:anywhere}
 .cue-apa-tv-player[data-active] .cue-apa-tv-support{color:#b8f8df}
-.cue-apa-tv-vs{align-self:center;font-size:9px;color:#c8d9e8;font-weight:800}
-.cue-apa-tv-meta{margin:4px 0 0;text-align:center;color:#c2d4e5;font-size:10px}
+.cue-apa-tv-vs{grid-column:2;grid-row:1;align-self:center;text-align:center;font-size:9px;color:#c8d9e8;font-weight:800}
+.cue-apa-tv-meta{grid-column:1/-1;grid-row:2;margin:0;text-align:center;color:#c2d4e5;font-size:10px}
 .cue-apa-tv-announcer{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-height:450px){
- .cue-apa-tv-board{padding:3px 4px}
- .cue-apa-tv-player{padding:2px 4px}
- .cue-apa-tv-score{font-size:20px}
- .cue-apa-tv-meta{margin-top:2px}
+@container (min-width:580px){
+ .cue-apa-tv-center{grid-column:2;grid-row:1;display:grid;align-content:center;justify-items:center;gap:1px;padding:0 6px}
+ .cue-apa-tv-vs,.cue-apa-tv-meta{grid-column:auto;grid-row:auto}
 }
 
 /* While waiting, put the next step above the roster and keep the same
@@ -190,5 +188,4 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-lobby-setup{display:grid;gap:6px}
 .cue-lobby-setup p{margin:0}
 .cue-lobby-player .cue-lobby-primary,.cue-lobby-next .cue-lobby-primary{color:#eefaff;background:#225b70;border-color:#80cbeb;font-weight:700}
-.cue-play-session[data-kind=lobby] .cue-play-session-control,.cue-play-session[data-compact] .cue-play-session-control{max-width:min(148px,44vw);overflow:hidden;text-overflow:ellipsis}
 .cue-lobby-setup>label{display:grid;gap:4px}
