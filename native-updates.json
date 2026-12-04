@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "d6f1101f9eb279741c04513b2b4916e319e994d89e35076c0dab480c9b58f4f6",
-  "sequence": 1796415703,
+  "version": "7e990680a75f9020377def516d7d6aee80960fa04596f47197ec8448d0dc3441",
+  "sequence": 1796417010,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -80,13 +80,17 @@
       "sha256": "3e3e28796b03833d6baf11273090a59c9ee0b046e00b29c404c44728165d3e37",
       "length": 22005
     },
+    "cue-play-apa.js": {
+      "sha256": "0f3bb9da31e72535f3c10c438047a2abf9083def3fca10cab2735380f7431f8a",
+      "length": 19189
+    },
     "cue-play-lobby.mjs": {
-      "sha256": "574cd58af8a21dae9919ff10784314592b444db6685cebe432bbe527ca21996c",
-      "length": 8978
+      "sha256": "5bf99980a8db22baeb3975103ab3802503e44e4f21ad12d7110f980778b3e40b",
+      "length": 9540
     },
     "cue-play-trainer-status.js": {
-      "sha256": "e3e5efc7312666c97a9d24ab522772e934dec4deb33c1b420c5910a0024b0719",
-      "length": 11090
+      "sha256": "2ae6f16a1208d521aa7c0d6df6ae60118df71c89dbee59c2a6b3ec5c01c3676b",
+      "length": 11583
     },
     "experience-menu.css": {
       "sha256": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
@@ -3785,8 +3789,8 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "159fa757bd0b1916cb86571dd711240530031fb194a32449785fa0a7155822e1",
-      "length": 1048611
+      "sha256": "8c506f4fd6940e92b2bb60f4a9336514d3349350aa98075061c55be341643554",
+      "length": 1049479
     },
     "install/android/index.html": {
       "sha256": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
@@ -3921,8 +3925,8 @@
       "length": 3777
     },
     "live-session.css": {
-      "sha256": "5ca9e6f919984996c0b519b83adbd9fbac1ce8cc6121569c5c0f99507a015c4a",
-      "length": 12270
+      "sha256": "9d65140bff546687328da28dd0ad38bcd53d424e7fbf60c8ade1cf14b04356be",
+      "length": 12880
     },
     "live-session.js": {
       "sha256": "c96137491a4b27876ab4931a55c9392faf85b1445ea94d61bc7b6271939ecf5b",
@@ -3933,16 +3937,16 @@
       "length": 1829
     },
     "live-together-core.js": {
-      "sha256": "db4ddcf56b8b91d986bfa78e8447d6fe97cdb9eff47599b8c33dbef70f8a704c",
-      "length": 18221
+      "sha256": "5ffea349b4c0df83e78b97a3ac562031b5a52f97a59b284e659a94fb0bc891c2",
+      "length": 19690
     },
     "live-together-group.js": {
       "sha256": "790d08286dbe8be44e7a9d0cb42a6a9e2fff34945205dedc27ae3ea2a6a8ce14",
       "length": 7272
     },
     "live-together-match.js": {
-      "sha256": "128e50374ceda2e9ab18c32e6c530951a8638d7ac3a2859bdd116fbb4e944537",
-      "length": 23507
+      "sha256": "e9e129fbc7c2c5a853d0327a68a93877c5e5c07ab506b2e24ac6cd87cf67dbc6",
+      "length": 24363
     },
     "live-together-network.js": {
       "sha256": "849585a4dbcc511cedc6632c14a5f73e7cd36107f7cb3f943342368aa04fa094",
@@ -3957,8 +3961,8 @@
       "length": 14153
     },
     "live-together-ui.js": {
-      "sha256": "9c97423de02f138d487340b1fe3dbbbdfe03c41d18e340623267b3d1db47c7e5",
-      "length": 29129
+      "sha256": "e7ea0e12abe8f2244730f1e7b151206b960e6911009f432b8bfd2154af7c8967",
+      "length": 39343
     },
     "live-trainer.js": {
       "sha256": "eba7be4b1f5e151e0121eb63caea5e580b1935794651f5bf747e1ae26e87be57",
@@ -3977,8 +3981,8 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "d8e8672f95996cfeb4486e843794ef86b6e7ad3ecdf7d1af3fd6fc9e2fa320e6",
-      "length": 160466
+      "sha256": "e96e1ec49470d19e1ff69982fc961a75f433fdfb737e8438d8752c27eb14c393",
+      "length": 160557
     },
     "phone-play.css": {
       "sha256": "1fd4fef9087b628ceef7127a1c1d1458962c36286d0fcf530c6e13bb44580386",
@@ -5281,7 +5285,7 @@
       "length": 3201
     },
     "service-worker.js": {
-      "sha256": "494aed4fd5d89d3bc8c9c5088244ade31d6b9f12fd2dd27b3e4e15f452275a52",
+      "sha256": "7f712b9c029da1066c15049a9d7d3f8cee278f85b394eda16d6ac55b8509262a",
       "length": 8621
     },
     "shot-clock-dial.webp": {

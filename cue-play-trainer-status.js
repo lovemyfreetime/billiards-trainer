@@ -9,7 +9,12 @@ function trainerState(data){
  const player=s.seats.find(p=>p.id===s.turn),self=player?.id===data.id;
  const waiting=s.phase==='waiting',reconnecting=!waiting&&(!data.quorum||data.hostOnline===false);
  const tone=reconnecting?'lost':waiting||s.phase!=='playing'?'waiting':self?'mine':'other';
- const extras={tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
+ const extras={tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
+ if(s.apa&&!waiting&&!reconnecting){
+  const a=s.apa,turn=a.stage==='lag'?'Record lag winner':a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
+  const marked=a.marker!==null&&a.game==='eight'&&root.BilliardsApa?.pockets[a.marker];
+  return {...extras,kind:'match',title:a.game==='eight'?'APA 8-ball':'APA 9-ball',turn:turn+(marked?' · '+marked:''),control:null};
+ }
  if(s.mode==='lesson'){
   const coach=s.chair===data.id,other=s.seats.find(p=>p.id!==s.chair);
   const control=reconnecting?{label:'Reconnect',retry:true}:coach&&other&&!waiting&&s.phase==='playing'

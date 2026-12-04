@@ -2,7 +2,8 @@
 const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsTogetherMatch,U=root.BilliardsLiveUI,S=root.BilliardsCuePlayStatus;
 let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,editingInvite=false,layoutKey='',aimKey='',page='home',previewing=false;
 let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0;
-const lobbyLabels={eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'};
+const Apa=root.BilliardsApa;
+const lobbyLabels={apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'};
 const PROFILE='cue-play-player-name-v1';
 const playerName=()=>C.cleanName(C.load('localStorage',PROFILE),'');
 function saveName(value){C.store('localStorage',PROFILE,C.cleanName(value,''));}
@@ -99,7 +100,29 @@ function room(){
 function stopLobby(){
  loadGeneration++;clearTimeout(lobbyLaunchTimeout);lobby?.close();lobby=null;
 }
-async function showLobby(kind='eight'){
+function populateLevels(select,game,value){
+ select.replaceChildren();
+ for(let i=1;i<=9;i++)if(Apa.levelValid(game,i)){
+  const option=U.node('option','SL '+i);option.value=i;select.append(option);
+ }
+ select.value=String(Apa.levelValid(game,value)?value:3);
+}
+function privateApa(){
+ stopLobby();page='settings';dialog.actions.replaceChildren();dialog.join.hidden=true;dialog.back.hidden=false;
+ const name=input('Your name ',playerName()),type=U.node('select'),a=U.node('select'),b=U.node('select');
+ const field=(label,el)=>{const n=U.node('label',label);el.setAttribute('aria-label',label.trim());n.append(el);return n;};
+ for(const id of ['eight','nine']){const x=U.node('option',Apa.names[id]);x.value=id;type.append(x);}
+ const update=()=>{populateLevels(a,type.value,C.load('localStorage','cue-apa-level-'+type.value)||3);populateLevels(b,type.value,3);};type.onchange=update;update();
+ dialog.body.replaceChildren(U.node('h3','Private APA match'),name.group,field('Format ',type),field('Your skill level ',a),field('Guest skill level ',b),
+  U.node('p','Use the players’ assigned APA skill levels. Agree on the lag winner after the guest joins.'),
+  U.button('Create APA invite',()=>{
+   const snapshot=bridge.checkpoint();if(!snapshot){setStatus('Finish the current shot first.');return;}
+   const league=Apa.configure(type.value,[Number(a.value),Number(b.value)]);
+   C.store('localStorage','cue-apa-level-'+type.value,league.levels[0]);saveName(name.field.value);
+   void open({host:true,mode:'match',name:name.field.value||'Player 1',capacity:2,snapshot,league});
+  }),note());
+}
+async function showLobby(kind=Apa?'apa8':'eight'){
  if(active||preparing||!N.lobbyEnabled())return;
  stopLobby();page='lobby';
  if(dialog.join)dialog.join.hidden=true;
@@ -107,10 +130,16 @@ async function showLobby(kind='eight'){
  dialog.actions.replaceChildren();dialog.open();
  const body=dialog.body,version=loadGeneration,learning=kind==='learning';
  const profile=input('Display name ',playerName()),pick=U.node('select'),label=U.node('label',learning?'Join as ':'Choose a table ');
- const choices=learning?{student:'Student · looking for an instructor',instructor:'Instructor · looking for a student'}:{eight:lobbyLabels.eight,nine:lobbyLabels.nine,open:lobbyLabels.open};
+ const choices=learning?{student:'Student · looking for an instructor',instructor:'Instructor · looking for a student'}:{...(Apa?{apa8:lobbyLabels.apa8,apa9:lobbyLabels.apa9}:{}),eight:lobbyLabels.eight,nine:lobbyLabels.nine,open:lobbyLabels.open};
  for(const [id,title] of Object.entries(choices)){const option=U.node('option',title);option.value=id;pick.append(option);}
  label.append(pick);
- const hint=U.node('p',learning?'Choose the role you want for this session. Students and instructors are matched one-on-one.':'Choose the same table as the person you want to play. Practice tables use Trainer scoring, with the selected rack.');
+ const levelField=U.node('select'),levelLabel=U.node('label','Your APA skill level ');levelLabel.append(levelField);levelField.setAttribute('aria-label','Your APA skill level');
+ function updateLevels(){
+  const game=Apa?.queues[pick.value];levelLabel.hidden=!game;if(!game)return;
+  populateLevels(levelField,game,C.load('localStorage','cue-apa-level-'+game)||3);
+ }
+ updateLevels();pick.onchange=updateLevels;
+ const hint=U.node('p',learning?'Choose the role you want for this session. Students and instructors are matched one-on-one.':'Choose APA for a handicapped league match, or pick a practice table for Trainer scoring.');
  const privacy=U.node('p','Your display name is visible while you’re waiting. A private table opens only after both people agree.');
  const roster=U.node('section','','cue-lobby-roster');
  const status=U.node('p');status.setAttribute('role','status');
@@ -118,12 +147,12 @@ async function showLobby(kind='eight'){
  const join=U.button('Join waiting list',()=>void begin());
  const title=learning?'Learning Lobby':'Game Lobby';
  let state='',start=0,lib;
- body.replaceChildren(U.node('h3',title),hint,profile.group,label,privacy,join,status,roster,controls);
+ body.replaceChildren(U.node('h3',title),hint,profile.group,label,levelLabel,privacy,join,status,roster,controls);
  profile.field.addEventListener('change',()=>saveName(profile.field.value));
  function draw(data){
   if(version!==loadGeneration||page!=='lobby')return;
   const pending=data.pending,expired=data.expired;
-  const ready=data.players.map(p=>[p.id,p.name,p.role]);
+  const ready=data.players.map(p=>[p.id,p.name,p.role,p.level]);
   const key=JSON.stringify([data.online,data.note,pending?.id,pending?.stage,ready,expired]);
   if(key===state)return;state=key;
   status.textContent=data.note||(!data.online?'Connecting to the lobby…':pending?.stage==='received'?pending.peer+' wants to '+(learning?'practice together.':'play.'):pending?'Waiting for '+pending.peer+' to accept…':ready.length?(ready.length===1?'1 compatible player is waiting.':ready.length+' compatible players are waiting.'):'You’re waiting. No compatible players are here yet.');
@@ -132,8 +161,8 @@ async function showLobby(kind='eight'){
    if(pending.stage==='received')controls.append(U.button('Accept match',()=>lobby?.accept()),U.button('Decline',()=>lobby?.decline()));
    else if(pending.stage==='sent')controls.append(U.button('Cancel request',()=>lobby?.decline()));
   }else if(data.online){
-   for(const [id,name,role] of ready){
-    const row=U.node('div','','cue-lobby-player'),description=U.node('span',name+(learning?' · '+(role==='student'?'Student':'Instructor'):''));
+   for(const [id,name,role,level] of ready){
+    const row=U.node('div','','cue-lobby-player'),description=U.node('span',name+(learning?' · '+(role==='student'?'Student':'Instructor'):level?' · SL '+level:''));
     const request=U.button('Request match',()=>lobby?.request(id));request.setAttribute('aria-label','Request match with '+name);
     row.append(description,request);roster.append(row);
    }
@@ -142,14 +171,15 @@ async function showLobby(kind='eight'){
  }
  async function begin(){
   if(page!=='lobby'||version!==loadGeneration||start)return;
-  start=1;join.disabled=true;profile.field.disabled=true;pick.disabled=true;state='';status.textContent='Connecting to the lobby…';
+  start=1;join.disabled=true;profile.field.disabled=true;pick.disabled=true;levelField.disabled=true;state='';status.textContent='Connecting to the lobby…';
   saveName(profile.field.value);
+  if(!levelLabel.hidden)C.store('localStorage','cue-apa-level-'+Apa.queues[pick.value],Number(levelField.value));
   try{
    loadingLobby ||= import('./cue-play-lobby.mjs').catch(e=>{loadingLobby=null;throw e;});
    lib=await loadingLobby;
    if(version!==loadGeneration)return;
    lobby?.close();
-   const session=await lib.open({queue:learning?'learning':pick.value,role:learning?pick.value:'player',name:profile.field.value,change:draw,async match(found){
+   const session=await lib.open({queue:learning?'learning':pick.value,role:learning?pick.value:'player',level:levelLabel.hidden?undefined:Number(levelField.value),name:profile.field.value,change:draw,async match(found){
     if(version!==loadGeneration||active||preparing)throw Error('Leave the current room before taking another match.');
     const mode=learning?'lesson':'match',snapshot=found.host?lib.rack(bridge.checkpoint(),found.queue):null;
     if(found.host&&!snapshot)throw Error('Finish the current shot, then request the match again.');
@@ -158,7 +188,7 @@ async function showLobby(kind='eight'){
     if(!room){stopLobby();home(false);setStatus('The lobby table could not open. Find a match again.');}
    }});
    if(version!==loadGeneration)session.close();else{lobby=session;join.hidden=true;}
-  }catch(e){status.textContent=e.message||'Could not connect to Cue Play. Try again.';join.hidden=false;join.disabled=profile.field.disabled=pick.disabled=false;}
+  }catch(e){status.textContent=e.message||'Could not connect to Cue Play. Try again.';join.hidden=false;join.disabled=profile.field.disabled=pick.disabled=levelField.disabled=false;}
   finally{start=0;}
  }
 }
@@ -179,6 +209,7 @@ function home(show=true){
    body.append(find,U.button('Learning Lobby',()=>void showLobby('learning')),U.node('h4','Private invites'));
   }
   body.append(U.button('Play with Friends',()=>open({host:true,mode:'match',name:profile.field.value||'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
+  if(Apa)body.append(U.button('Private APA match',privateApa));
   if(N.nearby())body.append(U.button('Nearby · Wi-Fi / Bluetooth',()=>prepare('match',null,null,true)));
   const data=saved();
   if(data?.token){
@@ -205,6 +236,97 @@ function historyAction(direction){
  void Promise.resolve(active.history(direction)).catch(e=>setStatus(e.message||'Could not restore table history.'));
 }
 let paintShare;
+function apaPanel(s,data){
+ const a=s.apa,i=s.seats.findIndex(p=>p.id===data.id),mine=s.turn===data.id,ready=data.canLeague&&!bridge.frame().moving;
+ const section=U.node('section','','cue-apa-match'),score=U.node('ul','','live-scores');
+ const change=(kind,value={})=>Promise.resolve(active?.apa(kind,value)).catch(e=>setStatus(e.message||'Could not record the APA action.'));
+ const button=(label,kind,value={},on=ready)=>{const b=U.button(label,()=>void change(kind,kind==='timeout'?{...value,at:Date.now()}:value));b.disabled=!on;return b;};
+ const details=(label,...items)=>{const d=U.node('details');d.append(U.node('summary',label),...items);return d;};
+ const labeled=(label,el)=>{const n=U.node('label',label);n.append(el);return n;};
+ const option=(value,label)=>{const e=U.node('option',label);e.value=value;return e;};
+ s.seats.forEach((seat,n)=>score.append(U.node('li',seat.name+' · SL '+a.levels[n]+' · '+s.score[n]+' / '+a.targets[n]+(a.groups[n]?' · '+a.groups[n]:''),seat.id===s.turn?'active':'')));
+ section.append(score,U.node('p',a.stage==='done'?s.seats[a.winner].name+' wins the match.':a.message,'cue-apa-notice'));
+ if(s.phase!=='playing')return section;
+ if(a.stage==='lag'){
+  const choices=U.node('div','','cue-play-room-actions');
+  if(data.leader)for(const [n,seat] of s.seats.entries())choices.append(button(seat.name+' won the lag','lag',{winner:n}));
+  section.append(U.node('p','Play or agree on the lag. The host records the winner, who breaks first.'),choices);return section;
+ }
+ section.append(U.node('p','Rack '+a.rack+' · '+a.innings+' innings'+(a.game==='nine'?' · '+a.dead+' dead points':'')+' · defensive shots '+a.defenses.join(' / ')));
+ if(a.matchPoints)section.append(U.node('p','League match points · '+s.seats.map((seat,n)=>seat.name+' '+a.matchPoints[n]).join(' · ')));
+ if(a.finished.length){
+  const scoresheet=U.node('table','','cue-apa-scoresheet'),head=U.node('tr');
+  for(const title of ['Rack','Result',...(a.game==='nine'?['Points','Dead']:[]),'Total innings']){const th=U.node('th',title);th.scope='col';head.append(th);}
+  const header=U.node('thead');header.append(head);scoresheet.append(header);
+  const rows=U.node('tbody');
+  for(const r of a.finished){
+   const row=U.node('tr');for(const value of [String(r.rack),(r.winner===null?'':s.seats[r.winner].name+' · ')+r.detail,
+     ...(a.game==='nine'?[r.points.join(' – '),String(r.dead)]:[]),String(r.innings)])row.append(U.node('td',value));
+   rows.append(row);
+  }
+  scoresheet.append(rows);section.append(details('Match scoresheet',scoresheet));
+ }
+ if(a.hand&&['break','play'].includes(a.stage))section.append(U.node('p',a.hand==='kitchen'?'Ball in hand behind the head string.':'Ball in hand anywhere.'));
+ if(a.clock){
+  const time=U.node('output',Math.max(0,Math.ceil((a.clock.until-Date.now())/1000))+' s');time.id='cue-apa-timeout';time.setAttribute('aria-label','Coaching time-out remaining');
+  section.append(time);if(i===a.clock.player)section.append(button('End time-out','end-timeout'));
+  return section;
+ }
+ if(a.stage==='unmarked'&&a.review?.shooter!==i){
+  section.append(button('Call loss of rack','unmarked',{waive:false}),button('Waive the call','unmarked',{waive:true}));
+ }
+ if(a.ruling){
+  const who=s.seats[a.ruling.by]?.name,kind={foul:'ball-in-hand foul on the last shot',stalemate:'stalemate',frozen:'frozen ball declaration',defensive:'defensive mark on the last shot'}[a.ruling.kind];
+  section.append(U.node('p',who+' proposed a '+kind+(a.ruling.kind==='frozen'?' for the '+a.ruling.ball+' at the '+a.ruling.rail:'.')));
+  if(i!==a.ruling.by)section.append(button('Agree with ruling','decide',{agree:true}),button('Decline ruling','decide',{agree:false}));
+  return section;
+ }
+ if(mine&&['break','play'].includes(a.stage)){
+  const row=U.node('div','','cue-play-room-actions'),hand=a.hand;
+  if(hand){
+   const l=s.snapshot.layout,r=l.ballR,c=l.balls.find(b=>b.id===0),x=U.node('input'),y=U.node('input');
+   for(const [field,min,max,val] of [[x,r,hand==='kitchen'?l.tableL*.25-.0001:l.tableL-r,c.x],[y,r,l.tableW-r,c.y]]){
+    field.type='range';field.min=String(min);field.max=String(max);field.step='any';field.value=String(val);
+   }
+   const move=U.button('Place cue ball',()=>{
+    const cp=bridge.checkpoint();if(!cp)return;
+    const balls=s.snapshot.layout.balls.map(b=>b.id===0?{...b,x:+x.value,y:+y.value}:b);
+    const next={...cp,layout:{...s.snapshot.layout,balls,freeAim:cp.layout.freeAim}};
+    const issue=Apa.setupProblem(s,next);if(issue){setStatus(issue);return;}
+    table(next);setStatus('Cue ball placed.');
+   });move.disabled=!ready;
+   section.append(details('Place the cue ball',labeled('Along the table ',x),labeled('Across the table ',y),move));
+  }
+  if(a.game==='eight'&&a.stage==='play'){
+   const tableMap=U.node('div','','cue-apa-pocket-map');
+   for(const n of [0,2,4,1,3,5]){
+    const b=button(Apa.pockets[n],'pocket',{pocket:n});b.setAttribute('aria-pressed',String(a.marker===n));tableMap.append(b);
+   }
+   section.append(details(a.marker===null?'Mark the 8-ball pocket':'8-ball marker · '+Apa.pockets[a.marker],tableMap,button('Clear pocket marker','pocket',{pocket:null})));
+  }
+  row.append(button(a.defensive?'Clear defensive mark':'Mark next shot defensive','defense',{marked:!a.defensive}),
+   button('Call 1-minute time-out','timeout',{at:Date.now()},ready&&a.timeouts[i]<(a.levels[i]<=3?2:1)));
+  const restore=U.button('Restore league layout',()=>table(s.snapshot));restore.disabled=bridge.frame().moving;row.append(restore);section.append(row);
+ }
+ if(a.stage!=='lag'){
+  const ruling=U.node('div','','cue-play-room-actions');
+  if(s.apaLast){
+   if(!s.apaLast.manual)ruling.append(button('Propose foul on last shot','ruling',{kind:'foul'}));
+   if(!s.apaLast.defensiveMarked)ruling.append(button('Propose defensive mark','ruling',{kind:'defensive'}));
+  }
+  if(['break','play'].includes(a.stage))ruling.append(button('Propose stalemate','ruling',{kind:'stalemate'}));
+  if(a.stage==='play'){
+   const ball=U.node('select'),rail=U.node('select');
+   s.snapshot.layout.balls.filter(b=>b.id>0&&b.active!==false).map(b=>b.id).sort((x,y)=>x-y).forEach(n=>ball.append(option(n,'Ball '+n)));
+   for(const name of Apa.railNames)rail.append(option(name,name));
+   const frozen=U.button('Propose frozen ball',()=>void change('ruling',{kind:'frozen',ball:Number(ball.value),rail:rail.value}));frozen.disabled=!ready;
+   if(ball.options.length)ruling.append(labeled('Object ball ',ball),labeled('Cushion ',rail),frozen);
+  }
+  if(ruling.childNodes.length)section.append(details('Rulings and scorekeeping',ruling));
+ }
+ const source=U.node('a','Official APA/CPA rules');source.href='https://rules.poolplayers.com/';source.target='_blank';source.rel='noopener';
+ section.append(source);return section;
+}
 function paint(data){
  const old=view;
  view=data;
@@ -213,6 +335,8 @@ function paint(data){
   previewing=false;table(data.state.snapshot,{preview:true});
  }
  S?.setTrainer(data);
+ const clock=document.getElementById('cue-apa-timeout'),until=data.state?.apa?.clock?.until;
+ if(clock&&until)clock.textContent=Math.max(0,Math.ceil((until-Date.now())/1000))+' s';
  const h=api.historyButtons();
  if(h){for(const [id,available] of [['undoShot',h.undo],['redoShot',h.redo]]){
   const button=document.getElementById(id);
@@ -223,7 +347,7 @@ function paint(data){
  root.BilliardsCueGroup?.navigate(active,s);
  if(s.phase==='ended')forget();else retain(active.token,active.nearby);
  if(page!=='room'||editingInvite)return;
- const type=label(s.mode),instructor=s.chair===data.id,mine=s.seats.find(p=>p.id===data.id),turn=s.seats.find(p=>p.id===s.turn);
+ const type=s.apa?Apa.names[s.apa.game]:label(s.mode),instructor=s.chair===data.id,mine=s.seats.find(p=>p.id===data.id),turn=s.seats.find(p=>p.id===s.turn);
  const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:(!data.quorum||!data.hostOnline)?'Waiting for players to reconnect':turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot');
  const body=dialog.body,actions=[];
  if(s.lobbyQueue&&s.seats.length>=2&&lobby)stopLobby();
@@ -234,6 +358,7 @@ function paint(data){
  const heading=U.node('div','','cue-play-room-heading');
  heading.append(U.node('h3',s.lobbyQueue?lobbyLabels[s.lobbyQueue]:s.phase==='waiting'&&data.leader?'Share an Invite':type),U.node('p',line,'live-roster-status'));
  const items=[heading,U.node('p','Your seat · '+mine?.name)];
+ if(s.apa)items.push(apaPanel(s,data));
  if(s.phase==='waiting'&&data.leader&&s.mode==='match'&&s.seats.length<s.capacity){
   const count=(s.turnRules===1?2:s.capacity)-s.seats.length;
   if(modern)items.push(U.node('p',s.lobbyQueue?'Connecting the other player to your private table…':'Play begins automatically when a friend joins.'));
@@ -241,7 +366,7 @@ function paint(data){
   else items.push(U.node('p','You can start now. Open seats can join after a shot settles.'));
  }
  if(showInvite&&paintShare)items.push(paintShare.box);
- if(s.mode==='match'&&s.phase==='playing'){
+ if(!s.apa&&s.mode==='match'&&s.phase==='playing'){
   const scores=U.node('ul','','live-scores');
   s.seats.forEach((seat,i)=>scores.append(U.node('li',seat.name+' · '+s.score[i],seat.id===s.turn?'active':'')));
   items.push(scores);
@@ -256,7 +381,7 @@ function paint(data){
    actions.push(start);
   }
  }else if(s.phase==='playing'){
-  if(modern&&s.scene?.kind!=='play'){
+  if(modern&&!s.apa&&s.scene?.kind!=='play'){
    const can=active.canEdit()&&!previewing;
    const row=U.node('div','','cue-play-room-actions');
    const share=U.button('Refresh for everyone',refresh),undo=U.button('Undo shared change',()=>historyAction('undo')),redo=U.button('Redo shared change',()=>historyAction('redo'));
@@ -264,11 +389,11 @@ function paint(data){
    row.append(share,undo,redo);items.push(row);
    items.push(U.node('p',previewing?'Local preview · changes are not sent to the group.':s.turn===data.id?'Your edits stay on this device until you refresh or shoot.':'Table controls are locked while another player is up.'));
   }
-  if(modern&&s.scene?.kind!=='play'&&s.turn!==data.id){
+  if(modern&&!s.apa&&s.scene?.kind!=='play'&&s.turn!==data.id){
    const local=U.button(previewing?'Exit local preview':'Bypass controls · local only',()=>preview(!previewing));
    items.push(local);
   }
-  if(s.scene?.kind==='trainer'&&data.leader){
+  if(!s.apa&&s.scene?.kind==='trainer'&&data.leader){
    const change=U.button('Take group to Billiards Play',()=>{const cp=modern?s.snapshot:bridge.checkpoint();if(cp)void active.go('play',cp).catch(e=>setStatus(e.message));});
    change.disabled=!data.can||!!data.shot;items.push(change);
   }
@@ -278,7 +403,7 @@ function paint(data){
    });
    b.disabled=!data.quorum||!!data.shot||!other;items.push(b);
   }
-  if(s.mode==='match'&&s.turn===data.id){
+  if(!s.apa&&s.mode==='match'&&s.turn===data.id){
    const b=U.button('Pass Turn',()=>active.pass());b.disabled=!active.canShoot();items.push(b);
   }
  }
@@ -290,7 +415,7 @@ function paint(data){
   if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';deferred=null;busy=false;S?.setTrainer(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
- if(!s.lobbyQueue&&data.leader&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s,active.nearby);}));
+ if(!s.lobbyQueue&&data.leader&&!s.apa&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s,active.nearby);}));
  if((!data.quorum||!data.hostOnline)&&s.phase!=='ended')options.append(U.button('Reconnect',()=>reconnect(true)));
  if(data.leader&&s.phase!=='ended'){
   const end=U.button('End for Everyone',()=>{if(!root.confirm('End this '+type.toLowerCase()+' for everyone? The current table will stay saved.'))return;active.control({type:'end'});});
@@ -298,7 +423,7 @@ function paint(data){
  }
  items.push(note());
  // Keep the same QR and controls in place while the heartbeat runs.
- const key=[s.seq,s.phase,data.can,data.quorum,data.hostOnline,data.peerCount,!!data.shot,previewing].join(':');
+ const key=[s.seq,s.phase,data.can,data.canLeague,data.quorum,data.hostOnline,data.peerCount,!!data.shot,previewing].join(':');
  if(body.dataset.livePaint===key)return;
  body.dataset.livePaint=key;body.replaceChildren(...items);dialog.actions.replaceChildren(...actions);
 }
@@ -409,5 +534,19 @@ function allowTableEdit(){
  const s=active?.state();
  return s?.roomUx!==1||s.phase==='ended'||previewing||s.phase==='playing'&&s.turn===active.id;
 }
-const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()),historyButtons:()=>{const s=active?.state();return s?.roomUx===1&&!previewing?{undo:!!s.undo.length&&active.canEdit(),redo:!!s.redo.length&&active.canEdit()}:null;}};
+function shotNotice(){
+ const s=active?.state(),a=s?.apa;
+ if(!a)return '';
+ if(s.turn!==active.id)return 'Wait for your APA turn.';
+ if(a.stage==='lag')return 'Record the lag winner in Cue Play first.';
+ if(a.stage==='done')return 'The APA match is complete.';
+ if(a.stage==='unmarked'||a.ruling)return 'Resolve the scoring decision in Cue Play first.';
+ if(a.clock)return 'Coaching time-out is active.';
+ if(!active.canShoot())return 'Wait for both players and the table to be ready.';
+ return Apa.setupProblem(s,bridge.checkpoint())||'';
+}
+const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,shotNotice,leagueActive:()=>!!active?.state()?.apa,
+ playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()&&!shotNotice()),
+ historyButtons:()=>{const s=active?.state();if(s?.apa)return {undo:false,redo:false};return s?.roomUx===1&&!previewing?{undo:!!s.undo.length&&active.canEdit(),redo:!!s.redo.length&&active.canEdit()}:null;}
+};
 })(globalThis);

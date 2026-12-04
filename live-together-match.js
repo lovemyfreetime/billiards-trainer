@@ -6,7 +6,7 @@ const recent=()=>C.load('localStorage',K),stage=token=>C.fmt(token)&&C.store('se
 const tnow=()=>Date.now(),wait=ms=>new Promise(ok=>setTimeout(ok,ms));
 async function match(args={}){
  const device=await C.identity(),starting=!!args.host;
- const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave,null,!!args.nearby,args.lobby):null;
+ const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave,null,!!args.nearby,args.lobby,args.league):null;
  const token=made?.token||args.token,local=recent(),restore=local?.token===token?local:null;
  const nearby=!!(args.nearby||restore?.nearby),publicRoom=!!(args.publicRoom||args.lobby||restore?.publicRoom);
  let net,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
@@ -22,9 +22,10 @@ async function match(args={}){
  const leader=()=>active()?.leader===device.id;
  const live=()=>new Set([device.id,...net.live()]);
  const quorum=()=>{const s=active(),peers=live();return !!s&&C.seats(s).filter(id=>peers.has(id)).length>=C.majority(s);};
+ const leagueReady=()=>mine()&&active().apa&&active().phase==='playing'&&live().has(active().leader)&&quorum()&&!shot&&!pending&&!closing;
  const can=()=>mine()&&leader()&&quorum()&&!closing&&!pending&&active().phase!=='ended';
  const tell=(text)=>args.status?.(text);
- function report(){args.change?.({state:active(),meta,id:device.id,mine:mine(),canEdit:canEdit(),leader:leader(),can:can(),quorum:quorum(),peerCount:active()?.seats.filter(s=>live().has(s.id)).length||0,shot,network:networkState,room:token,accepted,hostOnline:!!active()&&live().has(active().leader),chat:[...chats.values()]});}
+ function report(){args.change?.({state:active(),meta,id:device.id,mine:mine(),canEdit:canEdit(),canLeague:!!leagueReady(),leader:leader(),can:can(),quorum:quorum(),peerCount:active()?.seats.filter(s=>live().has(s.id)).length||0,shot,network:networkState,room:token,accepted,hostOnline:!!active()&&live().has(active().leader),chat:[...chats.values()]});}
  function store(){
   // Only the accepted seat is kept. A link viewed but not accepted is not
   // mistaken for a saved game or sent a reservation automatically.
@@ -35,6 +36,7 @@ async function match(args={}){
  async function takeManifest(packet){
   const x=await C.validateInvite(token,packet);
   if(args.expectedHost&&x.from!==args.expectedHost||x.reserved&&x.from!==device.id&&x.reserved!==device.id)throw Error('This match is reserved for another player.');
+  if(args.league&&(x.league?.game!==args.league.game||x.league?.levels?.join()!==args.league.levels.join()))throw Error('The APA format or skill levels changed.');
   if(!!x.nearby!==nearby)throw Error('Open the original invitation to use its connection type.');
   if(x.mode==='play'){args.play?.(x);return;}
   if(meta&&meta.from!==x.from)throw Error('This invitation changed.');
@@ -51,7 +53,7 @@ async function match(args={}){
  function ask(force=false){
   if(asking||(!force&&tnow()-lastAsk<1800))return;
   lastAsk=tnow();
-  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1,turnRules:1,groupVersion:1,roomUx:1},{both:true})).finally(()=>{asking=null;});
+  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1,turnRules:1,groupVersion:1,roomUx:1,...(C.apaAvailable?{leagueV:1}:{})},{both:true})).finally(()=>{asking=null;});
  }
  async function sync(to,tip,seq=-1){
   if(!mine()||!C.seat(active(),to))return;
@@ -192,7 +194,7 @@ async function match(args={}){
   if(m.type==='seek'&&mine()){
    if(C.seat(active(),m.from)){if(leader()||!live().has(active().leader))void sync(m.from,m.tip,m.seq);return;}
    if(active().reserved&&active().reserved!==m.from)return;
-   if(leader()&&(active().roomUx===1&&m.roomUx!==1||active().turnRules===1&&m.turnRules!==1||active().scene&&m.groupVersion!==1)){void send('denied',{to:m.from,update:true},{to:m.from});return;}
+   if(leader()&&(active().apa&&m.leagueV!==1||active().roomUx===1&&m.roomUx!==1||active().turnRules===1&&m.turnRules!==1||active().scene&&m.groupVersion!==1)){void send('denied',{to:m.from,update:true},{to:m.from});return;}
    if(leader()&&(active().phase==='waiting'||active().mode==='match'&&active().turnRules===1&&active().phase==='playing')){entrants.set(m.from,cleanGuest(m.name));await admissions();}
    else if(leader())send('denied',{to:m.from},{to:m.from});
    return;
@@ -222,7 +224,8 @@ async function match(args={}){
    if(op?.type==='pass'&&s.mode==='match'&&s.turn===m.from&&op.player===m.from||
       op?.type==='control'&&s.mode==='lesson'&&s.chair===m.from&&op.chair===m.from||
       op?.type==='layout'&&s.mode==='lesson'&&s.roomUx!==1&&s.turn===m.from&&op.player===m.from||
-      ['refresh','history'].includes(op?.type)&&s.roomUx===1&&s.turn===m.from&&op.player===m.from)await propose(op,packet);
+      ['refresh','history'].includes(op?.type)&&s.roomUx===1&&s.turn===m.from&&op.player===m.from||
+      s.apa&&typeof op?.type==='string'&&op.type.startsWith('apa-')&&C.seat(s,m.from)&&op.player===m.from)await propose(op,packet);
    return;
   }
   if(m.type==='tip'&&C.seat(active(),m.from)&&m.tip!==journal.tip&&m.seq>active().seq){ask();return;}
@@ -238,8 +241,8 @@ async function match(args={}){
     const a=await C.verify(entry.p.author);
     if(JSON.stringify(a.before)!==JSON.stringify(entry.p.op.before))return;
    }
-   if(['pass','control','layout','refresh','history'].includes(entry.p.op.type)){
-    const op=entry.p.op,s=active(),owner=op.type==='control'?s.chair:s.turn;
+   if(['pass','control','layout','refresh','history'].includes(entry.p.op.type)||entry.p.op.type.startsWith('apa-')){
+    const op=entry.p.op,s=active(),owner=op.type.startsWith('apa-')?op.player:op.type==='control'?s.chair:s.turn;
     if(owner!==entry.p.from){
      const proof=await C.verify(entry.p.author);
      if(proof.room!==net.room||proof.type!=='host-request'||proof.from!==owner||proof.base!==journal.tip||JSON.stringify(proof.op)!==JSON.stringify(op))return;
@@ -301,7 +304,8 @@ async function match(args={}){
    await admissions();
    // Keep the disconnected seat reserved. A turn can advance only when the
    // same quorum that confirmed the table is still present.
-   if(s.mode==='match'&&s.scene?.kind!=='play'&&s.phase==='playing'&&!live().has(s.turn)){
+   if(s.apa?.clock?.until<=tnow()&&!shot&&can())await propose({type:'apa-end-timeout',player:device.id});
+   if(!s.apa&&s.mode==='match'&&s.scene?.kind!=='play'&&s.phase==='playing'&&!live().has(s.turn)){
     if(away?.id!==s.turn)away={id:s.turn,at:tnow()};
     const next=s.seats.slice(1).concat(s.seats[0]);
     const witness=next.find(x=>live().has(x.id));
@@ -333,6 +337,10 @@ async function match(args={}){
   if(leader())await remoteShot({type:'shot-result',from:device.id,...shot.result});
   else await send('shot-result',shot.result,{both:true});
  }
+ function canShoot(){
+  const a=active()?.apa;
+  return canEdit()&&(!a||['break','play'].includes(a.stage)&&!a.clock&&!a.ruling);
+ }
  function canEdit(){
   const s=active();return !!s&&mine()&&s.phase==='playing'&&s.scene?.kind!=='play'&&s.turn===device.id&&live().has(s.leader)&&!shot&&!pending&&quorum();
  }
@@ -344,7 +352,7 @@ async function match(args={}){
    const wire=await C.encrypt(peer.key,data,gameAAD(to,scene));await send('game-data',{to,scene,wire},{to});return true;
   },
   reconnect(){if(!closed&&active()?.phase!=='ended'){net.reconnect();ask(true);void set(sendResult).catch(()=>{});}},
-  canEdit,
+  canEdit,apa(type,data={}){return leagueReady()&&action({...data,type:'apa-'+type,player:device.id});},
   refresh(snapshot){return canEdit()&&active().roomUx===1&&C.validTable(snapshot)?action({type:'refresh',player:device.id,snapshot}):false;},
   history(direction){return canEdit()&&active().roomUx===1&&['undo','redo'].includes(direction)&&active()[direction]?.length?action({type:'history',player:device.id,direction}):false;},
   async chat(text){
@@ -361,7 +369,7 @@ async function match(args={}){
   shotStart(stroke,before){
    return set(async()=>{
     const s=active();
-    if(!mine()||s.phase!=='playing'||s.turn!==device.id||!quorum()||pending||shot||!C.validStroke(stroke)||(s.roomUx===1&&!C.validTable(before)))return;
+    if(!canShoot()||!C.validStroke(stroke)||(s.roomUx===1&&!C.validTable(before)))return;
     shot={id:C.random(),player:device.id,base:journal.tip,at:tnow(),before:s.roomUx===1?before:undefined};
     await send('shot-start',{base:journal.tip,shot:shot.id,stroke,before:shot.before});report();
    });
@@ -374,7 +382,7 @@ async function match(args={}){
    });
   },
   aim(stroke){if(mine()&&active().roomUx!==1&&active().turn===device.id&&C.validStroke(stroke))send('aim',{base:journal.tip,stroke});},
-  canShoot:canEdit,
+  canShoot,
   close(){closed=true;clearInterval(timer);net.close();}
  };
  // New rooms start once the required signed seats are connected.

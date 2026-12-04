@@ -164,6 +164,68 @@ async function main(){
    else await p.getByText('Your seat ·',{exact:false}).waitFor();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_APA_LOBBY_ONLY==='1'){
+   const [a,b]=await Promise.all([device(0),device(1)]);
+   await Promise.all([[a,'Alba',5],[b,'Bree',7]].map(async ([p,name,level])=>{
+    await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+    await btn(p,'Open Cue Play').click();await btn(p,'Find a match').click();
+    await p.getByLabel('Display name').fill(name);
+    await p.getByLabel('Choose a table').selectOption('apa8');
+    await p.getByLabel('Your APA skill level').selectOption(String(level));
+    await btn(p,'Join waiting list').click();
+   }));
+   await btn(b,'Request match with Alba').click();
+   await btn(a,'Accept match').click();
+   await Promise.all([phase(a,'playing'),phase(b,'playing')]);
+   await a.getByText('Bree · SL 7 · 0 / 5',{exact:true}).waitFor();
+   await b.getByText('Alba · SL 5 · 0 / 3',{exact:true}).waitFor();
+   const [as,bs]=await Promise.all([session(a),session(b)]);
+   assert.equal(as.token,bs.token);assert.deepEqual(JSON.parse(as.manifest.m).league.levels,[7,5]);
+   assert.equal(await a.getByLabel('Private invite link').count(),0);
+   await btn(b,'Bree won the lag').click();
+   await Promise.all([seq(a,'apa-lag'),seq(b,'apa-lag')]);
+   await btn(b,'Call 1-minute time-out').click();
+   await Promise.all([seq(a,'apa-timeout'),seq(b,'apa-timeout')]);
+   await a.getByLabel('Coaching time-out remaining').waitFor();
+   await btn(b,'End time-out').click();
+   await Promise.all([seq(a,'apa-end-timeout'),seq(b,'apa-end-timeout')]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS: APA 8-ball lobby keeps the verified skill levels in seat order, private table, and shared coaching time-out.');
+   return;
+  }
+  if(process.env.CUE_PLAY_APA_ONLY==='1'){
+   const [h,g]=await Promise.all([device(0),device(1)]);
+   await h.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+   await btn(h,'Open Cue Play').click();
+   await btn(h,'Private APA match').click();
+   await h.getByLabel('Format',{exact:true}).selectOption('nine');
+   await h.getByLabel('Your skill level',{exact:true}).selectOption('4');
+   await h.getByLabel('Guest skill level',{exact:true}).selectOption('2');
+   await btn(h,'Create APA invite').click();
+   await h.getByLabel('Private invite link').waitFor();
+   await join(g,await h.getByLabel('Private invite link').inputValue(),'Join Game');
+   await Promise.all([phase(h,'playing'),phase(g,'playing')]);
+   await h.getByText('Player 1 · SL 4 · 0 / 31',{exact:true}).waitFor();
+   await g.getByText('Player 2 · SL 2 · 0 / 19',{exact:true}).waitFor();
+   await btn(h,'Player 1 won the lag').click();
+   await Promise.all([seq(h,'apa-lag'),seq(g,'apa-lag')]);
+   await h.locator('#tableSpeed1').evaluate(el=>{el.value='5.5';el.dispatchEvent(new Event('input',{bubbles:true}));});
+   await back(h);await back(g);
+   await h.locator('#animate').evaluate(el=>el.click());
+   await Promise.all([seq(h,'trainer-shot'),seq(g,'trainer-shot')]);
+   const confirmed=(await session(h)).confirmed;
+   assert.deepEqual(confirmed,(await session(g)).confirmed);
+   const op=(await session(h)).list.map(b=>JSON.parse(b.proposal.m).op).find(x=>x.type==='trainer-shot');
+   assert(op.report.apa&&op.report.apa.rails.length>0&&op.report.first===1,'actual virtual break is scored with rail and first-contact evidence');
+   await btn(h,'Chat').click();
+   await btn(g,'Chat').click();
+   await h.getByLabel('Group message',{exact:true}).fill('APA table test');
+   await h.locator('.cue-play-chat').getByRole('button',{name:'Send'}).click();
+   await g.getByRole('log',{name:'Group messages'}).getByText('APA table test',{exact:true}).waitFor();
+   assert.deepEqual(errors,[]);
+   console.log('PASS: private APA invitation, unequal handicap race, lag, real break with signed scoring, and chat.');
+   return;
+  }
   if(process.env.CUE_PLAY_LOBBY_ONLY==='1'){
    const [a,b,c]=await Promise.all([device(0),device(1),device(2)]);
    const ready=async(p,name,queue,role)=>{

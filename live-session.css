@@ -146,3 +146,14 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 #trainerCuePlay .live-session-body h4{margin:.4em 0 0}
 .live-lobby-link{display:inline-block;padding:.45rem .6rem;border:1px solid #77b3cb;border-radius:8px;text-decoration:none;color:inherit}
 #trainerCuePlay .cue-lobby-primary{font-weight:700;border-color:#61b8e5;background:#234e66}
+
+.cue-apa-match{display:grid;gap:6px}
+.cue-apa-match>p{margin:0}
+.cue-apa-match details{margin:2px 0}
+.cue-apa-match summary{cursor:pointer;padding:5px 0}
+.cue-apa-match details>label{display:grid}
+.cue-apa-pocket-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.cue-apa-pocket-map button[aria-pressed=true]{border-color:#ffd682;background:#634c26;color:#fff}
+#trainerCuePlay label[hidden]{display:none!important}
+.cue-apa-scoresheet{border-collapse:collapse;width:100%;font-size:.87em}
+.cue-apa-scoresheet :is(th,td){text-align:start;border-bottom:1px solid #64849c45;padding:4px 3px}

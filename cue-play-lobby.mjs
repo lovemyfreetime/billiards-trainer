@@ -1,13 +1,15 @@
 /* Public waiting lists use rotating rendezvous channels. The accepted pair
    derives the private Cue Play invitation locally. No invite is broadcast. */
 export const queues=Object.freeze({
- eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'
+ apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'
 });
 const PERIOD=30*60*1000,PRESENCE=8500,FRESH=28000,REQUEST=30000,MAX_WAIT=20*60*1000;
 const roles=['player','student','instructor'];
+const apaGame=q=>q==='apa8'?'eight':q==='apa9'?'nine':null;
+const levelValid=(q,n)=>!apaGame(q)||Number.isInteger(n)&&(q==='apa8'?n>=2&&n<=7:n>=1&&n<=9);
 const hex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
 export function compatible(a,b){
- if(!a||!b||!Object.hasOwn(queues,a.queue)||a.queue!==b.queue)return false;
+ if(!a||!b||!Object.hasOwn(queues,a.queue)||a.queue!==b.queue||!levelValid(a.queue,a.level)||!levelValid(b.queue,b.level))return false;
  return a.queue==='learning'?(a.role==='student'&&b.role==='instructor'||a.role==='instructor'&&b.role==='student'):a.role==='player'&&b.role==='player';
 }
 export function rack(snapshot,queue){
@@ -29,15 +31,16 @@ export async function deriveMatch(C,subtle,privateKey,self,peer,request,requeste
  const point=await subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:peer.pub.x,y:peer.pub.y},{name:'ECDH',namedCurve:'P-256'},false,[]);
  const secret=await subtle.deriveBits({name:'ECDH',public:point},privateKey,256);
  const tickets=self.id===ids[0]?[self.ticket,peer.ticket]:[peer.ticket,self.ticket];
- const nonce=(await C.hash(JSON.stringify(['cue-lobby-private-v1',hex(secret),self.queue,ids,tickets,request]))).slice(0,22);
- return {host:host===self.id,expectedHost:host,token:await C.tokenFor(host,nonce),lobby:{peer:peer.id,nonce,queue:self.queue}};
+ const game=apaGame(self.queue),league=game?{version:1,game,levels:host===self.id?[self.level,peer.level]:[peer.level,self.level]}:null;
+ const nonce=(await C.hash(JSON.stringify(['cue-lobby-private-v1',hex(secret),self.queue,ids,tickets,request,...(league?[league.levels]:[])]))).slice(0,22);
+ return {host:host===self.id,expectedHost:host,token:await C.tokenFor(host,nonce),lobby:{peer:peer.id,nonce,queue:self.queue},...(league?{league}:{})};
 }
-export async function open({queue,role,name,change,match},env=globalThis){
+export async function open({queue,role,name,level,change,match},env=globalThis){
  const C=env.BilliardsTogether,N=env.BilliardsTogetherNetwork,subtle=env.crypto.subtle;
- if(!Object.hasOwn(queues,queue)||!roles.includes(role)||(queue==='learning'?role==='player':role!=='player'))throw Error('Choose a lobby and role.');
+ if(!Object.hasOwn(queues,queue)||!roles.includes(role)||(queue==='learning'?role==='player':role!=='player')||!levelValid(queue,level))throw Error('Choose a lobby, role and valid skill level.');
  const who=await C.identity(),keys=await subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
  const {x,y}=await subtle.exportKey('jwk',keys.publicKey);
- const self={id:who.id,name:C.cleanName(name,role==='player'?'Player':role==='student'?'Student':'Instructor'),queue,role,ticket:C.random(),pub:{x,y}};
+ const self={id:who.id,name:C.cleanName(name,role==='player'?'Player':role==='student'?'Student':'Instructor'),queue,role,...(apaGame(queue)?{level}:{}),ticket:C.random(),pub:{x,y}};
  const roster=new Map(),cooldown=new Map(),entered=Date.now();
  let net,epoch=-1,connecting=false,online=false,ended=false,expired=false,last=0,pending=null,note='',clock;
  function view(){
@@ -49,7 +52,7 @@ export async function open({queue,role,name,change,match},env=globalThis){
  function announce(force=false){
   const now=Date.now();
   if(!online||ended||!force&&now-last<PRESENCE)return;
-  last=now;void send('lobby-presence',{presence:{name:self.name,queue,role,ticket:self.ticket,pub:self.pub,busy:!!pending}});
+  last=now;void send('lobby-presence',{presence:{name:self.name,queue,role,...(self.level?{level:self.level}:{}),ticket:self.ticket,pub:self.pub,busy:!!pending}});
  }
  function clear(message){
   pending=null;note=message;announce(true);view();

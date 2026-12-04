@@ -2148,6 +2148,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./live-trainer.js"></script>
 <script src="./live-together-config.js"></script>
 <script src="./cue-play-trainer-status.js"></script>
+<script src="./cue-play-apa.js"></script>
 <script src="./live-together-core.js"></script>
 <script src="./live-together-providers.js"></script>
 <script src="./live-together-network.js"></script>
@@ -11162,6 +11163,15 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         const cuePlayReport={first:Number.isSafeInteger(cuePlayContact?.objId)&&cuePlayContact.objId>0?cuePlayContact.objId:null,
             scratch:byId.get(0)?.active===false,
             railAfter:!!cuePlayContact&&(sim.railEvents||[]).some(e=>e.t>cuePlayContact.t+.00001)};
+        if(window.BilliardsTogetherUI?.leagueActive?.()){
+            const list=sim.pocketEvents||[],names=['TL','BL','TM','BM','TR','BR'],contact=cuePlayContact?.t??Infinity;
+            const rails=(sim.railEvents||[]).filter(e=>window.BilliardsApa.railNames.includes(e.rail));
+            cuePlayReport.apa={pots:list.map(e=>[e.id,names.indexOf(e.pocket)]),
+                rails:[...new Map(rails.filter(e=>e.t>contact+.00001).map(e=>[e.id+':'+e.rail,[e.id,e.rail]])).values()],
+                preRail:rails.some(e=>e.id===0&&e.t<contact-.00001),
+                off:(sim.finalBalls||[]).filter(b=>byId.get(b.id)?.active===false&&!list.some(e=>e.id===b.id)).map(b=>b.id)};
+            cuePlayReport.railAfter=cuePlayReport.apa.rails.length>0;
+        }
         window.dispatchEvent(new CustomEvent('billiards:shot-complete',{detail:{removed:[...removed],shot2Handoff:!!shot2Handoff,cuePlayReport}}));
         const remainingObjectBalls=window.BilliardsGuidance.eligibleBalls(S).length;
         const backgroundMatches=nextRunout&&sameRestingLayout(nextRunout.start.balls,S.balls);
@@ -11248,7 +11258,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     }
     function animateShot(options={}) {
         if(animation)return;
-        if(!options.liveRemote&&getLiveTrainer()?.allowHostShot()===false){toast('It isn’t your shot, or the other players are reconnecting.');return;}
+        const liveTrainer=getLiveTrainer();
+        if(!options.liveRemote&&liveTrainer?.allowHostShot()===false){toast(liveTrainer.shotNotice?.()||'It isn’t your shot, or the other players are reconnecting.');return;}
         if (S.speed === 0) { toast('Raise shot speed above zero to shoot.'); return; }
         const preShot=cleanSnapshot(),sim=simulate(true,null,false,!isZenPage&&!isProjector&&!window.BilliardsShotRecorder?.replayingSession);
         if(!sim.frames.length){if(sim.cueBlocked)toast('No clear stroke at this aim. Change the aim or move the cue ball.');return;}
