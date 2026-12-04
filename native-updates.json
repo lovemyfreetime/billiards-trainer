@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "ef44ed2032790e265c3798ddb98e620c140c59f25af07ec3caa5c946bd2ca5ae",
-  "sequence": 1796357509,
+  "version": "91c5f731bf4c930e30f76522157e47806ee6f2ccc9201b7863b30f703a44d760",
+  "sequence": 1796359210,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -85,12 +85,12 @@
       "length": 6717
     },
     "experience-menu.css": {
-      "sha256": "b6e77b5e6cbf7a402b46012be3ba042fb27f9f5922e6fabb664721ffe7bc0403",
-      "length": 8899
+      "sha256": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
+      "length": 8403
     },
     "experience-menu.js": {
-      "sha256": "4f050fd430f8fa1a9c830e7272dec5ca1e55d1ff7789037d01374755d4bfa771",
-      "length": 7361
+      "sha256": "bf74c50eec5efcf754892674126d711716a8ec276289970f4396185d58f3d8b6",
+      "length": 6918
     },
     "guide/AUDIO_PACING.json": {
       "sha256": "a64863380d46205d3f08a08404b683deb57c761c92d966b63134499f25e2b950",
@@ -3969,7 +3969,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "e3c153e3e4d18f4bfd078da2401c52f6d794555251829fcfe29bb79a782d4e5d",
+      "sha256": "876c595cb64d53a050116cfa400113299d8837662bb42a16ed3e1a01d6bce52c",
       "length": 160274
     },
     "phone-play.css": {
@@ -5273,7 +5273,7 @@
       "length": 3091
     },
     "service-worker.js": {
-      "sha256": "a74e670c82c37fcf7c636e5630b42808c4e238df400cd021d9a02f6de3531709",
+      "sha256": "26ee4b6e944396e85c3222f6ceb36d39402a17b29db43f04cef62106a324ea5c",
       "length": 8621
     },
     "shot-clock-dial.webp": {

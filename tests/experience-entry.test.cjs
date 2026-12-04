@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const source=fs.readFileSync('experience-menu.js','utf8');
 function build(current,path){
  const node=()=>({addEventListener(){},children:[],style:{},dataset:{},classList:{add(){}},setAttribute(k,v){this[k]=v},append(...items){this.children.push(...items)},appendChild(item){this.children.push(item)}});
- const ctx={URL,location:{href:'https://example.org/billiards-trainer/'+path},window:{},document:{readyState:'loading',createElement:node,addEventListener(){}}};vm.createContext(ctx);vm.runInContext(source,ctx);return ctx.window.BilliardsExperienceMenu({current}).children[1].children;
+ const ctx={URL,location:{href:'https://example.org/billiards-trainer/'+path},window:{BilliardsLearningPanel:{openLab(){}}},document:{readyState:'loading',createElement:node,addEventListener(){}}};vm.createContext(ctx);vm.runInContext(source,ctx);return ctx.window.BilliardsExperienceMenu({current}).children[1].children;
 }
 for(const [mode,path,expected] of [['train','?train=1',['zen','play','home']],['play','play.html',['zen','train','home']],['zen','?zen=1',['train','play','home']]]){
  const links=build(mode,path);assert.deepEqual(links.map(a=>a.dataset.experience),expected);
@@ -11,7 +11,7 @@ for(const [mode,path,expected] of [['train','?train=1',['zen','play','home']],['
 const welcome=fs.readFileSync('welcome.html','utf8');assert.deepEqual([...welcome.matchAll(/<a href="([^"]+)" aria-label="Open ([^"]+)"/g)].map(m=>[m[2],m[1]]),[['Zen','./?zen=1'],['Trainer','./?train=1'],['Play','./play.html']]);
 const index=fs.readFileSync('index.html','utf8'),entry=index.match(/<script>(if\(!location.search[^<]+)<\/script>/)[1];
 for(const [search,hash,redirect] of [['','',true],['?train=1','',false],['?zen=1','',false],['?play=1','',false],['?projector=1','',false],['','#saved',false]]){let url=null;const location={href:'https://example.org/billiards-trainer/'+search+hash,search,hash,replace:u=>url=u};vm.runInNewContext(entry,{URL,location});assert.equal(!!url,redirect);if(redirect)assert.equal(url,'https://example.org/billiards-trainer/welcome.html');}
-const sw=fs.readFileSync('service-worker.js','utf8'),ctx={URL,self:{addEventListener(){}}};vm.createContext(ctx);vm.runInContext(sw,ctx);for(const [path,shell] of [['welcome.html','welcome.html'],['play.html?play=1','play.html'],['?train=1','index.html'],['?zen=1','index.html'],['','index.html']])assert.equal(ctx.navigationShell('https://example.org/billiards-trainer/'+path),'./'+shell);
+const sw=fs.readFileSync('service-worker.js','utf8'),ctx={URL,self:{registration:{scope:'https://example.org/billiards-trainer/'},addEventListener(){}}};vm.createContext(ctx);vm.runInContext(sw,ctx);for(const [path,shell] of [['welcome.html','welcome.html'],['play.html?play=1','play.html'],['?train=1','index.html'],['?zen=1','index.html'],['','index.html']])assert.equal(ctx.navigationShell('https://example.org/billiards-trainer/'+path),'./'+shell);
 for(const asset of [...sw.split("self.addEventListener")[0].matchAll(/'\.\/([^']+)'/g)].map(m=>m[1].split('?')[0]))assert(fs.existsSync(asset),asset);
 console.log('Entry order, all mode-switch orders, GitHub Pages subpath links, direct-mode routing, and separate offline page shells pass.');
 

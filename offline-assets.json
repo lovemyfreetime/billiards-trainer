@@ -1,5 +1,5 @@
 {
-  "version": "8329f69b1ca8dc37",
+  "version": "7d9d87d70088b3a9",
   "files": {
     "ai_model/pool_ball_classifier.onnx": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
     "ai_model/pool_ball_detector.part1.bin": "4e65f0a9757e11558b8d4137f69a833ba7215a54d30f2c55c15348d96191e7af",
@@ -21,8 +21,8 @@
     "companion.html": "5de1ecd11ea063265fada4383585a3667c543d1ee34f99e4d8c7f84a3cf17533",
     "cue-chat-entry.js": "3e3e28796b03833d6baf11273090a59c9ee0b046e00b29c404c44728165d3e37",
     "cue-play-trainer-status.js": "dafcdc3c80c3bff4ecc42b94ff26ed3461956b5ac0363c1016b458fd45762631",
-    "experience-menu.css": "b6e77b5e6cbf7a402b46012be3ba042fb27f9f5922e6fabb664721ffe7bc0403",
-    "experience-menu.js": "4f050fd430f8fa1a9c830e7272dec5ca1e55d1ff7789037d01374755d4bfa771",
+    "experience-menu.css": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
+    "experience-menu.js": "bf74c50eec5efcf754892674126d711716a8ec276289970f4396185d58f3d8b6",
     "guide/AUDIO_PACING.json": "a64863380d46205d3f08a08404b683deb57c761c92d966b63134499f25e2b950",
     "guide/Practice-Drill-Layouts.json": "e56bb066516134ab14f48eaa640e1079d0f021633d012147289ffb6c895d00eb",
     "guide/Practice-Drill-Menu.json": "c3188c591bc9dda861f31b4c8ab5de7b617bd80977542a53942080e66ff9f151",

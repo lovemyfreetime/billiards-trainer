@@ -18,7 +18,7 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
    const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(live?28000:14000);
    const act=x=>touch?x.tap():x.click(),tools=p.locator('#phoneControls'),top=p.locator('#learningSection > .sectionToggle');
    const assistant=p.locator('#learningAudioGuided > summary'),experience=p.locator('#btZenLauncher .experience-toggle');
-   const shortcut=p.locator('#btZenLauncher #learningPracticeDrills'),dialog=p.locator('#drillLessonPreview');
+   const picker=p.locator('#btZenLauncher .experience-menu'),dialog=p.locator('#drillLessonPreview');
    const toolsLab=p.locator('#panel #learningLabTools');
    const isToolsOpen=()=>p.locator('body').evaluate(e=>e.classList.contains('phone-controls-open'));
    const closeTools=async()=>{if(await isToolsOpen())await act(tools);};
@@ -38,7 +38,7 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     }
     await act(tools);a(await isToolsOpen());
     a.equal(await top.getAttribute('aria-expanded'),'false');
-    a(!await assistant.isVisible()&&!await toolsLab.isVisible()&&!await shortcut.isVisible()&&!await dialog.isVisible());
+    a(!await assistant.isVisible()&&!await toolsLab.isVisible()&&!await dialog.isVisible());
     a.equal(await image(top),'none','main headers remain solid blue');
     const styles=await p.locator('#panel > .section > .sectionBody :is(summary,.sectionToggle,.advancedToggle,.menuInfo,[role="tab"],.learningModes > button,.btg-categories > button,.btg-expansion-tab)').evaluateAll(es=>
       es.map(e=>({label:e.getAttribute('aria-label')||e.textContent.trim().replace(/\s+/g,' ').slice(0,80),bg:getComputedStyle(e).backgroundImage})));
@@ -77,7 +77,7 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     }
     if(!await isToolsOpen())await act(tools);
     await act(top);await act(toolsLab);await dialog.waitFor();
-    a(!await shortcut.isVisible()&&await dialog.isVisible());
+    a(await dialog.isVisible());
     await act(dialog.getByRole('button',{name:'Browse all drills'}));
     await dialog.getByRole('searchbox').fill('#205');await act(dialog.locator('.drillResult'));
     await dialog.locator('canvas[data-ball-count="3"]').waitFor();
@@ -85,8 +85,10 @@ const gradient='linear-gradient(112deg, rgb(27, 55, 110) 0%, rgb(68, 58, 130) 38
     a.equal(await p.evaluate(()=>billiardsTourBridge.lessonFrame().number),205);
     a.equal(await p.evaluate(()=>Billiards3D.active),view==='3d');
     a(!await isToolsOpen());
-    await act(experience);a(await shortcut.isVisible());a.equal(await image(shortcut),gradient);
-    await act(experience);a(!await shortcut.isVisible());
+    await act(experience);await picker.waitFor();
+    a.equal(await picker.getByRole('button',{name:'Learning Lab',exact:true}).count(),0);
+    a.deepEqual(await picker.getByRole('link').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))),['Open Zen','Open Play','Open Home']);
+    await act(experience);await picker.waitFor({state:'hidden'});
    }
    a.deepEqual(errors,[]);
    console.log(width+'×'+height+': '+count+' nested tabs match the gradient in 2D and 3D, Learning stays closed, audio docking and explicit Lab handoffs passed');
