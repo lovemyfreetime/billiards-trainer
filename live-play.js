@@ -30,9 +30,13 @@ function action(s,seat,actual,available){
  if(actual.type==='vote'&&(!Number.isInteger(actual.index)||actual.index< -1||actual.index>=s.players.length))return null;
  return {type:actual.type,...(['choose','vote'].includes(actual.type)?{index:actual.index}:{})};
 }
-let bridge,ui,now=null,revision=0,setupShare=null;
+let bridge,ui,now=null,revision=0,setupShare=null,epoch=0;
 const peers=new Map(),creating=new Set();
 const together=()=>root.BilliardsTogetherPlay?.enabled();
+const roomKey='cue-play-host-room-v1',roster=s=>s&&JSON.stringify([s.localHostSeat??-1,s.players.map(p=>p.name)]);
+const roomArea=()=>root.BilliardsBundledAndroid?'localStorage':'sessionStorage';
+const rooms=()=>root.BilliardsTogether?.load(roomArea(),roomKey);
+const keepRoom=(rosterId=roster(state()))=>root.BilliardsTogether?.store(roomArea(),roomKey,{roster:rosterId,revision,tokens:[...peers].map(([seat,{peer}])=>[seat,peer.token])});
 let pulse;
 function roomStatus(){
  const s=state(),seated=[...peers].find(([,m])=>m.peer.connected());
@@ -41,7 +45,7 @@ function roomStatus(){
  if(seated&&!pulse)pulse=root.setInterval(roomStatus,5000);
  if(!seated&&pulse){root.clearInterval(pulse);pulse=null;}
 }
-function mount(value){bridge=value;}
+function mount(value){bridge=value;resume();}
 function state(){return bridge?.getState?.()||null;}
 function closeOne(seat){
  const member=peers.get(seat);if(!member)return;
@@ -49,7 +53,25 @@ function closeOne(seat){
  else member.peer.close();
  member.share.box.remove();peers.delete(seat);roomStatus();
 }
-function end(){creating.clear();for(const seat of [...peers.keys()])closeOne(seat);now=null;refresh();}
+function end(){epoch++;creating.clear();for(const seat of [...peers.keys()])closeOne(seat);if(together())keepRoom(null);now=null;refresh();}
+function changingGame(next){
+ if(!together()||roster(state())!==roster(next)){end();return;}
+ now=null;
+}
+function suspend(){
+ if(!together()){end();return;}
+ if(peers.size)keepRoom();
+ epoch++;creating.clear();for(const {peer} of peers.values())peer.close();
+ peers.clear();now=null;roomStatus();
+}
+async function resume(){
+ const data=together()&&rooms(),s=state();
+ if(!s||data?.roster!==roster(s)||!Array.isArray(data.tokens))return;
+ if(Number.isSafeInteger(data.revision))revision=Math.max(revision,data.revision+1);
+ const requested=epoch;
+ await Promise.all(data.tokens.filter(([seat,token])=>view(s,seat)&&root.BilliardsTogether.fmt(token)).map(([seat,token])=>make(seat,s.players[seat].name,true,token)));
+ if(epoch===requested&&peers.size)keepRoom();
+}
 function publish(){
  const current=state();roomStatus();if(!current)return;
  const key=JSON.stringify(current);if(key===now)return;now=key;revision++;
@@ -57,6 +79,7 @@ function publish(){
   if(!view(current,seat)){closeOne(seat);continue;}
   if(item.peer.connected())item.peer.send({kind:'play',revision,data:view(current,seat)}).catch(()=>{});
  }
+ if(peers.size&&together()&&!creating.size)keepRoom();
 }
 function refresh(){
  if(!ui)return;
@@ -76,7 +99,7 @@ function refresh(){
  s.players.forEach((player,seat)=>{
   if(seat===(s.localHostSeat??-1))return;
   const entry=node('div','','live-seat');entry.append(node('strong',player.name));const item=peers.get(seat);
-  if(item)entry.append(item.share.box,button('Revoke invite',()=>{closeOne(seat);refresh();}));
+  if(item)entry.append(item.share.box,button('Revoke invite',()=>{closeOne(seat);if(together())keepRoom();refresh();}));
   else if(creating.has(seat))entry.append(node('span','Preparing invite…'));
   else{entry.append(button('Invite',()=>void make(seat,player.name,false)));if(together()&&s.shots>0)entry.append(button('Invite to continue',()=>void make(seat,player.name,true)));}
   ui.body.append(entry);
@@ -84,13 +107,13 @@ function refresh(){
  if(!setupShare||setupShare.game!==s.game)setupShare={game:s.game,box:root.BilliardsLiveUI.gameShare(s.game,E.games[s.game].name)};
  ui.body.append(setupShare.box);
 }
-async function make(seat,name,continued){
+async function make(seat,name,continued,resumeToken){
  const U=root.BilliardsLiveUI,L=root.BilliardsLive;
  if(peers.has(seat)||creating.has(seat))return;
- creating.add(seat);refresh();
+ const requested=epoch;creating.add(seat);refresh();
  publish();let share,peer;
  const sendView=()=>{const s=state(),data=view(s,seat);if(data&&peer.connected())peer.send({kind:'play',revision,data}).catch(()=>{});};
- const args={role:'host',name,continued,game:E.games[state().game].name,status(status){share?.paint(status);roomStatus();if(status==='relay'||status==='direct')sendView();},message(msg){
+ const args={role:'host',name,continued,resumeToken,game:E.games[state().game].name,status(status){share?.paint(status);roomStatus();if(status==='relay'||status==='direct')sendView();},message(msg){
   if(msg?.kind==='hello'){sendView();return;}
   if(msg?.kind!=='playAction')return;
   const event=action(state(),seat,msg,revision),item=peers.get(seat);
@@ -101,15 +124,15 @@ async function make(seat,name,continued){
  }};
  try{
   peer=together()?await root.BilliardsTogetherPlay.pair(args):L.pair(args);
-  if(!creating.has(seat)){peer.close();return;}
+  if(requested!==epoch||!creating.has(seat)){peer.close();return;}
   share=together()?root.BilliardsTogetherUI.shareBox(peer.token,'play',continued,args.game):U.shareBox(peer,'Join '+name+' in Billiards Play');
-  peers.set(seat,{peer,share});peer.start();
- }catch{ui.body.append(U.node('p','Could not create the invitation. Try again.'));}
- finally{creating.delete(seat);refresh();}
+  peers.set(seat,{peer,share});if(together()&&!resumeToken)keepRoom();peer.start();
+ }catch{ui?.body.append(U.node('p','Could not create the invitation. Try again.'));}
+ finally{if(requested===epoch){creating.delete(seat);refresh();}}
 }
 function open(panelOptions){
  if(!ui)ui=root.BilliardsLiveUI.panel(together()?'Cue Play':'Invite to Billiards Play',{dock:'play'});
  refresh();ui.open(panelOptions);
 }
-return {view,actions,action,mount,publish,end,open};
+return {view,actions,action,mount,publish,end,changingGame,suspend,resume,open};
 });

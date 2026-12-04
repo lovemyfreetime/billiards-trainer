@@ -9,6 +9,8 @@ test('a 22-character link identifies a signed invite without including the cloud
  const url=C.inviteURL(token,'https://example.com/trainer/');
  assert.match(url,/^https:\/\/example\.com\/trainer\/index\.html\?train=1#invite=[-_\w]{22}$/);
  assert.equal(C.readInvite(new URL(url).hash),token);
+ const publicLink=C.inviteLink(token,'https://example.com/trainer/','public-v1');
+ assert.equal(publicLink,'https://example.com/trainer/j/#invite='+token+'.public-v1');
  const parsed=await C.validateInvite(token,manifest);
  assert.equal(C.uiText(parsed.mode,parsed.continued).join,'Continue Lesson');
  assert.equal(C.uiText('match',false).join,'Join Game');
@@ -21,6 +23,29 @@ test('a 22-character link identifies a signed invite without including the cloud
  assert.deepEqual(await C.decrypt(n.key,packet,n.room),manifest);
  await assert.rejects(C.decrypt(n.key,packet,other.room));
  await assert.rejects(C.decrypt(other.key,packet,n.room));
+});
+test('a new Trainer match keeps the turn for a legal pot, passes on miss or foul, and leaves seats open',async()=>{
+ const host=await C.identity(),guest=C.random(),late=C.random();
+ const balls=[{id:0,x:.35,y:.5},{id:1,x:.9,y:.5},{id:3,x:1.4,y:.7}];
+ const cp=(items=balls)=>({format:'billiards-trainer',kind:'session',layout:{tableL:2,tableW:1,balls:items}});
+ const start=C.initial({from:host.id,name:'One',capacity:4,mode:'match',turnRules:1},cp());
+ const joined=C.reduce(start,{type:'admit',id:guest,name:'Two'},host.id);
+ const active=C.reduce(joined,{type:'start',snapshot:cp()},host.id);
+ const third=C.reduce(active,{type:'admit',id:late,name:'Three'},host.id);
+ assert.equal(third.turn,host.id);assert.equal(third.seats.length,3);assert.equal(third.capacity,4);
+ const shot=(removed,report)=>C.reduce(third,{type:'trainer-shot',player:host.id,shot:C.random(),
+  snapshot:cp(balls.filter(b=>!removed.includes(b.id))),removed,report},host.id);
+ const pot=shot([1],{first:1,scratch:false,railAfter:false});
+ assert.equal(pot.turn,host.id);assert.equal(pot.lastOutcome,'made');assert.equal(pot.score[0],1);
+ for(const [removed,report,result] of [
+  [[],{first:1,scratch:false,railAfter:true},'miss'],
+  [[1],{first:1,scratch:true,railAfter:true},'foul'],
+  [[],{first:1,scratch:false,railAfter:false},'foul'],
+  [[1],{first:null,scratch:false,railAfter:true},'foul']
+ ]){
+  const state=shot(removed,report);assert.equal(state.turn,guest);assert.equal(state.score[0],0);assert.equal(state.lastOutcome,result);
+ }
+ assert.throws(()=>shot([1],{first:1,scratch:'no',railAfter:false}),/Invalid shot report/);
 });
 test('two seats cannot complete a handoff on one vote; scores survive a settled shot and a confirmed handoff; lesson authority stays separate',async()=>{
  const root=await C.identity(),second=C.random(),fourth=C.random();

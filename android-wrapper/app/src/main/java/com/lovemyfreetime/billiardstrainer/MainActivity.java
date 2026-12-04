@@ -75,10 +75,17 @@ public class MainActivity extends Activity {
     final AtomicInteger externalRequests=new AtomicInteger();
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraOutputUri;
+    private String pendingCuePlayInvite;
+
+    private String cuePlayInvite(Intent intent) {
+        return CuePlayInviteRoute.SITE.equals(APP_URL) && intent != null && Intent.ACTION_VIEW.equals(intent.getAction())
+            ? CuePlayInviteRoute.trainerUrl(intent.getDataString()) : null;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        pendingCuePlayInvite = cuePlayInvite(getIntent());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         try {
@@ -86,6 +93,16 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             showStartupError(t);
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String route = cuePlayInvite(intent);
+        if (route == null) return;
+        setIntent(intent);
+        if (webView == null || bootstrapPending) pendingCuePlayInvite = route;
+        else webView.loadUrl(route);
     }
 
     private void createAndLoadWebView(Bundle savedInstanceState) throws Exception {
@@ -952,13 +969,31 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean shareCuePlayInvite(String title, String text) {
+            if (!CuePlayInviteRoute.SITE.equals(APP_URL) || title == null || title.length() > 80
+                    || text == null || text.isEmpty() || text.length() > 1200 || !narrationContentAllowed()) return false;
+            runOnUiThread(() -> {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_SUBJECT,title);
+                share.putExtra(Intent.EXTRA_TEXT,text);
+                try { startActivity(Intent.createChooser(share,"Share Cue Play invite")); }
+                catch (Exception unavailable) { Toast.makeText(MainActivity.this,"No sharing app is available.",Toast.LENGTH_SHORT).show(); }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
         public void finishBundledStartup(){
             runOnUiThread(()->{
                 if(!bootstrapPending||webView==null)return;
                 Uri current=Uri.parse(webView.getUrl()==null?"":webView.getUrl());
                 if(!BundledApp.isAppOrigin(current)||!BOOTSTRAP_PATH.equals(current.getPath()))return;
                 bootstrapPending=false;
-                webView.evaluateJavascript("location.replace("+org.json.JSONObject.quote(APP_URL)+")",null);
+                String destination=pendingCuePlayInvite==null?APP_URL:pendingCuePlayInvite;
+                if(pendingCuePlayInvite!=null)setIntent(new Intent(Intent.ACTION_MAIN));
+                pendingCuePlayInvite=null;
+                webView.evaluateJavascript("location.replace("+org.json.JSONObject.quote(destination)+")",null);
             });
         }
 

@@ -67,6 +67,9 @@ body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{dis
 .live-session-footer{justify-content:space-between;padding-top:.6rem;border-top:1px solid #406068}
 .live-footer-actions:empty,.live-invite-hint:empty{display:none}
 .live-session-panel .live-share-actions>button+button{margin-inline-start:0}
+.live-share-options[hidden]{display:none!important}
+.live-share-options{margin-block:.35rem}
+.live-share-options>a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .55rem;color:#dbf7fd;background:#153849;border:1px solid #467185;border-radius:.4rem;text-decoration:none}
 .live-session-panel>.live-session-body>p{margin:.05rem 0}
 .live-session-panel .live-qr-display canvas{max-width:min(74vw,38dvh,180px)}
 .live-session-panel .live-share-box input{box-sizing:border-box;width:100%}

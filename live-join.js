@@ -101,7 +101,7 @@ if(token&&root.BilliardsTogetherPlay.enabled()){
    if(kind!=='play'){kind='play';section.replaceChildren();}
    kind='play';waiting=false;retry.hidden=true;revision=m.revision;data=m.data;paintPlay();
   }
- }}).then(p=>{peer=p;p.start();}).catch(()=>say('This game invite is unavailable.'));
+ }}).then(p=>{peer=p;if(p.accepted()){waiting=true;say('Reconnecting to your seat…');retry.hidden=false;}p.start();}).catch(()=>say('This game invite is unavailable.'));
 }else if(invitation)connect();
 if(!token&&!L.available()&&root.BilliardsHostRelay?.enabled()){
  const setup=bt('Set up hosting',()=>root.BilliardsHostRelay.begin().catch(e=>say(e.message)));

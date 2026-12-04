@@ -52,7 +52,7 @@ async function verify(packet){
 async function makeInvite(mode,name,capacity,continued=false,game=null){
  if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
  const device=await identity(),nonce=random(),token=await tokenFor(device.id,nonce);
- const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at()});
+ const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1}:{})});
  return {token,manifest};
 }
 async function validateInvite(token,manifest){
@@ -106,6 +106,10 @@ function inviteURL(token,origin,grant=''){
  const u=new URL('index.html',origin);u.searchParams.set('train','1');u.hash='invite='+token+(validRelay(grant)?'.'+grant:'');
  return u.href;
 }
+function inviteLink(token,origin,grant=''){
+ const route=new URL(inviteURL(token,origin,grant)),link=new URL('j/',origin);
+ link.hash=route.hash;return link.href;
+}
 function readInvite(hashString){const token=hashString.replace(/^#?(?:invite=|together=)?/,'').split('.')[0];return fmt(token)?token:null;}
 const validStroke=x=>x&&['x','y','speed','follow','spin'].every(k=>Number.isFinite(x[k]))&&x.x>=0&&x.x<=1&&x.y>=0&&x.y<=1&&x.speed>0&&x.speed<=12&&Math.abs(x.follow)<=1&&Math.abs(x.spin)<=1;
 function validTable(x){
@@ -121,7 +125,7 @@ function initial(meta,snapshot=null,scores=[],carry=[]){
  const validScore=n=>Number.isSafeInteger(n)&&n>=0?n:0;
  const former=Array.isArray(carry)?carry.slice(0,meta.capacity).filter(row=>fmt(row?.id)).map(row=>({id:row.id,score:validScore(row.score)})):[];
  const values=Array.from({length:meta.capacity},(_,i)=>former.length?(i===0?former.find(row=>row.id===meta.from)?.score||0:0):validScore(scores[i]));
- return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,
+ return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,turnRules:meta.turnRules===1?1:0,
   seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
 }
 function reduce(s,op,actor,election=false){
@@ -130,26 +134,34 @@ function reduce(s,op,actor,election=false){
  let next={...s,seq:s.seq+1};
  switch(op.type){
   case 'admit': {
-   if(s.seats.length>=s.capacity||!fmt(op.id)||seat(s,op.id)||s.phase!=='waiting')throw Error('This match is full or already started.');
+   const open=s.phase==='waiting'||s.mode==='match'&&s.turnRules===1&&s.phase==='playing';
+   if(s.seats.length>=s.capacity||!fmt(op.id)||seat(s,op.id)||!open)throw Error('This match has no open seat.');
    next.seats=[...s.seats,{id:op.id,name:cleanName(op.name,'Player '+(s.seats.length+1))}];
    if(s.former?.length){next.score=[...s.score];next.score[s.seats.length]=s.former.find(row=>row.id===op.id)?.score||0;}break;
   }
   case 'start':{
-   if(s.phase!=='waiting'||s.seats.length!==s.capacity||!validTable(op.snapshot))throw Error('Waiting for the other player.');
+   const ready=s.mode==='match'&&s.turnRules===1?s.seats.length>=2:s.seats.length===s.capacity;
+   if(s.phase!=='waiting'||!ready||!validTable(op.snapshot))throw Error('Waiting for the other player.');
    next.phase='playing';next.snapshot=op.snapshot;break;
   }
   case 'control':{
    if(s.mode!=='lesson'||!seat(s,op.turn)||op.chair!==s.chair||!validTable(op.snapshot))throw Error('Invalid lesson control.');
    next.turn=op.turn;next.snapshot=op.snapshot;break;
   }
-  case 'shot':{
+  case 'shot':
+  case 'trainer-shot':{
    if(s.phase!=='playing'||op.player!==s.turn||!fmt(op.shot)||!validTable(op.snapshot)||!Array.isArray(op.removed)||op.removed.length>32||!op.removed.every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('Invalid shot result.');
    const allowed=new Set(s.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
    const left=new Set(op.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
    const pts=[...new Set(op.removed)].filter(id=>id>0&&allowed.has(id)&&!left.has(id)).length;
+   const ruled=op.type==='trainer-shot',r=op.report;
+   if(ruled&&(s.mode!=='match'||s.turnRules!==1||!r||!(r.first===null||Number.isSafeInteger(r.first)&&r.first>0)||typeof r.scratch!=='boolean'||typeof r.railAfter!=='boolean'))throw Error('Invalid shot report.');
    next.snapshot=op.snapshot;next.lastShot=op.shot;
    if(s.mode==='match'){
-    next.score=[...s.score];next.score[seats(s).indexOf(s.turn)]+=pts;next.turn=nextTurn(s,s.turn);
+    const foul=ruled&&(r.scratch||r.first===null||!allowed.has(r.first)||(!pts&&!r.railAfter));
+    next.score=[...s.score];next.score[seats(s).indexOf(s.turn)]+=foul?0:pts;
+    if(!ruled||foul||!pts)next.turn=nextTurn(s,s.turn);
+    if(ruled)next.lastOutcome=foul?'foul':pts?'made':'miss';
    }
    break;
   }
@@ -157,7 +169,7 @@ function reduce(s,op,actor,election=false){
   case 'elect':{
    if(!seat(s,op.to)||op.to===s.leader||(election&&op.to!==actor)||(!election&&op.type==='elect'))throw Error('Invalid host handoff.');
    next.leader=op.to;next.term=s.term+1;
-   if(s.mode==='match'&&s.turn===s.leader)next.turn=nextTurn(s,s.leader);
+   if(s.mode==='match'&&s.turnRules!==1&&s.turn===s.leader)next.turn=nextTurn(s,s.leader);
    break;
   }
   case 'layout':{
@@ -213,6 +225,6 @@ class Journal{
   return {p,next,id};
  }
 }
-return {fmt,wide,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,
+return {fmt,wide,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,inviteLink,
  readInvite,uiText,relayTag,validRelay,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
 });

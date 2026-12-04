@@ -11156,7 +11156,11 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         refreshPreview();
         saveState();
         syncProjector();
-        window.dispatchEvent(new CustomEvent('billiards:shot-complete',{detail:{removed:[...removed],shot2Handoff:!!shot2Handoff}}));
+        const cuePlayContact=sim.firstBallContact;
+        const cuePlayReport={first:Number.isSafeInteger(cuePlayContact?.objId)&&cuePlayContact.objId>0?cuePlayContact.objId:null,
+            scratch:byId.get(0)?.active===false,
+            railAfter:!!cuePlayContact&&(sim.railEvents||[]).some(e=>e.t>cuePlayContact.t+.00001)};
+        window.dispatchEvent(new CustomEvent('billiards:shot-complete',{detail:{removed:[...removed],shot2Handoff:!!shot2Handoff,cuePlayReport}}));
         const remainingObjectBalls=window.BilliardsGuidance.eligibleBalls(S).length;
         const backgroundMatches=nextRunout&&sameRestingLayout(nextRunout.start.balls,S.balls);
         const autoApply=!S.angleLock&&!!(legalPot||breakLeave&&(!isForecastBreak(preShot)||sim.pocketEvents.length));

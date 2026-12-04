@@ -129,7 +129,7 @@ async function main(){
   }
   async function invite(p,withGrant=false){
    const url=await p.getByLabel('Private invite link').inputValue();
-   assert.match(url,withGrant?/\/index\.html\?train=1#invite=[-_\w]{22}\.[-_\w]{22}$/:/\/index\.html\?train=1#invite=[-_\w]{22}(?:\.public-v1)?$/);
+   assert.match(url,withGrant?/\/(?:j\/|index\.html\?train=1)#invite=[-_\w]{22}\.[-_\w]{22}$/:/\/(?:j\/|index\.html\?train=1)#invite=[-_\w]{22}(?:\.public-v1)?$/);
    await btn(p,'Show QR').click();
    const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
    assert(await canvas.isVisible());
@@ -268,17 +268,60 @@ async function main(){
    }));
    const during=await layouts(),popup=h.locator('#trainerCuePlay');
    const original=await h.getByLabel('Private invite link').inputValue();
+   if(!process.env.CUE_PLAY_COMPARE_VERSION){
+    assert.match(original,/\/j\/#invite=/);
+    await btn(h,'Share Invite').click();
+    assert.match(await h.getByRole('link',{name:'Text message'}).getAttribute('href'),/^sms:\?body=/);
+    assert.match(await h.getByRole('link',{name:'Email'}).getAttribute('href'),/^mailto:\?subject=/);
+    assert.equal(await h.getByText('Invite copied.',{exact:true}).count(),0,'Share Invite opens options without copying');
+    await btn(h,'Share Invite').click();
+    await h.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await btn(h,'Copy Invite').click();
+    assert((await h.evaluate(()=>navigator.clipboard.readText())).endsWith(original),'Copy Invite writes the short link');
+    const android=await browser.newContext({userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/145.0 Mobile Safari/537.36'});
+    const landing=await android.newPage();
+    await landing.goto(original,{waitUntil:'domcontentloaded'});
+    const nativeLink=await landing.getByRole('link',{name:'Open in Android app'}).getAttribute('href');
+    assert.match(nativeLink,/^intent:\/\/cue-play\/[\w.-]+#Intent;scheme=billiardstrainer;package=com\.lovemyfreetime\.billiardstrainer;/);
+    assert.match(await landing.getByRole('link',{name:'Continue in browser'}).getAttribute('href'),/\/index\.html\?train=1#invite=/);
+    await android.close();
+   }
    await popup.getByRole('button',{name:'Back to table'}).click();await popup.waitFor({state:'hidden'});
    await btn(h,'Open Cue Play').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'closing the sidebar did not end the room');
    assert.deepEqual(await layouts(),during,'reopening the invite keeps the same compact table bounds');
    console.log('PASS: 844×390 sidebar invite, close and reopen preserves the room, no fullscreen.');
    return;
   }
+  if(process.env.CUE_PLAY_RELIABILITY_ONLY==='1'){
+   const state=E.create({game:'poker',names:['Guest','Host'],mode:'real',seed:42});
+   const [play,player]=await Promise.all([device(7,{version:2,state,history:[]}),device(8)]);
+   await play.goto(base+'/play.html?catalog=all',{waitUntil:'domcontentloaded'});
+   await play.locator('#playResume').evaluate(e=>e.click());
+   await btn(play,'Cue Play').click();
+   await play.locator('.live-seat').filter({hasText:'Guest'}).getByRole('button',{name:'Invite',exact:true}).click();
+   const link=await invite(play);
+   await player.goto(link,{waitUntil:'domcontentloaded'});
+   await btn(player,'Join Game').click();
+   const seat=player.getByText('Your seat · Guest',{exact:false});
+   await seat.waitFor();
+   await player.reload({waitUntil:'domcontentloaded'});await seat.waitFor();
+   assert.equal(await btn(player,'Join Game').count(),0,'guest keeps the previous acceptance on reload');
+   await play.goto(base+'/play.html?game=killer',{waitUntil:'domcontentloaded'});
+   assert.equal(await play.locator('#playSetupNames').inputValue(),'Guest, Host','compatible game keeps the same roster');
+   await btn(play,'Start new game').click();
+   await player.getByRole('heading',{name:'Killer',exact:true}).waitFor();
+   await seat.waitFor();
+   assert.deepEqual(errors,[]);
+   console.log('PASS: same invited player reconnects after guest and host navigation, then keeps the seat through a same-roster game change.');
+   return;
+  }
   if(process.env.BTG_DIRECT_ONLY!=='1'){
   const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
   const url=await start(h,'match',4);
-  for(const p of [b,c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
+  const focused=process.env.CUE_PLAY_TURN_ONLY==='1';
+  for(const p of focused?[b]:[b,c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
   await btn(h,'Start Playing').click();
+  if(focused)for(const p of [c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
   await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
   await Promise.all([h,b,c,d].map(back));
   const activeBar=p=>p.getByRole('complementary',{name:'Active Cue Play session'});
@@ -286,13 +329,28 @@ async function main(){
   await b.locator('#table3DToggle').evaluate(e=>e.click());
   await activeBar(b).getByText('3D · Match · Player 1 to shoot',{exact:true}).waitFor();
   await h.locator('#animate').evaluate(e=>e.click());
-  try{await Promise.all([h,b,c,d].map(p=>seq(p,'shot')));}catch(e){
+  try{await Promise.all([h,b,c,d].map(p=>seq(p,'trainer-shot')));}catch(e){
    const log=await Promise.all([h,b,c,d].map(async p=>({ops:(await session(p))?.list.map(x=>JSON.parse(x.proposal.m).op.type),status:await p.locator('.cue-play-session-details').textContent()})));
    console.log('shot debug',JSON.stringify({log,errors}));throw e;
   }
-  await activeBar(b).getByText('3D · Match · Your shot',{exact:true}).waitFor();
+  const shotOp=JSON.parse((await session(h)).list.find(x=>JSON.parse(x.proposal.m).op.type==='trainer-shot').proposal.m).op;
+  if(shotOp.report.scratch||shotOp.report.first===null||!shotOp.removed.some(id=>id>0))await activeBar(b).getByText('3D · Match · Your shot',{exact:true}).waitFor();
+  else await activeBar(h).getByText('2D · Match · Your shot',{exact:true}).waitFor();
   const finished=(await session(h)).confirmed;
   for(const p of [b,c,d])assert.deepEqual((await session(p)).confirmed,finished);
+  if(focused){
+   const before=await session(b);
+   await b.goto(base+'/play.html',{waitUntil:'domcontentloaded'});
+   await b.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+   await activeBar(b).waitFor();
+   await seq(b,'trainer-shot');
+   const after=await session(b);
+   assert.equal(after.token,before.token,'returning to Trainer reopens the same invitation');
+   assert.deepEqual(after.confirmed,finished,'rejoin restores the same roster and last confirmed table');
+   assert.deepEqual(errors,[]);
+   console.log('PASS: two start a four-seat Trainer room, two join late, one real shot settles across all four, and Trainer → Play → Trainer restores the same seat.');
+   return;
+  }
   const before=f.count('backup');
   f.stop('primary');
   await btn(h,'Open Cue Play').click();await btn(h,'Leave').click();await seq(b,'handoff');

@@ -10,7 +10,7 @@ async function match(args={}){
  const token=made?.token||args.token,local=recent(),restore=local?.token===token?local:null;
  let net,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
  let accepted=starting||!!restore?.accepted,hydrating=!!restore?.genesis,closed=false,timer,lastAsk=0,lastTip=0,lastElection=0,wantName=C.cleanName(args.guest||restore?.name,'Guest'),
-  pending=null,shot=null,preparing=false,asking=null,queue=Promise.resolve(),closing=false,dispatchingHandoff=false,networkState={peers:[]},noticedLeader=false;
+  pending=null,shot=null,preparing=false,asking=null,queue=Promise.resolve(),closing=false,dispatchingHandoff=false,networkState={peers:[]},noticedLeader=false,away=null;
  const entrants=new Map(),missing=new Map(),buffered=new Map();
  const set=(fn)=>{queue=queue.catch(()=>{}).then(()=>{if(!closed)return fn();});return queue;};
  const active=()=>journal?.state;
@@ -45,7 +45,7 @@ async function match(args={}){
  function ask(force=false){
   if(asking||(!force&&tnow()-lastAsk<1800))return;
   lastAsk=tnow();
-  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1},{both:true})).finally(()=>{asking=null;});
+  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1,turnRules:1},{both:true})).finally(()=>{asking=null;});
  }
  async function sync(to,tip,seq=-1){
   if(!mine()||!C.seat(active(),to))return;
@@ -75,7 +75,7 @@ async function match(args={}){
   }
   const old=active(),had=mine(),{p,next}=await journal.apply(bundle);
   if(pending&&pending.entry.p.base===p.base)pending=null;
-  if(next.leader!==old.leader||next.phase==='ended'||p.op.type==='shot')shot=null;
+  if(next.leader!==old.leader||next.phase==='ended'||['shot','trainer-shot'].includes(p.op.type))shot=null;
   store();
   if(next.snapshot!==old.snapshot)args.table?.(next.snapshot,{shot:p.op.shot,restore:!had});
   if(!had&&mine())args.joined?.(next);
@@ -121,7 +121,7 @@ async function match(args={}){
   await processVote(await C.verify(own),own);report();return true;
  }
  async function admissions(){
-  if(!can()||active().phase!=='waiting')return;
+  if(!can()||shot||!(active().phase==='waiting'||active().mode==='match'&&active().turnRules===1&&active().phase==='playing'))return;
   if(active().mode==='lesson'&&active().seats.length===active().capacity){await propose({type:'start',snapshot:active().snapshot});return;}
   for(const [id,name] of entrants){
    if(C.seat(active(),id)){entrants.delete(id);continue;}
@@ -130,6 +130,7 @@ async function match(args={}){
   }
  }
  function eligibleSuccessor(){const s=active(),peers=live();return s?.seats.find(x=>x.id!==s.leader&&peers.has(x.id))?.id;}
+ const removedFrom=m=>Array.isArray(m.removed)?m.removed.filter(x=>Number.isSafeInteger(x)&&x>=0).slice(0,32):[];
  async function remoteShot(m,packet){
   const s=active();
   if(!mine()||!s||s.phase!=='playing'||m.from!==s.turn||m.base!==journal.tip||!C.fmt(m.shot))return;
@@ -140,19 +141,20 @@ async function match(args={}){
   }
   if(!leader()||!can()||!C.validTable(m.snapshot))return;
   if(shot&&shot.id!==m.shot)return;
-  const removed=Array.isArray(m.removed)?m.removed.filter(x=>Number.isSafeInteger(x)&&x>=0).slice(0,32):[];
-  await propose({type:'shot',player:m.from,shot:m.shot,snapshot:m.snapshot,removed},packet);
+  const ruled=s.mode==='match'&&s.turnRules===1;
+  await propose({type:ruled?'trainer-shot':'shot',player:m.from,shot:m.shot,snapshot:m.snapshot,removed:removedFrom(m),...(ruled?{report:m.report}:{})},packet);
  }
  async function message(m,packet){
   if(m.type==='peek'&&meta&&mine()){await send('intro',{to:m.from,manifest},{to:m.from,both:true});return;}
   if(m.type==='intro'&&!meta){await takeManifest(m.manifest);if(accepted)ask(true);return;}
   if(m.type==='seek'&&mine()){
    if(C.seat(active(),m.from)){if(leader()||!live().has(active().leader))void sync(m.from,m.tip,m.seq);return;}
-   if(leader()&&active().phase==='waiting'){entrants.set(m.from,cleanGuest(m.name));await admissions();}
+   if(leader()&&active().turnRules===1&&m.turnRules!==1){void send('denied',{to:m.from,update:true},{to:m.from});return;}
+   if(leader()&&(active().phase==='waiting'||active().mode==='match'&&active().turnRules===1&&active().phase==='playing')){entrants.set(m.from,cleanGuest(m.name));await admissions();}
    else if(leader())send('denied',{to:m.from},{to:m.from});
    return;
   }
-  if(m.type==='denied'&&accepted&&!mine()&&m.from===meta?.from){tell('No seat is available. Ask the host for a new invite.');return;}
+  if(m.type==='denied'&&accepted&&!mine()&&m.from===meta?.from){tell(m.update?'Update Billiards Trainer and reopen this invite.':'No seat is available. Ask the host for a new invite.');return;}
   if(m.type==='catchup'&&accepted){
    if(!meta)await takeManifest(m.manifest);
    await takeGenesis(m.genesis);
@@ -178,9 +180,10 @@ async function match(args={}){
   if(m.type==='proposal'){
    const entry=await journal.proposal(m.packet);
    if(entry.p.from!==m.from)return;
-   if(entry.p.op.type==='shot'&&entry.p.op.player!==entry.p.from){
+   if(['shot','trainer-shot'].includes(entry.p.op.type)&&entry.p.op.player!==entry.p.from){
     const a=await C.verify(entry.p.author);
     if(a.room!==net.room||a.type!=='shot-result'||a.base!==journal.tip||a.from!==entry.p.op.player||a.shot!==entry.p.op.shot||JSON.stringify(a.snapshot)!==JSON.stringify(entry.p.op.snapshot))return;
+    if(entry.p.op.type==='trainer-shot'&&(JSON.stringify(a.report)!==JSON.stringify(entry.p.op.report)||JSON.stringify(removedFrom(a))!==JSON.stringify(entry.p.op.removed)))return;
    }
    if(['pass','control','layout'].includes(entry.p.op.type)){
     const op=entry.p.op,s=active(),owner=op.type==='control'?s.chair:s.turn;
@@ -197,8 +200,9 @@ async function match(args={}){
   if(m.type==='aim'&&m.base===journal.tip&&m.from===active().turn&&!shot&&C.validStroke(m.stroke))args.aim?.(m.stroke);
  }
  function cleanGuest(name){return typeof name==='string'&&name!=='Guest'?C.cleanName(name):'Player '+(active().seats.length+1);}
+ const restoringHost=!!restore?.manifest&&await C.validateInvite(token,restore.manifest).then(x=>x.from===device.id,()=>false);
  net=await N.open(token,{status(s){networkState=s;report();},peer(){if(!mine())ask();else if(leader())send('tip',{tip:journal.tip,seq:active().seq});},
-  ready(){if(!mine())ask(true);else send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:!!starting,direct:()=>!!meta&&meta.capacity<=4});
+  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:starting||restoringHost,direct:()=>!!meta&&meta.capacity<=4});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});
@@ -228,15 +232,17 @@ async function match(args={}){
    lastElection=tnow();await propose({type:'elect',to:device.id},null,true);
   }
   if(shot&&tnow()-shot.at>55000){shot=null;args.table?.(active().snapshot,{restore:true});tell('The shot wasn’t confirmed. The last settled table is still saved.');report();}
+  if(shot?.result&&shot.player===device.id&&tnow()-(shot.sent||0)>4500)await sendResult();
   if(leader()){
    await admissions();
    // Keep the disconnected seat reserved. A turn can advance only when the
    // same quorum that confirmed the table is still present.
-   if(s.mode==='match'&&s.phase==='playing'&&!shot&&can()&&!live().has(s.turn)){
+   if(s.mode==='match'&&s.phase==='playing'&&!live().has(s.turn)){
+    if(away?.id!==s.turn)away={id:s.turn,at:tnow()};
     const next=s.seats.slice(1).concat(s.seats[0]);
     const witness=next.find(x=>live().has(x.id));
-    if(witness)await propose({type:'skip-unavailable',player:s.turn});
-   }
+    if(witness&&!shot&&can()&&tnow()-away.at>25000)await propose({type:'skip-unavailable',player:s.turn});
+   }else away=null;
   }
  }).catch(()=>{}),1450);
  function control(op){return set(async()=>{
@@ -257,8 +263,14 @@ async function match(args={}){
    api.close();
   })();
  }
+ async function sendResult(){
+  if(!shot?.result||shot.base!==journal?.tip||!quorum()||pending)return;
+  shot.sent=tnow();
+  if(leader())await remoteShot({type:'shot-result',from:device.id,...shot.result});
+  else await send('shot-result',shot.result,{both:true});
+ }
  const api={token,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
-  reconnect(){if(!closed&&active()?.phase!=='ended'){net.reconnect();ask(true);}},
+  reconnect(){if(!closed&&active()?.phase!=='ended'){net.reconnect();ask(true);void set(sendResult).catch(()=>{});}},
   lessonControl(turn,snapshot){return action({type:'control',chair:device.id,turn,snapshot});},
   lessonLayout(snapshot){return action({type:'layout',player:device.id,snapshot});},
   pass(){return action({type:'pass',player:device.id});},
@@ -271,12 +283,11 @@ async function match(args={}){
     await send('shot-start',{base:journal.tip,shot:shot.id,stroke});report();
    });
   },
-  shotEnd(snapshot,removed){
+  shotEnd(snapshot,removed,report){
    return set(async()=>{
     if(!mine()||shot?.player!==device.id||shot.base!==journal.tip||!C.validTable(snapshot))return;
-    const detail={base:journal.tip,shot:shot.id,snapshot,removed:Array.isArray(removed)?removed.slice(0,32):[]};
-    if(leader())await remoteShot({type:'shot-result',from:device.id,...detail});
-    else await send('shot-result',detail,{both:!networkState.primary});
+    shot.result={base:journal.tip,shot:shot.id,snapshot,removed:removedFrom({removed}),report};
+    await sendResult();
    });
   },
   aim(stroke){if(mine()&&active().turn===device.id&&C.validStroke(stroke))send('aim',{base:journal.tip,stroke});},

@@ -67,6 +67,29 @@ function cuePlayInviteEntry(play=false,{hostHint=true,canJoin,compact=false}={})
  if(!compact)form.append(guide);
  form.append(label,join,status);if(hostHint)form.append(host);return form;
 }
+function shareActions(title,message,getUrl,feedback){
+ const options=node('div','','live-share-actions live-share-options'),share=button('Share Invite',()=>{
+  const url=getUrl(),text=message?message+'\n'+url:url;
+  if(typeof root.BilliardsAndroid?.shareCuePlayInvite==='function'){
+   try{if(root.BilliardsAndroid.shareCuePlayInvite(title,text))return;}catch{}
+  }
+  options.hidden=!options.hidden;
+  share.setAttribute('aria-expanded',String(!options.hidden));
+ });
+ options.hidden=true;share.setAttribute('aria-expanded','false');
+ const mail=node('a','Email'),sms=node('a','Text message');
+ const update=()=>{
+  const url=getUrl(),encode=encodeURIComponent,messageText=message?message+'\n'+url:url;
+  mail.href='mailto:?subject='+encode(title)+'&body='+encode(messageText);
+  sms.href='sms:?body='+encode(messageText);
+ };
+ update();options.append(sms,mail);
+ if(typeof navigator.share==='function')options.append(button('More apps',async()=>{
+  try{await navigator.share({title,text:message||undefined,url:getUrl()});}
+  catch(e){if(e.name!=='AbortError')feedback.textContent='Choose Text message or Email to send the link.';}
+ }));
+ return {share,options};
+}
 function gameShare(game,name){
  const url=new URL('./play.html',location.href);url.searchParams.set('game',game);
  const box=node('section','','live-share-box'),actions=node('div','','live-share-actions'),link=node('input'),feedback=node('p','','live-invite-hint'),display=node('div','','live-qr-display');
@@ -74,9 +97,9 @@ function gameShare(game,name){
  feedback.setAttribute('aria-live','polite');
  const show=button('Show game QR',()=>{display.hidden=!display.hidden;if(!display.hidden&&!display.firstChild)display.append(qr(url.href,'Scan to open '+name+' setup'));show.textContent=display.hidden?'Show game QR':'Hide game QR';});
  const copy=async()=>{try{await navigator.clipboard.writeText(url.href);feedback.textContent='Game setup link copied.';}catch{link.focus();link.select();feedback.textContent='Select and copy the game setup link.';}};
- const share=button('Share game',async()=>{if(navigator.share){try{await navigator.share({title:name,url:url.href});return;}catch(error){if(error.name==='AbortError')return;}}await copy();});
+ const {share,options}=shareActions(name,'',()=>url.href,feedback);share.textContent='Share game';
  actions.append(show,share,button('Copy game link',copy));
- box.append(node('h3','Share '+name+' setup'),node('p','This link opens game setup. It does not join a live session.'),link,actions,display,feedback);
+ box.append(node('h3','Share '+name+' setup'),node('p','This link opens game setup. It does not join a live session.'),link,actions,options,display,feedback);
  return box;
 }
 function shareBox(peer,title){
@@ -107,5 +130,5 @@ function hostSetup(target){
   target.append(connect,status);
  }
 }
-root.BilliardsLiveUI={node,button,panel,qr,shareBox,hostSetup,cuePlayInviteEntry,gameShare};
+root.BilliardsLiveUI={node,button,panel,qr,shareBox,shareActions,hostSetup,cuePlayInviteEntry,gameShare};
 })(globalThis);

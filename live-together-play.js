@@ -2,10 +2,14 @@
 (function(root){'use strict';
 const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork;
 const enabled=()=>N.enabled();
+const storage=()=>root.BilliardsBundledAndroid?'localStorage':'sessionStorage';
 async function pair(o){
- const host=o.role==='host',made=host?await C.makeInvite('play',o.name,2,o.continued,o.game):null;
- const token=made?.token||o.token,key='bpt-seat-'+token,previous=C.load('sessionStorage',key);
- let member=previous?.member,owner=made?.manifest?JSON.parse(made.manifest.m).from:null,manifest=made?.manifest,accepted=false,up=false,now,last=0,timer;
+ const host=o.role==='host',made=host&&!o.resumeToken?await C.makeInvite('play',o.name,2,o.continued,o.game):null;
+ const token=made?.token||o.resumeToken||o.token,key='bpt-seat-'+token,area=storage(),previous=C.load(area,key);
+ const saved=previous?.manifest&&(host||previous.accepted)?await C.validateInvite(token,previous.manifest).catch(()=>null):null;
+ if(host&&o.resumeToken&&(saved?.mode!=='play'||saved.from!==(await C.identity()).id))throw Error('This saved invitation is no longer available.');
+ let member=previous?.member,owner=made?.manifest?JSON.parse(made.manifest.m).from:saved?.from||null,manifest=made?.manifest||(saved?previous.manifest:null),accepted=!!saved,up=false,now,last=saved?Date.now():0,timer;
+ if(host)C.store(area,key,{member,manifest});
  function status(s){
   if(s==='relay'||s==='direct'){if(up)return;up=true;}else up=false;
   o.status?.(s);
@@ -22,7 +26,7 @@ async function pair(o){
    if(m.type==='peek'){await n.send('intro',{to:m.from,manifest},{to:m.from,both:true});return;}
    if(m.type==='seat-ask'){
     if(member&&member!==m.from){await n.send('seat-taken',{to:m.from},{to:m.from});return;}
-    member=m.from;last=Date.now();C.store('sessionStorage',key,{member});
+    member=m.from;last=Date.now();C.store(area,key,{member,manifest});
     await n.send('seat-ready',{to:member},{to:member,both:true});
     status('relay');o.message?.({kind:'hello'});return;
    }
@@ -39,8 +43,8 @@ async function pair(o){
   if(m.type==='seat-ready'){last=Date.now();status('relay');return;}
   if(m.type==='seat-msg'){last=Date.now();status('relay');o.message?.(m.data);}
  }},{host,direct:true});
- return {token,start(){status(host?'waiting':'connecting');n.start();timer=setInterval(()=>{read();if(!host&&(!up||Date.now()-now>4300)){now=Date.now();void ask().catch(()=>{});}},2250);},
-  accept(){accepted=true;now=last=Date.now();void ask().catch(()=>{});},connected:()=>up,
+ return {token,accepted:()=>!host&&accepted,start(){status(host?'waiting':'connecting');n.start();timer=setInterval(()=>{read();if(!host&&(!up||Date.now()-now>4300)){now=Date.now();void ask().catch(()=>{});}},2250);},
+  accept(){if(!manifest)return;accepted=true;C.store(area,key,{accepted:true,manifest});now=last=Date.now();void ask().catch(()=>{});},connected:()=>up,
   reconnect(){n.reconnect();if(!host&&accepted)void ask().catch(()=>{});},
   send(data){const to=hasPeer();return to?n.send('seat-msg',{to,data},{to}):Promise.reject(Error('Waiting for player.'));},
   close(){clearInterval(timer);n.close();}
