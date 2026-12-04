@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "74ace069107a25416c671691579ea479a918bd7d49009aa41b5a72432a61697c",
-  "sequence": 1796272828,
+  "version": "5d0683bb40e970ace8108b7fc1bc09530bcedf4e99ccb2bc65a9ebb4e4af150b",
+  "sequence": 1796342872,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -77,8 +77,8 @@
       "length": 294
     },
     "cue-chat-entry.js": {
-      "sha256": "667ee113c56f4f065c4916d0aa4708bbdec6b47406a82beebe0fbc83c4df907a",
-      "length": 21863
+      "sha256": "3e3e28796b03833d6baf11273090a59c9ee0b046e00b29c404c44728165d3e37",
+      "length": 22005
     },
     "experience-menu.css": {
       "sha256": "b6e77b5e6cbf7a402b46012be3ba042fb27f9f5922e6fabb664721ffe7bc0403",
@@ -3877,7 +3877,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "b45d6d3bdb7d0e17e5b17c17c8b98419d64775613079690834c845382744e455",
+      "sha256": "c653be9fccc77ca55faf3655c7cf92511275d4d43e769ead7ba1a1973556f100",
       "length": 157872
     },
     "phone-play.css": {
@@ -5117,12 +5117,12 @@
       "length": 178218
     },
     "play-mode.css": {
-      "sha256": "e94cca72dba28fbae9d9e95f0d224b02949950506b8153d8114e25f03d8fd0af",
-      "length": 29377
+      "sha256": "5ef1a37542781335218867ee722bf8ca654f645d83fc6dae6b78ac151fc458b8",
+      "length": 30163
     },
     "play-mode.js": {
-      "sha256": "485d055ed312c2eab4333626bd561c9bc8025af7ae9d06723f8e798743cb69c8",
-      "length": 50267
+      "sha256": "60abccd26a6baf1fd34c0cd77a06b2cf11ea7b60cc048b747b92925d15e04467",
+      "length": 53689
     },
     "play-narration-data.js": {
       "sha256": "bc39f8b3d8a1043a9bb0301ed4e7625feec95e6d07a16ef9778a8505634e8e2c",
@@ -5177,11 +5177,11 @@
       "length": 1248
     },
     "play.html": {
-      "sha256": "c5a8609219b4bc5ed5a3d6b645f8cd2543979d1a9b218ad281464e728be23c9a",
-      "length": 2329
+      "sha256": "2980237274c6b97f636da52a99129a5c2cb7c607cae6f00063084d57b766da51",
+      "length": 2322
     },
     "service-worker.js": {
-      "sha256": "a7c70432982b7c40d6535220d7129e1551a3d150171f3834b3d245c95e79fcde",
+      "sha256": "2fe1086e283f8628859f5a8441e49e523231761a1d31cab3e65ade26bcc8825a",
       "length": 8261
     },
     "shot-clock-dial.webp": {

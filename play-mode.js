@@ -88,7 +88,54 @@ function init(){
  document.addEventListener('billiards-audio-error',e=>{$('playNotice').textContent=e.detail;});
  function updatesButton(){if(!window.BilliardsAppUpdates?.supported||window.BilliardsLocalSession?.active)return document.createDocumentFragment();return button('Check for updates',()=>window.BilliardsAppUpdates.check(),'play-updates');}
  function tournamentLink(){const a=text('a','Tournament Play','play-tournament-link');a.href='./tournament.html';return a;}
- root.querySelector('.play-footer nav').append(window.BilliardsLocalSession.button(),tournamentLink());
+ function cuePlayButton(returnTo=closeDialog){
+  const b=button('Cue Play',()=>openCuePlay(returnTo),'play-cue-play');
+  if(window.BilliardsCueArtwork){
+   const mark=text('span','','play-cue-badge');mark.setAttribute('aria-hidden','true');mark.innerHTML=window.BilliardsCueArtwork();b.prepend(mark);
+  }
+  return b;
+ }
+ function openCuePlay(returnTo){
+  if(bridge.busy())return;
+  openDialog('Cue Play');dialog.classList.add('play-cue-dialog');
+  dialog.append(text('p','Give each player their own view of the game.'));
+  if(window.BilliardsLocalSession?.active){
+   dialog.append(text('p','Share with players on your local network.'),button('Share nearby',()=>{closeDialog();window.BilliardsLocalSession.open();}));
+  }
+  dialog.append(text('p','Online invites aren’t enabled yet. You can try the guest screen here.','play-cue-status'));
+  const actions=text('div','','play-dialog-actions');
+  actions.append(button('Preview guest screen',()=>previewCuePlay(returnTo)),button('Back',returnTo,'play-return'));dialog.append(actions);
+ }
+ function previewCuePlay(returnTo){
+  const sample=state||E.reduce(E.reduce(E.create({game:'poker',mode:'real',names:['Guest player','Other player'],seed:42}),{type:'ready'}),{type:'shot',potted:[1],made:true});
+  openDialog('Cue Play · Guest preview',true);dialog.classList.add('play-cue-dialog');
+  dialog.append(text('p',(state?'Current game':'Sample game')+' · '+E.games[sample.game].name),text('p','This is a read-only preview. No invite is sent and your game stays unchanged.','play-cue-status'));
+  const picker=text('label','Player seat ','play-cue-seat'),select=text('select','');
+  const eligible=sample.players.map((p,i)=>({p,i})).filter(row=>row.i!==hostSeat);
+  for(const {p,i} of eligible){const option=text('option',p.name);option.value=i;select.append(option);}
+  picker.append(select);dialog.append(picker);
+  const seatView=text('section','','play-cue-seat-view'),reveal=button('Show private view',()=>paint(true));
+  function paint(visible=false){
+   const index=Number(select.value),p=eligible.find(row=>row.i===index)?.p;
+   seatView.replaceChildren();
+   if(!p){seatView.append(text('p','There is no guest seat in this game.'));return;}
+   seatView.append(text('h3','Your seat · '+p.name),text('p',(sample.players[sample.active]?.name||'Player')+' is up'));
+   if(!visible){seatView.append(reveal);return;}
+   const details=[];
+   if(['poker','blackjack'].includes(sample.game))details.push('Hand · '+((p.hand||[]).map(E.cardLabel).join('  ')||'No cards yet'));
+   if(sample.game==='poker'&&sample.active===index&&sample.phase==='choose')details.push('Choices · '+sample.pending.map(E.cardLabel).join(' or '));
+   if(['kelly','bounty'].includes(sample.game))details.push('Your target · '+p.target);
+   if(sample.game==='saboteur')details.push('Your role · '+(index===sample.saboteur?'Saboteur':'Crew'));
+   if(sample.game==='battleship')details.push('Your fleet · '+p.fleet.map(cell=>String.fromCharCode(65+Math.floor(cell/3))+(cell%3+1)).join(', '));
+   if(sample.game==='blackjack')details.push('Your total · '+C.total(p.hand));
+   for(const value of details)seatView.append(text('p',value));
+   if(!details.length)seatView.append(text('p','This game has no private information for this seat.'));
+   seatView.append(button('Hide private view',()=>paint()));
+  }
+  select.onchange=()=>paint();dialog.append(seatView);paint();
+  const actions=text('div','','play-dialog-actions');actions.append(button('Back to Cue Play',()=>openCuePlay(returnTo),'play-return'));dialog.append(actions);
+ }
+ root.querySelector('.play-footer nav').append(cuePlayButton(),tournamentLink());
  root.querySelector('.play-footer').append(updatesButton());
  function backToTable(){N.stop();setup();}
  function dismiss(label='Back to table'){const row=text('div','','play-dialog-actions');row.append(button(label,label==='Back to table'?backToTable:closeDialog,'play-return'));dialog.append(row);}
@@ -147,7 +194,7 @@ function init(){
   P.groups.forEach(family=>{const card=text('section','','play-home-family play-home-'+family.id);card.setAttribute('aria-label',family.name);const art=text('span','','play-family-art');art.setAttribute('aria-hidden','true');art.innerHTML=P.familyArt(family.id);const heading=text('h2');heading.append(button(family.name,()=>setup(null,family.id),'play-family-open'));const choices=text('div','','play-home-choices');featured[family.id].forEach(id=>{const b=button(E.games[id].name,()=>setup(id));b.dataset.game=id;choices.append(b);});choices.append(button('Explore all 5',()=>setup(null,family.id),'play-family-more'));card.append(art,heading,choices);scene.append(card);});
   dialog.append(scene);
   const decorate=(node,icon)=>{if(node.nodeType===1){const art=text('span','','play-ui-icon');art.setAttribute('aria-hidden','true');art.innerHTML=P.uiIcon(icon);node.prepend(art);}return node;};
-  const foot=text('footer','','play-home-footer');foot.append(decorate(button('All 20 games',()=>setup(null,'all'),'play-home-all'),'games'),decorate(tournamentLink(),'trophy'));if(!window.BilliardsLocalSession?.active)foot.append(decorate(window.BilliardsLocalSession.button(),'people'));foot.append(decorate(button('Shot Clock',()=>openClock('home'),'play-home-clock'),'clock'));
+  const foot=text('footer','','play-home-footer');foot.append(decorate(button('All 20 games',()=>setup(null,'all'),'play-home-all'),'games'),decorate(tournamentLink(),'trophy'));foot.append(cuePlayButton(playHome));foot.append(decorate(button('Shot Clock',()=>openClock('home'),'play-home-clock'),'clock'));
   const resume=button('Resume game',closeDialog,'play-resume');resume.id='playResume';resume.disabled=!state;foot.append(decorate(resume,'resume'),decorate(updatesButton(),'updates'));dialog.append(foot);sizeBoard(scene,()=>{
    scene.style.setProperty('--play-scene-height',scene.clientHeight+'px');
    // Keep the photograph large while reserving clear areas for the surrounding controls.
@@ -176,7 +223,7 @@ function init(){
    const tiles=new Map();
    function preview(id){catalogChoice=id;const g=E.games[id],family=P.group(id);hero.style.setProperty('--family',family.color);heroArt.innerHTML=P.gameArt(id);eyebrow.textContent=family.name;title.textContent=g.name;pitch.textContent=g.tag+' '+g.rules.split('. ')[0]+'.';tags.replaceChildren(text('span',`${g.min===g.max?g.min:g.min+'–'+g.max} player${g.max===1?'':'s'}`),text('span','Our house rules'));for(const [key,b] of tiles){b.classList.toggle('selected',key===id);b.setAttribute('aria-pressed',String(key===id));}}
    P.groups.filter(family=>groupId==='all'||family.id===groupId).forEach((family,col)=>{const column=text('section','','play-game-family play-game-family--'+family.id);column.style.setProperty('--family',family.color);column.append(text('h3',family.name));family.games.forEach((id,row)=>{const {card,tile:b}=makeGameCard(id,col*5+row+1);b.onfocus=()=>preview(id);column.append(card);tiles.set(id,b);});grid.append(column);});
-   right.append(grid);if(state){const saved=text('div','','play-saved-actions');const resume=button('Resume game',closeDialog,'play-resume');resume.id='playResume';const clear=button('Clear saved game',confirmClear,'play-clear-game');clear.id='playClearSaved';saved.append(clear,resume);const savedMenu=text('details','','play-saved-menu');savedMenu.append(text('summary','Saved game'),saved);catalogHeading.append(savedMenu);}layout.append(hero,right);dialog.append(layout);preview(tiles.has(catalogChoice)?catalogChoice:tiles.keys().next().value);{const nav=text('div','','play-catalog-nav');if(!window.BilliardsLocalSession?.active)nav.append(window.BilliardsLocalSession.button());nav.append(tournamentLink(),button('Shot Clock',()=>openClock('catalog')),updatesButton());dialog.append(nav);}dialog.scrollTop=0;return;
+   right.append(grid);if(state){const saved=text('div','','play-saved-actions');const resume=button('Resume game',closeDialog,'play-resume');resume.id='playResume';const clear=button('Clear saved game',confirmClear,'play-clear-game');clear.id='playClearSaved';saved.append(clear,resume);const savedMenu=text('details','','play-saved-menu');savedMenu.append(text('summary','Saved game'),saved);catalogHeading.append(savedMenu);}layout.append(hero,right);dialog.append(layout);preview(tiles.has(catalogChoice)?catalogChoice:tiles.keys().next().value);{const nav=text('div','','play-catalog-nav');nav.append(cuePlayButton(()=>setup(null,'all')));nav.append(tournamentLink(),button('Shot Clock',()=>openClock('catalog')),updatesButton());dialog.append(nav);}dialog.scrollTop=0;return;
   }
   const g=E.games[game];catalogChoice=game;openDialog(g.name);dialog.className='play-setup-dialog';dialog.dataset.game=game;dialog.style.setProperty('--family',P.group(game)?.color||'#d3b68b');
   const scene=text('div','','play-setup-scene');scene.setAttribute('aria-hidden','true');

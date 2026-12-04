@@ -109,3 +109,14 @@ body:not(.play-mode) .play-return{display:inline-block;background:#67dbe8;color:
 /* Keep updates at the right edge of Play, outside the experience chooser. */
 #playRoot .play-updates,#playDialog .play-updates{margin-inline-start:auto;flex:0 0 auto;min-height:44px;white-space:nowrap}
 @media(max-width:600px){#playRoot .play-footer .play-updates{margin-inline-start:auto}}
+
+/* Cue Play occupies the existing Local Share slot. */
+#playRoot .play-cue-play{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+#playRoot .play-cue-badge{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;flex:none}
+#playRoot .play-cue-badge [data-cue-chat-mark]{transform:scale(.89)}
+#playDialog.play-cue-dialog{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+#playDialog .play-cue-status{color:#d3e2df}
+#playDialog .play-cue-seat{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#playDialog .play-cue-seat select{min-height:38px}
+#playDialog .play-cue-seat-view{margin:10px 0;padding:10px;border:1px solid #70958677;border-radius:8px}
+#playDialog .play-cue-seat-view h3{margin:0}

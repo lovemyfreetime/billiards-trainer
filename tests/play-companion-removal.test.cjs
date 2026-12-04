@@ -9,7 +9,8 @@ test('the public Companion URL only forwards to the original Play home',()=>{
   assert.doesNotMatch(read(name),/play-home-companion|play-companion-link|companionLink\(|companion\.html|companion-trainer\.js|Companion Play/i,name);
  }
  assert.match(read('play-mode.js'),/All 20 games/);
- assert.match(read('play-mode.js'),/BilliardsLocalSession\.button\(/);
+ assert.match(read('play-mode.js'),/\.play-footer nav'\)\.append\(cuePlayButton\(/);
+ assert.match(read('play-mode.js'),/BilliardsLocalSession\.open\(/);
 });
 test('the installed-content inventory excludes Companion code, assets and narration',()=>{
  const excluded=/^(?:play-audio\/companion\/|companion[^/]*\.(?:js|css|webmanifest)$|icons\/companion-shot-paths\.svg$)/;
