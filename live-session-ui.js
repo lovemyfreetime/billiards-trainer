@@ -10,22 +10,58 @@ function qr(url){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(code.isDark(y,x))ctx.fillRect((x+pad)*6,(y+pad)*6,6,6);
  return c;
 }
-function panel(title){
+let dockId=0;
+function panel(title,{dock}={}){
  const d=node('dialog','','live-session-panel'),h=node('h2',title),body=node('div','','live-session-body'),foot=node('footer','','live-session-footer'),actions=node('div','','live-footer-actions'),done=button('Back to table',()=>d.close());
  h.tabIndex=-1;h.autofocus=true;
  d.setAttribute('aria-label',title);d.dataset.ownWindowControls='';foot.append(actions,done);d.append(h,body,foot);document.body.append(d);
- if(title==='Cue Play'){
-  d.classList.add('cue-play-panel');let outside=false;
-  const backdrop=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);};
-  d.addEventListener('pointerdown',e=>{outside=backdrop(e);});
-  d.addEventListener('click',e=>{if(outside&&backdrop(e))d.close();outside=false;});
+ if(!dock)return {d,body,actions,open(){if(!d.open)d.showModal();}};
+ d.classList.add('cue-play-panel','cue-play-dock');d.dataset.cueDock=dock;d.id='cuePlayDock'+(++dockId);
+ let anchor,startedOutside=false;
+ const isOpen=()=>d.open&&d.isConnected;
+ const heading=node('div','','cue-play-dock-heading');
+ if(dock==='play'){
+  done.textContent='Close';done.setAttribute('aria-label','Close Cue Play');
  }
- return {d,body,actions,open(){if(!d.open)d.showModal();}};
+ heading.append(h,done);d.prepend(heading);
+ const tableClear=()=>{if(dock==='trainer')document.documentElement.style.removeProperty('--cue-play-content-bottom');};
+ function place(){
+  if(!isOpen()||dock!=='trainer')return;
+  const r=anchor?.getBoundingClientRect(),width=d.offsetWidth;
+  const left=r?.left>width+12?r.left-width-7:Math.max(8,Math.min(innerWidth-width-8,(r?.right||innerWidth-8)-width));
+  const top=Math.round(r?.height?r.bottom+5:52);
+  const tableBottom=document.getElementById('stageWrap')?.getBoundingClientRect().bottom;
+  const room=tableBottom?Math.max(78,Math.min(218,tableBottom-top-65)):180;
+  d.style.setProperty('--cue-play-dock-left',Math.round(left)+'px');
+  d.style.setProperty('--cue-play-dock-top',top+'px');
+  d.style.setProperty('--cue-play-dock-room',Math.floor(room)+'px');
+  document.documentElement.style.setProperty('--cue-play-content-bottom',Math.ceil(d.getBoundingClientRect().bottom+4)+'px');
+ }
+ const resize=new ResizeObserver(place);resize.observe(d);
+ addEventListener('resize',place);root.visualViewport?.addEventListener('resize',place);
+ const outside=e=>isOpen()&&!d.contains(e.target)&&!anchor?.contains(e.target);
+ document.addEventListener('pointerdown',e=>{startedOutside=outside(e);},true);
+ document.addEventListener('click',e=>{if(startedOutside&&outside(e))d.close();startedOutside=false;},true);
+ document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!isOpen())return;
+  e.preventDefault();e.stopPropagation();d.close();anchor?.focus({preventScroll:true});
+ },true);
+ d.addEventListener('close',()=>{if(d.open)return;tableClear();anchor?.setAttribute('aria-expanded','false');});
+ return {d,body,actions,open({trigger,container}={}){
+  if(isOpen())return;
+  if(d.open)d.close();
+  anchor=trigger||document.getElementById('trainerLiveTogether');
+  const target=container?.isConnected?container:document.body;
+  d.toggleAttribute('data-cue-nested',target!==document.body);
+  if(d.parentElement!==target)target.append(d);
+  if(anchor){anchor.setAttribute('aria-expanded','true');anchor.setAttribute('aria-controls',d.id);}
+  d.show();place();requestAnimationFrame(place);h.focus({preventScroll:true});
+ }};
 }
 function cuePlayInviteEntry(play=false){
- const form=node('form','',play?'play-cue-invite-entry':'cue-play-join'),label=node('label','Invitation link '),field=node('input'),status=node('p');
+ const form=node('form','','cue-play-join'+(play?' play-cue-invite-entry':'')),label=node('label','Invitation link '),field=node('input'),status=node('p');
  const guide=node('div','','cue-play-invite-guide');
- guide.append(node('h3','Join a game'),node('p','Tap the invite your host sent you or scan their QR code. You can also paste the invite below.'));
+ guide.append(node('h3','Join a game'),node('p','Open your host’s link, scan their QR code, or paste the invite.'));
  const host=node('p','Hosting? Open your private Cue Play tester link in this browser.');
  field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);
  status.setAttribute('role','alert');const join=button('Open Invite',()=>{});join.type='submit';

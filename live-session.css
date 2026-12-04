@@ -72,3 +72,48 @@ body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{dis
 .live-session-panel .live-share-box input{box-sizing:border-box;width:100%}
 body.trainer-workspace #workspaceTopActions #trainerLiveTogether{display:grid;place-items:center;overflow:hidden}
 body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-only>[data-cue-chat-mark]{display:block;margin:0;pointer-events:none}
+
+/* Cue Play is a compact dock, not a full-screen modal. */
+.live-session-panel.cue-play-dock[open]{
+ position:fixed;z-index:85;inset:auto;margin:0;padding:8px 9px;
+ border-radius:11px;box-shadow:0 7px 22px #0007;animation:cue-dock-open .14s ease-out;
+}
+.live-session-panel.cue-play-dock::backdrop{background:transparent}
+.cue-play-dock-heading{display:flex;flex:none;gap:8px;align-items:center;justify-content:space-between}
+.cue-play-dock-heading h2{margin:0;font-size:16px}
+.cue-play-dock .cue-play-dock-heading>button{min-height:29px;padding:2px 7px;font-size:12px;white-space:nowrap}
+.cue-play-dock .live-session-footer:has(.live-footer-actions:empty){display:none}
+.cue-play-dock .live-session-body{margin:4px 0 0;padding:0 1px 2px 0;gap:4px}
+.cue-play-dock .live-session-body>p,.cue-play-dock p{margin:0;line-height:1.3}
+.cue-play-dock .cue-play-join{gap:4px 6px}
+.cue-play-dock .cue-play-join input{box-sizing:border-box;width:100%;min-height:29px;font:inherit}
+.cue-play-dock .cue-play-join button{min-height:31px;padding:3px 8px;font-size:12px}
+.cue-play-dock .cue-play-invite-guide h3{margin:0 0 2px}
+.live-session-panel.cue-play-dock[data-cue-dock=trainer][open]{
+ inset:var(--cue-play-dock-top,54px) auto auto var(--cue-play-dock-left,8px);
+ width:min(clamp(228px,20dvw,420px),calc(100dvw - 16px));
+ max-height:var(--cue-play-dock-room,180px);font:13px/1.3 system-ui,sans-serif;
+}
+/* Leave the cloth and cushions clear. Reserve only the header clearance
+   needed by this dock and restore the usual canvas bounds on close. */
+body.trainer-workspace.phone-focus:not(.zen-mode):not(.projector):has(.cue-play-dock[data-cue-dock=trainer][open]) #stageWrap{
+ top:max(calc(var(--workspace-top) + var(--workspace-score-height,0px) + env(safe-area-inset-top)),var(--trainer-flight-bottom,0px),var(--cue-play-content-bottom,0px))!important;
+}
+.live-session-panel.cue-play-dock[data-cue-dock=play][open]{
+ inset:max(8dvh,env(safe-area-inset-top)) max(1dvw,env(safe-area-inset-right)) auto auto;
+ width:min(max(36dvw,290px),calc(100dvw - 16px));height:max(31dvh,168px);max-height:calc(100dvh - 30px);
+ padding:clamp(9px,1dvw,20px);gap:5px;border-color:#b4c5b77a;color:#f4fbf5;
+ background:linear-gradient(150deg,#27453ef9,#10231ff8);border-radius:clamp(12px,1.3dvw,24px);
+}
+.live-session-panel.cue-play-dock[data-cue-dock=play][data-cue-nested][open]{
+ position:absolute;inset:8% 1% auto auto;width:min(max(36%,290px),calc(100% - 16px));
+ height:max(31%,168px);max-width:100%;max-height:90%;
+}
+.cue-play-dock[data-cue-dock=play] .live-session-body{flex:1}
+.cue-play-dock[data-cue-dock=play] .live-session-body{align-content:start}
+#playRoot #playDialog .cue-play-dock .cue-play-dock-heading h2{font-size:17px;margin:0}
+#playRoot #playDialog .cue-play-dock .cue-play-join label{display:grid;margin:0;font-size:13px}
+#playRoot #playDialog .cue-play-dock .cue-play-join input{padding:3px 8px;min-height:32px}
+#playRoot #playDialog .cue-play-dock button{min-height:32px;padding:4px 9px}
+@keyframes cue-dock-open{from{opacity:.65;translate:0 -4px}to{opacity:1;translate:0}}
+@media(prefers-reduced-motion:reduce){.live-session-panel.cue-play-dock[open]{animation:none}}

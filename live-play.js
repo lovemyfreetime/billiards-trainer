@@ -102,9 +102,9 @@ async function make(seat,name,continued){
  }catch{ui.body.append(U.node('p','Could not create the invitation. Try again.'));}
  finally{creating.delete(seat);refresh();}
 }
-function open(){
- if(!ui)ui=root.BilliardsLiveUI.panel(together()?'Cue Play':'Invite to Billiards Play');
- refresh();ui.open();
+function open(panelOptions){
+ if(!ui)ui=root.BilliardsLiveUI.panel(together()?'Cue Play':'Invite to Billiards Play',{dock:'play'});
+ refresh();ui.open(panelOptions);
 }
 return {view,actions,action,mount,publish,end,open};
 });

@@ -75,8 +75,9 @@ function init(){
  function transact(event,before){return inputs.dispatch({type:'engine',event,before});}
  function undo(){if(bridge.busy()||!history.length)return;const previous=history.pop();state=previous.state;inputRevision++;state.mode='real';selected.clear();closeDialog();paused=false;stopSpeech();save();render();}
  function openDialog(title,privateView=false){closeDialog();returnFocus=document.activeElement;privacy=privateView;dialog.className='';dialog.removeAttribute('aria-label');dialog.setAttribute('aria-labelledby','playDialogTitle');dialog.replaceChildren(text('h2',title));dialog.firstChild.id='playDialogTitle';dialog.showModal();return dialog;}
- function closeDialog(){pageSizer?.disconnect();pageSizer=null;N.stop();privacy=false;if(dialog.open)dialog.close();dialog.replaceChildren();}
- dialog.addEventListener('close',()=>{if(dialog.open)return;privacy=false;dialog.replaceChildren();returnFocus?.focus?.({preventScroll:true});});
+ function closeCueDock(){dialog.querySelector('.cue-play-dock[open]')?.close();}
+ function closeDialog(){pageSizer?.disconnect();pageSizer=null;N.stop();privacy=false;closeCueDock();if(dialog.open)dialog.close();dialog.replaceChildren();}
+ dialog.addEventListener('close',()=>{if(dialog.open)return;privacy=false;closeCueDock();dialog.replaceChildren();returnFocus?.focus?.({preventScroll:true});});
  dialog.addEventListener('cancel',()=>{privacy=false;});
  // Native fullscreen joins the browser top layer after the initial game dialog.
  // Reopen the same dialog above it, preserving its selection and private content.
@@ -88,25 +89,30 @@ function init(){
  document.addEventListener('billiards-audio-error',e=>{$('playNotice').textContent=e.detail;});
  function updatesButton(){if(!window.BilliardsAppUpdates?.supported||window.BilliardsLocalSession?.active)return document.createDocumentFragment();return button('Check for updates',()=>window.BilliardsAppUpdates.check(),'play-updates');}
  function tournamentLink(){const a=text('a','Tournament Play','play-tournament-link');a.href='./tournament.html';return a;}
- function cuePlayButton(returnTo=closeDialog){
-  const b=button('Cue Play',()=>openCuePlay(returnTo),'play-cue-play');
-  b.dataset.cuePlayLaunch='';
+ function cuePlayButton(){
+  const b=button('Cue Play',()=>openCuePlay(b),'play-cue-play');
+  b.dataset.cuePlayLaunch='';b.setAttribute('aria-expanded','false');
   if(window.BilliardsCueArtwork){
    const mark=text('span','','play-cue-badge');mark.setAttribute('aria-hidden','true');mark.innerHTML=window.BilliardsCueArtwork();b.prepend(mark);
   }
   return b;
  }
- function openCuePlay(returnTo){
+ let cueDock;
+ function openCuePlay(trigger){
   if(bridge.busy())return;
-  if(window.BilliardsTogetherPlay?.enabled()&&!window.BilliardsLocalSession?.active){window.BilliardsLivePlay.open();return;}
-  openDialog('Cue Play');dialog.classList.add('play-cue-dialog');
+  const opened=document.querySelector('.cue-play-dock[data-cue-dock="play"][open]');
+  if(opened){opened.close();return;}
+  const options={trigger,container:dialog.open?dialog:null};
+  if(window.BilliardsTogetherPlay?.enabled()&&!window.BilliardsLocalSession?.active){window.BilliardsLivePlay.open(options);return;}
+  cueDock||=window.BilliardsLiveUI?.panel('Cue Play',{dock:'play'});
+  if(!cueDock)return;
+  cueDock.body.replaceChildren();
   if(window.BilliardsLocalSession?.active){
-   dialog.append(text('p','Share with players on your local network.'),button('Share nearby',()=>{closeDialog();window.BilliardsLocalSession.open();}));
+   cueDock.body.append(button('Share nearby',()=>{cueDock.d.close();window.BilliardsLocalSession.open();}));
   }
   const form=window.BilliardsLiveUI?.cuePlayInviteEntry(true);
-  if(form)dialog.append(form);
-  const actions=text('div','','play-dialog-actions');
-  actions.append(button('Back',returnTo,'play-return'));dialog.append(actions);
+  if(form)cueDock.body.append(form);
+  cueDock.open(options);
  }
  root.querySelector('.play-footer nav').append(cuePlayButton(),tournamentLink());
  root.querySelector('.play-footer').append(updatesButton());

@@ -107,8 +107,13 @@ async function main(){
    await btn(p,mode==='match'?'Play with Friends':'Start a Lesson').click();
    if(!process.env.CUE_PLAY_COMPARE_VERSION){
     assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'Cue Play taps do not request fullscreen');
-    assert.deepEqual(await p.locator('#stageWrap').boundingBox(),before,'Cue Play opens without resizing the Trainer');
-    assert.equal(await p.locator('.cue-play-panel').evaluate(e=>getComputedStyle(e,'::backdrop').backgroundColor),'rgba(6, 17, 22, 0.125)');
+    await p.waitForFunction(()=>{
+     const panel=document.querySelector('.cue-play-dock[open]'),table=document.getElementById('stageWrap');
+     return panel&&panel.getBoundingClientRect().bottom<=table.getBoundingClientRect().top+1;
+    });
+    const after=await p.locator('#stageWrap').boundingBox();
+    assert.equal(after.x,before.x,'Cue Play never shifts the table sideways');
+    assert.equal(await p.locator('.cue-play-panel').evaluate(e=>e.matches(':modal')),false,'Cue Play adds no modal backdrop');
     assert.equal(await p.locator('#appViewHint').isVisible(),false,'the unrelated fullscreen hint stays out of Cue Play');
    }
    if(mode==='match'){
@@ -128,10 +133,12 @@ async function main(){
    await btn(p,'Show QR').click();
    const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
    assert(await canvas.isVisible());
-   const dock=p.locator('.live-session-footer');
-   assert(await dock.locator('button').last().isVisible());
-   const bounds=await dock.boundingBox(),height=await p.evaluate(()=>visualViewport.height);
-   assert(bounds.y>=0&&bounds.y+bounds.height<=height+2,'action footer stays inside the viewport while QR is shown');
+   const close=p.locator('.cue-play-dock[open] .cue-play-dock-heading button');
+   assert(await close.isVisible());
+   const bounds=await close.boundingBox(),height=await p.evaluate(()=>visualViewport.height);
+   assert(bounds.y>=0&&bounds.y+bounds.height<=height+2,'close control stays inside the viewport while QR is shown');
+   const footer=p.locator('.cue-play-dock[open] .live-session-footer').filter({visible:true});
+   if(await footer.count()){const r=await footer.boundingBox();assert(r.y+r.height<=height+2,'visible game actions stay in reach');}
    const code=process.env.BILLIARDS_QR_TEST_DECODER;
    if(code){await p.addScriptTag({path:code});const decoded=await canvas.evaluate(c=>window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data);assert.equal(decoded,url);}
    return url;
@@ -141,6 +148,37 @@ async function main(){
    await btn(p,what).click();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_DOCK_ONLY==='1'){
+   for(const viewport of [{width:844,height:390},{width:2048,height:1280}]){
+    const ctx=await browser.newContext({viewport,isMobile:viewport.width<900,hasTouch:viewport.width<900,serviceWorkers:'block'});
+    const p=await ctx.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.message));
+    await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+    await p.locator('#startFullRack').evaluate(e=>e.click());
+    const tableBounds=()=>p.evaluate(()=>document.getElementById('stageWrap').getBoundingClientRect().toJSON());
+    for(const three of [false,true]){
+     if(three){await p.locator('#table3DToggle').evaluate(e=>e.click());await p.waitForFunction(()=>window.Billiards3D?.active);}
+     const before=await tableBounds();
+     await p.evaluate(()=>document.getElementById('trainerLiveTogether').click());
+     await p.waitForFunction(()=>{
+      const dock=document.querySelector('.cue-play-dock[open]');
+      return dock&&dock.getBoundingClientRect().bottom<=document.getElementById('stageWrap').getBoundingClientRect().top+1;
+     });
+     const {extent,anchor}=await p.evaluate(()=>({extent:document.querySelector('.cue-play-dock[open]').getBoundingClientRect().toJSON(),anchor:document.getElementById('trainerLiveTogether').getBoundingClientRect().toJSON()})),after=await tableBounds();
+     const vw=await p.evaluate(()=>document.documentElement.clientWidth);
+     assert(extent.x+extent.width<=anchor.x+2||anchor.x<extent.width+12,'dock sits left of Cue Play when there is room');
+     assert(extent.width<=Math.max(235,vw*.211)&&extent.height<=218,'dock stays compact');
+     assert(after.height>=55,`there is still usable table space while the dock is open: ${JSON.stringify({before,after,three})}`);
+     assert.equal(await p.evaluate(()=>document.querySelector('.cue-play-dock[open]').matches(':modal')),false);
+     await p.evaluate(()=>document.querySelector('.cue-play-dock[open] .cue-play-dock-heading button').click());
+     await p.waitForFunction(()=>!document.querySelector('.cue-play-dock[open]'));
+     const restored=await tableBounds();assert.deepEqual(restored,before,'closing restores the original table bounds');
+    }
+    await ctx.close();
+   }
+   assert.deepEqual(errors,[]);
+   console.log('PASS: public 2D and 3D Trainer docks on phone and at 2048×1280, clear of the table, with original bounds restored on close.');
+   return;
+  }
   if(process.env.CUE_PLAY_ONBOARDING_ONLY==='1'){
    for(const size of [{width:844,height:390},{width:1366,height:768}]){
     const ctx=await browser.newContext({viewport:size,isMobile:size.width<900,hasTouch:size.width<900,serviceWorkers:'block'});
@@ -184,12 +222,13 @@ async function main(){
     const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];
    }));
    const during=await layouts(),popup=h.locator('.cue-play-panel[open]'),rect=await popup.boundingBox();
-   assert(rect.width<=391&&rect.height<=341,'compact invite has a bounded footprint');
+   const vw=await h.evaluate(()=>document.documentElement.clientWidth);
+   assert(rect.width<=Math.max(235,vw*.211)&&rect.height<=218,`compact landscape invite has a bounded footprint: ${JSON.stringify({rect,vw})}`);
    const original=await h.getByLabel('Private invite link').inputValue();
    await h.mouse.click(Math.max(2,rect.x-10),rect.y+rect.height/2);await popup.waitFor({state:'hidden'});
-   assert.deepEqual(await layouts(),during,'minimizing the invite does not move the table or sliders');
    await btn(h,'Open Cue Play').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'tap outside did not end the room');
-   console.log('PASS: 844×390 compact invite, outside-tap minimize and reopen, no fullscreen or table/control movement.');
+   assert.deepEqual(await layouts(),during,'reopening the invite keeps the same compact table bounds');
+   console.log('PASS: 844×390 compact invite, outside-tap minimize and reopen, no fullscreen or sideways shifts.');
    return;
   }
   if(process.env.BTG_DIRECT_ONLY!=='1'){
@@ -228,6 +267,7 @@ async function main(){
   await Promise.all(survivors.map(p=>seq(p,'elect')));
   for(const p of survivors)assert.deepEqual((await session(p)).confirmed,finished);
   console.log('PASS: unexpected coordinator loss triggers an election with the remaining three devices and preserves the confirmed state.');
+  await Promise.all(survivors.map(p=>p.context().close()));
 
   const teacher=await device(5),student=await device(6),lesson=await start(teacher,'lesson');
   await join(student,lesson,'Join Lesson');await phase(teacher,'playing');await phase(student,'playing');
@@ -242,11 +282,13 @@ async function main(){
   assert.equal(await student.evaluate(async()=>(await BilliardsTogether.identity()).id),studentSeat);
   assert.deepEqual((await session(student)).confirmed,beforeReload,'the same tab automatically restores the lesson and confirmed table');
   await teacher.locator('#table3DToggle').evaluate(e=>e.click());
+  await teacher.waitForFunction(()=>window.Billiards3D?.active);
   const take=await activeBar(teacher).getByRole('button',{name:'Take Control',exact:true}).boundingBox();
   assert(take.height<=29&&take.width<100,'Take Control is a small toolbar button');
   await activeBar(teacher).getByRole('button',{name:'Take Control',exact:true}).click();
   await student.waitForFunction(()=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')).list.filter(x=>JSON.parse(x.proposal.m).op.type==='control').length===2);
   console.log('PASS: lesson starts on accept, same-seat reconnect restores it after reload, and instructor passes and takes back control.');
+  await Promise.all([teacher,student].map(p=>p.context().close()));
   let s=E.create({game:'poker',names:['Guest','Host'],mode:'real',seed:42});
   s=E.reduce(s,{type:'ready'});s=E.reduce(s,{type:'shot',potted:[1],made:true});
   const play=await device(7,{version:2,state:s,history:[]}),player=await device(8);

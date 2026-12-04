@@ -161,9 +161,12 @@ async function open(args){
  finally{preparing=false;}
 }
 function addLaunch(target,open){
- const launch=U.button('Cue Play',open);launch.id='trainerLiveTogether';
+ const launch=U.button('Cue Play',()=>{
+  const opened=document.querySelector('.cue-play-dock[data-cue-dock="trainer"][open]');
+  if(opened)opened.close();else open();
+ });launch.id='trainerLiveTogether';
  launch.dataset.cuePlayLaunch='';
- launch.setAttribute('aria-label','Open Cue Play');launch.className='trainer-live-launch';target.append(launch);
+ launch.setAttribute('aria-label','Open Cue Play');launch.setAttribute('aria-expanded','false');launch.className='trainer-live-launch';target.append(launch);
  const place=()=>{if(root.BilliardsCueArtwork){launch.innerHTML=root.BilliardsCueArtwork();launch.classList.add('cue-play-icon-only');}launch.title='Cue Play';document.getElementById('workspaceTopActions')?.prepend(launch);};
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',place,{once:true});else place();
 }
@@ -171,13 +174,13 @@ function mountGuest(target){
  if(!target||enabled()||document.querySelector('.trainer-live-launch'))return;
  let guest;
  addLaunch(target,()=>{
-  if(!guest){guest=U.panel('Cue Play');guest.body.append(U.cuePlayInviteEntry());}
+  if(!guest){guest=U.panel('Cue Play',{dock:'trainer'});guest.body.append(U.cuePlayInviteEntry());}
   guest.open();
  });
 }
 function mount(adapter,target){
  if(!target||!enabled())return;
- bridge=adapter;dialog=U.panel('Cue Play');
+ bridge=adapter;dialog=U.panel('Cue Play',{dock:'trainer'});
  S?.mount({takeControl(turn){const cp=bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},reconnect:()=>reconnect(true)});
  addLaunch(target,home);
  const shareTimer=setInterval(()=>{
