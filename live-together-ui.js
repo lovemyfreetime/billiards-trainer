@@ -13,11 +13,11 @@ const enabled=()=>!!N?.enabled();
 const label=k=>k==='lesson'?'Lesson':'Match';
 const input=(text,value)=>{const group=U.node('label',text),field=U.node('input');field.maxLength=28;field.value=value;group.append(field);return {group,field};};
 function url(token){return C.inviteURL(token,new URL('./',location.href),root.BILLIARDS_TOGETHER_CONFIG?.firebase?.pilot);}
-function shareBox(token,mode,continued=false,game=''){
+function shareBox(token,mode,continued=false,game='',showLink=false){
  const href=url(token),words=C.uiText(mode,continued,game),box=U.node('section','','live-share-box'),actions=U.node('div','','live-share-actions');
  const display=U.node('div','','live-qr-display'),link=U.node('input'),hint=U.node('p','','live-invite-hint');
  link.type='url';link.readOnly=true;link.value=href;link.setAttribute('aria-label','Private invite link');
- display.hidden=true;link.hidden=true;
+ display.hidden=true;link.hidden=!showLink;
  const show=U.button('Show QR',()=>{display.hidden=!display.hidden;if(!display.hidden&&!display.firstChild)display.append(U.qr(href));show.textContent=display.hidden?'Show QR':'Hide QR';});
  const copy=async()=>{try{await navigator.clipboard.writeText(words.text+'\n'+href);hint.textContent='Invite copied.';}catch{link.hidden=false;link.select();hint.textContent='Select and copy this invite link.';}};
  const share=U.button('Share Invite',async()=>{if(navigator.share){try{await navigator.share({text:words.text,url:href});return;}catch(e){if(e.name==='AbortError')return;}}await copy();});
@@ -29,6 +29,21 @@ function shareBox(token,mode,continued=false,game=''){
   hint.textContent=blocked?'Connecting to Cue Play…':s==='relay'||s==='direct'?'Player connected.':'Invite ready.';
  };
  return {box,paint};
+}
+function trainerPanel(host){
+ const target=document.getElementById('savedBody');
+ if(!target){const panel=U.panel('Cue Play');return {...panel,close:()=>panel.d.close()};}
+ let region=document.getElementById('trainerCuePlay');
+ if(!region){region=U.node('div');region.id='trainerCuePlay';region.dataset.btgAllow='1';target.prepend(region);}
+ const body=U.node('div','','live-session-body'),actions=U.node('div','','live-footer-actions');
+ const close=()=>root.BilliardsTrainerMenu?.close();
+ const join=U.cuePlayInviteEntry(false,{hostHint:!host,canJoin:()=>!preparing&&(!active||active.state()?.phase==='ended')});
+ region.replaceChildren(body,actions,join,U.button('Back to table',close));
+ function open(){
+  if(root.BilliardsTrainerMenu)root.BilliardsTrainerMenu.reveal('menuCuePlay');
+  else root.addEventListener('billiards:trainer-menu-ready',open,{once:true});
+ }
+ return {body,actions,open,close,inline:true};
 }
 function setStatus(value){status=value;const e=dialog?.body.querySelector('[data-live-note]');if(e)e.textContent=value;}
 function note(){const e=U.node('p',status);e.dataset.liveNote='';e.setAttribute('aria-live','polite');return e;}
@@ -64,16 +79,17 @@ function saved(){
   return {...s,...(s.confirmed||{snapshot:op?.snapshot||JSON.parse(s.genesis.m).snapshot,score:[],phase:op?.type==='end'?'ended':'waiting'}),mode:meta.mode};
  }catch{return null;}
 }
-function home(){
+function home(show=true){
  if(active||preparing){dialog.open();return;}
  view=null;status='';dialog.actions.replaceChildren();
- const body=dialog.body;body.replaceChildren(U.node('p','Start a game, then share the invite so a friend can join.'),U.button('Play with Friends',()=>open({host:true,mode:'match',name:'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
+ const body=dialog.body;body.replaceChildren(U.node('h3','Host a session'),U.node('p','Start a match or lesson, then share its link or QR. Keep this table open while guests join.'),U.button('Play with Friends',()=>open({host:true,mode:'match',name:'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
  const data=saved();
  if(data?.token){
   if(data.phase!=='ended')body.append(U.button('Rejoin '+label(data.mode),()=>open({token:data.token})));
   if(data.snapshot)body.append(U.button('Continue '+label(data.mode),()=>prepare(data.mode,data)));
  }
- body.append(U.button('Join with a Link',()=>{dialog.body.replaceChildren(U.cuePlayInviteEntry());}),note());dialog.open();
+ if(!dialog.inline)body.append(U.button('Join with a Link',()=>{dialog.body.replaceChildren(U.cuePlayInviteEntry(false,{hostHint:false}));}));
+ body.append(note());if(show)dialog.open();
 }
 let paintShare;
 function paint(data){
@@ -85,7 +101,7 @@ function paint(data){
  const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:!data.quorum?'Waiting for players to reconnect':turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot');
  const body=dialog.body,actions=[];
  if(s.phase==='waiting'&&data.leader&&paintShare)paintShare.paint(data.network?.primary||data.network?.backup||data.network?.direct?.length?'waiting':'connecting');
- if(s.phase==='waiting'&&data.leader&&!paintShare){paintShare=shareBox(active.token,s.mode,meta.continued);paintShare.paint(data.network?.primary||data.network?.backup||data.network?.direct?.length?'waiting':'connecting');}
+ if(s.phase==='waiting'&&data.leader&&!paintShare){paintShare=shareBox(active.token,s.mode,meta.continued,'',true);paintShare.paint(data.network?.primary||data.network?.backup||data.network?.direct?.length?'waiting':'connecting');}
  const heading=U.node('div','','cue-play-room-heading');
  heading.append(U.node('h3',s.phase==='waiting'&&data.leader?'Share an Invite':type),U.node('p',line,'live-roster-status'));
  const items=[heading,U.node('p','Your seat · '+mine?.name)];
@@ -119,7 +135,7 @@ function paint(data){
  const leave=U.button(s.phase==='ended'?'Back to solo table':'Leave',async()=>{
   if(busy)return;
   busy=true;leave.disabled=true;forget();
-  try{await active.leave();}finally{active=null;paintShare=null;replaying=false;deferred=null;busy=false;S?.setTrainer(null);dialog.actions.replaceChildren();if(solo){bridge.restore(solo);solo=null;}dialog.d.close();}
+  try{await active.leave();}finally{active=null;paintShare=null;replaying=false;deferred=null;busy=false;S?.setTrainer(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
  if(data.leader&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s);}));
@@ -137,7 +153,8 @@ function paint(data){
 async function open(args){
  if(active||preparing)return;
  preparing=true;editingInvite=false;dialog.actions.replaceChildren();solo=bridge.checkpoint();paintShare=null;view=null;delete dialog.body.dataset.livePaint;
- dialog.body.replaceChildren(...(args.host?[U.node('h3','Share an Invite')]:[]),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',()=>{forget();if(active){active.close();active=null;}preparing=false;dialog.d.close();}));setStatus(args.host?'Preparing your invitation…':'Opening your invitation…');if(!args.quiet)dialog.open();
+ const cancel=()=>{forget();active?.close();active=null;preparing=false;home(false);dialog.close();};
+ dialog.body.replaceChildren(...(args.host?[U.node('h3','Share an Invite')]:[]),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',cancel));setStatus(args.host?'Preparing your invitation…':'Opening your invitation…');if(!args.quiet)dialog.open();
  if(args.token)retain(args.token);
  try{
   active=await M.open({...args,change:paint,status:setStatus,table,aim:bridge.aim,animate(stroke){replaying=!!bridge.shoot(stroke);},
@@ -149,7 +166,7 @@ async function open(args){
     setStatus('');
     dialog.body.replaceChildren(U.node('h3',words.join),U.node('p',meta.name+' invited you to '+(meta.mode==='lesson'?'a billiards lesson.':'a billiards match.')),name.group,
      U.button(words.join,()=>{active?.accept(name.field.value);setStatus('Joining…');}),note(),
-     U.button('Cancel',()=>{forget();active?.close();active=null;dialog.d.close();}));
+     U.button('Cancel',cancel));
    },
    joined(){clearTimeout(waitForInvite);setStatus('Connected.');}
   });
@@ -161,26 +178,21 @@ async function open(args){
  finally{preparing=false;}
 }
 function addLaunch(target,open){
- const launch=U.button('Cue Play',()=>{
-  const opened=document.querySelector('.cue-play-dock[data-cue-dock="trainer"][open]');
-  if(opened)opened.close();else open();
- });launch.id='trainerLiveTogether';
+ const launch=U.button('Cue Play',open);launch.id='trainerLiveTogether';
  launch.dataset.cuePlayLaunch='';
- launch.setAttribute('aria-label','Open Cue Play');launch.setAttribute('aria-expanded','false');launch.className='trainer-live-launch';target.append(launch);
+ launch.setAttribute('aria-label','Open Cue Play');launch.setAttribute('aria-controls','trainerCuePlay');launch.className='trainer-live-launch';target.append(launch);
  const place=()=>{if(root.BilliardsCueArtwork){launch.innerHTML=root.BilliardsCueArtwork();launch.classList.add('cue-play-icon-only');}launch.title='Cue Play';document.getElementById('workspaceTopActions')?.prepend(launch);};
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',place,{once:true});else place();
 }
 function mountGuest(target){
  if(!target||enabled()||document.querySelector('.trainer-live-launch'))return;
- let guest;
- addLaunch(target,()=>{
-  if(!guest){guest=U.panel('Cue Play',{dock:'trainer'});guest.body.append(U.cuePlayInviteEntry());}
-  guest.open();
- });
+ const guest=trainerPanel(false);
+ if(!guest.inline)guest.body.append(U.cuePlayInviteEntry());
+ addLaunch(target,()=>guest.open());
 }
 function mount(adapter,target){
  if(!target||!enabled())return;
- bridge=adapter;dialog=U.panel('Cue Play',{dock:'trainer'});
+ bridge=adapter;dialog=trainerPanel(true);home(false);
  S?.mount({takeControl(turn){const cp=bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},reconnect:()=>reconnect(true)});
  addLaunch(target,home);
  const shareTimer=setInterval(()=>{

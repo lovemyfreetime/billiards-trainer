@@ -27,9 +27,9 @@ async function main(){
    assert(rect.x>page.x+page.width*.53&&rect.x+rect.width<=page.x+page.width+1,`Cue Play is docked inside the upper-right edge: ${JSON.stringify({rect,page})}`);
    assert(rect.y>=page.y&&rect.y<page.y+page.height*.18&&rect.y+rect.height<page.y+page.height,'Cue Play does not cover the whole page');
    assert.equal(await cue.evaluate(e=>e.matches(':modal')),false,'the dock adds no modal backdrop');
-   if(!mobile){assert(rect.width>page.width*.34&&rect.width<page.width*.38);assert(rect.height>page.height*.29&&rect.height<page.height*.33);}
+   if(!mobile){assert(rect.width>page.width*.28&&rect.width<page.width*.32);assert(rect.height<page.height*.28);}
    assert(await cue.getByRole('heading',{name:'Join a game'}).isVisible());
-   assert(await cue.getByText('Hosting? Open your private Cue Play tester link in this browser.').isVisible());
+   assert(await cue.getByText('To host online, open your private Cue Play tester link',{exact:false}).isVisible());
    assert.equal(await cue.getByRole('button',{name:'Play with Friends'}).count(),0);
    assert.equal(await p.getByRole('button',{name:'Preview guest screen',exact:true}).count(),0);
    const field=p.getByLabel('Invitation link');
@@ -50,6 +50,36 @@ async function main(){
    assert(await p.locator('.play-catalog-nav').isVisible(),'closing Cue Play leaves the catalog in place');
    assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),before);
    assert.deepEqual(errors,[]);await ctx.close();
+  }
+  if(process.env.CUE_PLAY_SETUP_SHARES==='1'){
+   const p=await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'});
+   p.setDefaultTimeout(10000);
+   await p.goto(new URL('./play.html?game=ghost',url).href);
+   const seen=new Set(),decoder=process.env.BILLIARDS_QR_TEST_DECODER;
+   let lastLink;
+   for(let i=0;i<20;i++){
+    const game=await p.locator('#playDialog').getAttribute('data-game');seen.add(game);
+    await p.getByRole('button',{name:'Share setup',exact:true}).click();
+    const share=p.getByRole('dialog',{name:'Cue Play',exact:true});
+    assert(await share.getByText('This link opens game setup. It does not join a live session.').isVisible());
+    lastLink=await share.getByLabel('Game setup link').inputValue();
+    assert.equal(new URL(lastLink).searchParams.get('game'),game);
+    assert.equal(new URL(lastLink).hash,'');
+    await share.getByRole('button',{name:'Show game QR',exact:true}).click();
+    const qr=share.getByRole('img',{name:/Scan to open .* setup/});
+    assert(await qr.isVisible());
+    if(decoder){
+     if(!i)await p.addScriptTag({path:decoder});
+     assert.equal(await qr.evaluate(c=>window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data),lastLink);
+    }
+    await share.getByRole('button',{name:'Close Cue Play',exact:true}).click();
+    if(i<19)await p.getByRole('button',{name:'Next game',exact:true}).click();
+   }
+   assert.equal(seen.size,20,'all 20 setup pages expose the same sharing controls');
+   await p.goto(lastLink);
+   assert.equal(await p.locator('#playDialog').getAttribute('data-game'),new URL(lastLink).searchParams.get('game'));
+   console.log('PASS: all 20 game setups have the shared link and QR, and the share link opens the intended setup.');
+   await p.close();
   }
   if(service){
    const p=await browser.newPage({viewport:{width:920,height:500},serviceWorkers:'block'});p.setDefaultTimeout(10000);

@@ -30,7 +30,7 @@ function action(s,seat,actual,available){
  if(actual.type==='vote'&&(!Number.isInteger(actual.index)||actual.index< -1||actual.index>=s.players.length))return null;
  return {type:actual.type,...(['choose','vote'].includes(actual.type)?{index:actual.index}:{})};
 }
-let bridge,ui,now=null,revision=0;
+let bridge,ui,now=null,revision=0,setupShare=null;
 const peers=new Map(),creating=new Set();
 const together=()=>root.BilliardsTogetherPlay?.enabled();
 let pulse;
@@ -63,13 +63,14 @@ function refresh(){
  const {node,button}=root.BilliardsLiveUI,s=state();ui.body.replaceChildren();
  if(!together()&&!root.BilliardsLive?.available()){ui.body.append(node('p','Online invites aren’t enabled in this build.'));return;}
  if(!s){
-  ui.body.append(node('p','Choose a Billiards Play game to invite players to.'));
+  ui.body.append(node('p','Start a Billiards Play game first. Then open Cue Play to send each player their own link or QR.'));
   if(bridge?.chooseGame)ui.body.append(button('Choose a game',()=>{ui.d.close();bridge.chooseGame();}));
-  if(together())ui.body.append(root.BilliardsLiveUI.cuePlayInviteEntry());
+  if(together())ui.body.append(root.BilliardsLiveUI.cuePlayInviteEntry(true,{hostHint:false}));
   return;
  }
  if(!together()&&!root.BilliardsLive.available()){root.BilliardsLiveUI.hostSetup(ui.body);return;}
- ui.body.append(node('p','Choose a player’s seat. That invite shows only that player’s cards or role. You still score the game on this device.'));
+ const seats=s.players.length-(Number.isInteger(s.localHostSeat)?1:0);
+ ui.body.append(node('h3','Invite players'),node('p',seats?'Tap Invite next to a name, then share its link or QR with that player. They get their own view. You record the shots and score here.':'There are no guest seats in this game. Start a game with more players to send live invites.'));
  s.players.forEach((player,seat)=>{
   if(seat===(s.localHostSeat??-1))return;
   const entry=node('div','','live-seat');entry.append(node('strong',player.name));const item=peers.get(seat);
@@ -78,6 +79,8 @@ function refresh(){
   else{entry.append(button('Invite',()=>void make(seat,player.name,false)));if(together()&&s.shots>0)entry.append(button('Invite to continue',()=>void make(seat,player.name,true)));}
   ui.body.append(entry);
  });
+ if(!setupShare||setupShare.game!==s.game)setupShare={game:s.game,box:root.BilliardsLiveUI.gameShare(s.game,E.games[s.game].name)};
+ ui.body.append(setupShare.box);
 }
 async function make(seat,name,continued){
  const U=root.BilliardsLiveUI,L=root.BilliardsLive;

@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const params=new URLSearchParams(location.search),standaloneClock=location.pathname.endsWith('/shot-clock.html'),enabled=params.get('play')==='1'||location.pathname.endsWith('/play.html')||standaloneClock,E=window.BilliardsPlay,C=window.BilliardsCatalog,P=window.BilliardsPlayPresentation;
-function link(mode){const url=new URL(location.href);if((url.pathname.endsWith('/play.html')||url.pathname.endsWith('/shot-clock.html'))&&mode!=='play')url.pathname=url.pathname.slice(0,url.pathname.lastIndexOf('/')+1);url.searchParams.delete('zen');url.searchParams.delete('play');url.searchParams.delete('category');url.searchParams.delete('catalog');if(mode!=='train')url.searchParams.set(mode,'1');return url.toString();}
+function link(mode){const url=new URL(location.href);if((url.pathname.endsWith('/play.html')||url.pathname.endsWith('/shot-clock.html'))&&mode!=='play')url.pathname=url.pathname.slice(0,url.pathname.lastIndexOf('/')+1);for(const key of ['zen','play','category','catalog','game'])url.searchParams.delete(key);if(mode!=='train')url.searchParams.set(mode,'1');return url.toString();}
 function init(){
  if(!enabled)return;
  const bridge=window.billiardsPlayBridge||{busy:()=>false,save:()=>{}},KEY='billiardsPlaySession-v1';let state=null,history=[],privacy=false,paused=false,audio=false,storageError='',selected=new Set(),returnFocus=null,catalogChoice='killer',inputRevision=0,hostSeat=null,familyReturn=P.groups.some(g=>g.id===params.get('category'))?params.get('category'):null;
@@ -98,20 +98,28 @@ function init(){
   return b;
  }
  let cueDock;
- function openCuePlay(trigger){
+ function openCuePlay(trigger,setupGame){
   if(bridge.busy())return;
   const opened=document.querySelector('.cue-play-dock[data-cue-dock="play"][open]');
   if(opened){opened.close();return;}
+  const U=window.BilliardsLiveUI,game=setupGame||state?.game;
+  const gameBox=()=>U.gameShare(game,E.games[game].name);
   const options={trigger,container:dialog.open?dialog:null};
-  if(window.BilliardsTogetherPlay?.enabled()&&!window.BilliardsLocalSession?.active){window.BilliardsLivePlay.open(options);return;}
-  cueDock||=window.BilliardsLiveUI?.panel('Cue Play',{dock:'play'});
+  const solo=game&&E.games[game].max===1;
+  if(!setupGame&&!solo&&window.BilliardsTogetherPlay?.enabled()&&!window.BilliardsLocalSession?.active){window.BilliardsLivePlay.open(options);return;}
+  cueDock||=U?.panel('Cue Play',{dock:'play'});
   if(!cueDock)return;
   cueDock.body.replaceChildren();
-  if(window.BilliardsLocalSession?.active){
+  if(setupGame||solo){
+   if(solo)cueDock.body.append(text('p','This is a solo game. Share the setup to let someone play their own run.'));
+   cueDock.body.append(gameBox());
+  }else if(window.BilliardsLocalSession?.active){
    cueDock.body.append(button('Share nearby',()=>{cueDock.d.close();window.BilliardsLocalSession.open();}));
   }
-  const form=window.BilliardsLiveUI?.cuePlayInviteEntry(true);
-  if(form)cueDock.body.append(form);
+  if(!setupGame&&!solo){
+   cueDock.body.append(U.cuePlayInviteEntry(true,{hostHint:!window.BilliardsLocalSession?.active}));
+   if(game)cueDock.body.append(gameBox());
+  }
   cueDock.open(options);
  }
  root.querySelector('.play-footer nav').append(cuePlayButton(),tournamentLink());
@@ -138,7 +146,7 @@ function init(){
  }
  function card(c,action){const node=action?button(E.cardLabel(c),action):text('div',E.cardLabel(c));node.className='play-card'+([1,2].includes(Math.floor(c/13))?' red':'');return node;}
  function showRules(){if(!state)return;openDialog(`${E.games[state.game].name} · our rules`);narrate(dialog,['rules-'+state.game,'house-rules'],'rules for '+E.games[state.game].name);dialog.append(text('p',E.games[state.game].rules),text('p','A foul takes priority over a made ball. Unless this game says otherwise, foul-shot balls return and the next player gets cue ball anywhere. In real-table mode, report the result honestly; Undo corrects mistakes.'));dismiss();}
- function selectionHref(category,all=false){const url=new URL(location.href);url.searchParams.delete('category');url.searchParams.delete('catalog');if(category)url.searchParams.set('category',category);else if(all)url.searchParams.set('catalog','all');return url.toString();}
+ function selectionHref(category,all=false){const url=new URL(location.href);for(const key of ['category','catalog','game'])url.searchParams.delete(key);if(category)url.searchParams.set('category',category);else if(all)url.searchParams.set('catalog','all');return url.toString();}
  function selectionLink(label,href){const a=text('a',label);a.href=href;a.onclick=e=>{if(bridge.busy()){e.preventDefault();return;}N.stop();stopSpeech();save();bridge.save();};return a;}
  function navigateFamily(id){if(bridge.busy()||!P.groups.some(g=>g.id===id))return;N.stop();stopSpeech();save();bridge.save();location.assign(selectionHref(id));}
  function makeGameCard(id,order){
@@ -221,7 +229,7 @@ function init(){
   const draft=setupDrafts.get(game);if(draft){names.value=draft.names;if(count&&draft.balls)count.value=draft.balls;if(allowances&&draft.allowances!==undefined)allowances.value=draft.allowances;}
   const error=text('p','','play-setup-error');error.setAttribute('role','alert');form.append(error);
   if(state)form.append(text('p','Starting a new game replaces the saved game. Back to table keeps your current game.','play-setup-saved'));
-  const row=text('div','','play-dialog-actions');row.append(button('Back to table',backToTable,'play-return'),button(familyReturn?'Back to '+P.groups.find(f=>f.id===familyReturn).name:'Other games',()=>{if(familyReturn)familyPage(familyReturn);else setup();}));const start=button(state?'Start new game':'Rack them up',null,'play-primary');start.type='submit';row.append(start);form.append(row);
+  const row=text('div','','play-dialog-actions');row.append(button('Back to table',backToTable,'play-return'),button(familyReturn?'Back to '+P.groups.find(f=>f.id===familyReturn).name:'Other games',()=>{if(familyReturn)familyPage(familyReturn);else setup();}));const share=button('Share setup',()=>openCuePlay(share,game));share.setAttribute('aria-expanded','false');row.append(share);const start=button(state?'Start new game':'Rack them up',null,'play-primary');start.type='submit';row.append(start);form.append(row);
   form.onsubmit=e=>{e.preventDefault();try{const seed=crypto.getRandomValues(new Uint32Array(1))[0],next=E.create({game,mode:'real',names:names.value.split(',').map(n=>n.slice(0,28)),balls:count?.value,allowances:allowances?.value.split(',').map(Number),seed});window.BilliardsLocalSession?.newGame();window.BilliardsLivePlay?.end();state=next;inputRevision++;hostSeat=null;history=[];paused=false;selected.clear();save();closeDialog();render();speech(A.start(state));}catch(e){error.textContent=e.message;}};panel.append(form);
  }
  function report(foul=false){if(!state||state.phase!=='ready')return;if(!foul&&needsBalls()&&!selected.size){$('playNotice').textContent='Select the ball numbers made, then Record balls.';return;}if(foul){openDialog('Record a foul');narrate(dialog,'foul-help');dialog.append(text('p',selected.size?`Balls made: ${[...selected].join(', ')}. The foul will be resolved with these balls as one shot.`:'Report any balls made first if this game needs their numbers.'));const row=text('div','','play-dialog-actions');row.append(button('Scratch',()=>{closeDialog();transact({type:'shot',potted:[...selected],foul:true,scratch:true});},'play-foul'),button('Other foul',()=>{closeDialog();transact({type:'shot',potted:[...selected],foul:true});},'play-foul'));dialog.append(row);dismiss('Cancel');return;}transact({type:'shot',potted:[...selected],made:!needsBalls(),pockets:selectedPockets(),now:Date.now()});}
@@ -339,7 +347,8 @@ function init(){
  window.addEventListener('pagehide',save);
  try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if([1,2].includes(saved?.version)&&E.games[saved.state?.game]){state=saved.state;state.mode='real';if(state.game==='speed'&&state.timer)state.interrupted=true;history=(saved.history||[]).filter(h=>h.state&&E.games[h.state.game]).map(h=>({state:{...h.state,mode:'real'}}));save();}}catch(e){storageError='Saved game could not be restored. Start a new game.';}
  // The photographic Play entrance keeps the restored session and Undo history.
- render();if(standaloneClock)openClock();else if(params.get('catalog')==='all')setup(null,'all');else if(familyReturn)familyPage(familyReturn);else setup();
+ const sharedGame=params.get('game');
+ render();if(standaloneClock)openClock();else if(Object.hasOwn(E.games,sharedGame))setup(sharedGame);else if(params.get('catalog')==='all')setup(null,'all');else if(familyReturn)familyPage(familyReturn);else setup();
  const playerRoomAdapter={chooseGame:()=>setup(null,'all'),getState:()=>state?{...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)}:null,applyAction(event,seat,meta={}){return inputs.dispatch({type:'engine',event},{source:'remote',seat,id:meta.id});}};
  window.BilliardsLocalSession?.mount(playerRoomAdapter);
  window.BilliardsLivePlay?.mount(playerRoomAdapter);

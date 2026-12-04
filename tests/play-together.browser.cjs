@@ -108,12 +108,12 @@ async function main(){
    if(!process.env.CUE_PLAY_COMPARE_VERSION){
     assert.equal(await p.evaluate(()=>window.cueFullscreenRequests),fullscreen,'Cue Play taps do not request fullscreen');
     await p.waitForFunction(()=>{
-     const panel=document.querySelector('.cue-play-dock[open]'),table=document.getElementById('stageWrap');
-     return panel&&panel.getBoundingClientRect().bottom<=table.getBoundingClientRect().top+1;
+     const panel=document.querySelector('#panel'),table=document.getElementById('stageWrap');
+     return document.querySelector('#savedSection.open #menuCuePlay[open]')&&table.getBoundingClientRect().right<=panel.getBoundingClientRect().left+1;
     });
     const after=await p.locator('#stageWrap').boundingBox();
     assert.equal(after.x,before.x,'Cue Play never shifts the table sideways');
-    assert.equal(await p.locator('.cue-play-panel').evaluate(e=>e.matches(':modal')),false,'Cue Play adds no modal backdrop');
+    assert.equal(await p.locator('.cue-play-panel').count(),0,'Trainer Cue Play adds no floating or modal panel');
     assert.equal(await p.locator('#appViewHint').isVisible(),false,'the unrelated fullscreen hint stays out of Cue Play');
    }
    if(mode==='match'){
@@ -133,7 +133,7 @@ async function main(){
    await btn(p,'Show QR').click();
    const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
    assert(await canvas.isVisible());
-   const close=p.locator('.cue-play-dock[open] .cue-play-dock-heading button');
+   const close=p.locator('.cue-play-dock[open] .cue-play-dock-heading button,#phoneControls').filter({visible:true}).first();
    assert(await close.isVisible());
    const bounds=await close.boundingBox(),height=await p.evaluate(()=>visualViewport.height);
    assert(bounds.y>=0&&bounds.y+bounds.height<=height+2,'close control stays inside the viewport while QR is shown');
@@ -148,35 +148,49 @@ async function main(){
    await btn(p,what).click();
   }
   async function back(p){await btn(p,'Back to table').click();}
-  if(process.env.CUE_PLAY_DOCK_ONLY==='1'){
+  if(process.env.CUE_PLAY_DOCK_ONLY==='1'||process.env.CUE_PLAY_SIDEBAR_ONLY==='1'){
    for(const viewport of [{width:844,height:390},{width:2048,height:1280}]){
     const ctx=await browser.newContext({viewport,isMobile:viewport.width<900,hasTouch:viewport.width<900,serviceWorkers:'block'});
-    const p=await ctx.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.message));
+    const p=await ctx.newPage();p.setDefaultTimeout(25000);p.on('pageerror',e=>errors.push(e.message));
     await p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
     await p.locator('#startFullRack').evaluate(e=>e.click());
     const tableBounds=()=>p.evaluate(()=>document.getElementById('stageWrap').getBoundingClientRect().toJSON());
     for(const three of [false,true]){
      if(three){await p.locator('#table3DToggle').evaluate(e=>e.click());await p.waitForFunction(()=>window.Billiards3D?.active);}
      const before=await tableBounds();
-     await p.evaluate(()=>document.getElementById('trainerLiveTogether').click());
-     await p.waitForFunction(()=>{
-      const dock=document.querySelector('.cue-play-dock[open]');
-      return dock&&dock.getBoundingClientRect().bottom<=document.getElementById('stageWrap').getBoundingClientRect().top+1;
+     const toolsBounds=await p.evaluate(()=>{
+      const tools=document.getElementById('phoneControls');tools.click();
+      const bounds=document.getElementById('stageWrap').getBoundingClientRect().toJSON();
+      tools.click();document.getElementById('trainerLiveTogether').click();
+      return bounds;
      });
-     const {extent,anchor}=await p.evaluate(()=>({extent:document.querySelector('.cue-play-dock[open]').getBoundingClientRect().toJSON(),anchor:document.getElementById('trainerLiveTogether').getBoundingClientRect().toJSON()})),after=await tableBounds();
-     const vw=await p.evaluate(()=>document.documentElement.clientWidth);
-     assert(extent.x+extent.width<=anchor.x+2||anchor.x<extent.width+12,'dock sits left of Cue Play when there is room');
-     assert(extent.width<=Math.max(235,vw*.211)&&extent.height<=218,'dock stays compact');
-     assert(after.height>=55,`there is still usable table space while the dock is open: ${JSON.stringify({before,after,three})}`);
-     assert.equal(await p.evaluate(()=>document.querySelector('.cue-play-dock[open]').matches(':modal')),false);
-     await p.evaluate(()=>document.querySelector('.cue-play-dock[open] .cue-play-dock-heading button').click());
-     await p.waitForFunction(()=>!document.querySelector('.cue-play-dock[open]'));
+     await p.waitForFunction(()=>{
+      const panel=document.querySelector('#panel');
+      return document.querySelector('#savedSection.open #menuCuePlay[open]')&&document.querySelector('#stageWrap').getBoundingClientRect().right<=panel.getBoundingClientRect().left+1;
+     });
+     assert(await p.locator('#trainerCuePlay').getByLabel('Invitation link').isVisible(),'the join field is inside Table Share');
+     assert.equal(await p.locator('.cue-play-dock[open]').count(),0);
+     assert.deepEqual(await tableBounds(),toolsBounds,'Cue Play uses regular sidebar geometry without pushing the table down');
+     await p.evaluate(()=>document.querySelector('#trainerCuePlay > button').click());
+     await p.waitForFunction(()=>!document.body.classList.contains('phone-controls-open'));
      const restored=await tableBounds();assert.deepEqual(restored,before,'closing restores the original table bounds');
     }
+    await p.locator('#phoneControls').evaluate(e=>e.click());
+    await p.locator('#optionsSection > .sectionToggle').evaluate(e=>e.click());
+    assert(await p.locator('#optionsBody > #calibrationSection + #liveStatsSection + #menuPhysics').count(),'Live Shot is between Calibration and Advanced Physics');
+    const live=p.locator('#liveStatsSection > .sectionToggle');
+    assert.match(await live.evaluate(e=>getComputedStyle(e).backgroundImage),/^linear-gradient/);
+    await live.evaluate(e=>e.click());
+    const contact=p.locator('#shot1Metrics .menuMetricGroup').first();
+    assert.equal(await p.locator('#liveStatsSection .menuMetricGroup[open]').count(),0);
+    await contact.locator('summary').evaluate(e=>e.click());
+    assert.equal(await contact.getAttribute('open'),'');
+    await live.evaluate(e=>e.click());await live.evaluate(e=>e.click());
+    assert.equal(await p.locator('#liveStatsSection .menuMetricGroup[open]').count(),0,'Live Shot starts with all inner tabs closed on reentry');
     await ctx.close();
    }
    assert.deepEqual(errors,[]);
-   console.log('PASS: public 2D and 3D Trainer docks on phone and at 2048×1280, clear of the table, with original bounds restored on close.');
+   console.log('PASS: 2D/3D Table Share on phone and at 2048×1280, no custom table inset, invite field and standard sidebar close. Live Shot is nested, gradient, and resets its sub-tabs.');
    return;
   }
   if(process.env.CUE_PLAY_ONBOARDING_ONLY==='1'){
@@ -186,19 +200,19 @@ async function main(){
     await pub.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
     await pub.locator('#startFullRack').evaluate(e=>e.click());
     await btn(pub,'Open Cue Play').click();
-    const dialog=pub.getByRole('dialog',{name:'Cue Play',exact:true});
+    const dialog=pub.locator('#trainerCuePlay');
     assert(await dialog.getByRole('heading',{name:'Join a game'}).isVisible());
-    assert(await dialog.getByText('Hosting? Open your private Cue Play tester link in this browser.').isVisible());
+    assert(await dialog.getByText('To host online, open your private Cue Play tester link',{exact:false}).isVisible());
     assert.equal(await dialog.getByRole('button',{name:'Play with Friends'}).count(),0);
     await ctx.close();
    }
    const [host,guest]=await Promise.all([device(0),device(1)]),gate='G'.repeat(22);
    await host.goto(base+'/?train=1#cueplay='+gate,{waitUntil:'domcontentloaded'});
-   const hostMenu=host.getByRole('dialog',{name:'Cue Play',exact:true});
+   const hostMenu=host.locator('#trainerCuePlay');
    await hostMenu.getByRole('button',{name:'Play with Friends',exact:true}).waitFor();
    assert.equal(new URL(host.url()).hash,'','the host link grant is hidden after entry');
    assert.equal(await host.getByRole('heading',{name:'Share an Invite'}).count(),0,'no room was created behind the menu');
-   await host.reload({waitUntil:'domcontentloaded'});
+   await host.reload({waitUntil:'load'});
    assert.equal(await hostMenu.isVisible(),false,'a routine reload must not pop the host menu');
    await host.evaluate(g=>{location.hash='cueplay='+g;},gate);
    await hostMenu.getByRole('button',{name:'Play with Friends',exact:true}).waitFor();
@@ -221,14 +235,12 @@ async function main(){
    const layouts=async()=>h.evaluate(()=>['stageWrap','phoneAimRail','phoneSpeedRail','phoneActions'].map(id=>{
     const r=document.getElementById(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];
    }));
-   const during=await layouts(),popup=h.locator('.cue-play-panel[open]'),rect=await popup.boundingBox();
-   const vw=await h.evaluate(()=>document.documentElement.clientWidth);
-   assert(rect.width<=Math.max(235,vw*.211)&&rect.height<=218,`compact landscape invite has a bounded footprint: ${JSON.stringify({rect,vw})}`);
+   const during=await layouts(),popup=h.locator('#trainerCuePlay');
    const original=await h.getByLabel('Private invite link').inputValue();
-   await h.mouse.click(Math.max(2,rect.x-10),rect.y+rect.height/2);await popup.waitFor({state:'hidden'});
-   await btn(h,'Open Cue Play').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'tap outside did not end the room');
+   await popup.getByRole('button',{name:'Back to table'}).click();await popup.waitFor({state:'hidden'});
+   await btn(h,'Open Cue Play').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'closing the sidebar did not end the room');
    assert.deepEqual(await layouts(),during,'reopening the invite keeps the same compact table bounds');
-   console.log('PASS: 844×390 compact invite, outside-tap minimize and reopen, no fullscreen or sideways shifts.');
+   console.log('PASS: 844×390 sidebar invite, close and reopen preserves the room, no fullscreen.');
    return;
   }
   if(process.env.BTG_DIRECT_ONLY!=='1'){

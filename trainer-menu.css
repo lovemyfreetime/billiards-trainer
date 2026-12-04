@@ -78,6 +78,7 @@ body.trainer-workspace #panel .section .section > .sectionToggle { display:flex;
 #panel #menuVideo { border-left:4px solid #70c8c2; }
 #panel #menuAudio { border-left:4px solid #b69bdd; }
 #panel #menuSavedLayouts { border-left:4px solid #7bc6ec; }
+#panel #menuCuePlay { border-left:4px solid #94d8b4; }
 #panel #menuSavedFiles { border-left:4px solid #70c8c2; }
 #panel #menuFileActions { border-left:4px solid #cbb27d; }
 body.trainer-workspace #panel .btg-pool-title { display:flex!important; flex-wrap:wrap; gap:10px; margin:6px 0 16px; }
@@ -119,6 +120,18 @@ body.trainer-workspace.phone-controls-open #phoneDismiss { display:none!importan
 
 #panel #trainerAnnotateGroup { border:0; padding:0; margin:0; background:transparent; }
 #panel #calibrationSection { margin-top:24px; }
+#panel #trainerCuePlay { display:grid; gap:8px; min-width:0; color:#f2f8fd; font:13px/1.35 system-ui; }
+#panel #trainerCuePlay :is(h3,p) { margin:0; }
+#panel #trainerCuePlay h3 { font-size:14px; }
+#panel #trainerCuePlay :is(.live-session-body,.live-share-box) { margin:0; gap:6px; }
+#panel #trainerCuePlay .live-session-body:empty { display:none; }
+#panel #trainerCuePlay .cue-play-join { border-top:1px solid #4c6576; padding-top:8px; }
+#panel #trainerCuePlay .live-share-box { padding:8px; border:1px solid #4c6576; border-radius:8px; }
+#panel #trainerCuePlay :is(input:not([type=range]),select,button) { box-sizing:border-box; min-width:0; min-height:34px; padding:4px 7px; font:inherit; }
+#panel #trainerCuePlay :is(input:not([type=range]),select) { width:100%; }
+#panel #trainerCuePlay button { border:1px solid #638298; border-radius:7px; color:#f2f8fd; background:#253f52; }
+#panel #trainerCuePlay button:disabled { opacity:.55; }
+#panel #trainerCuePlay .live-qr-display canvas { max-width:min(160px,100%); }
 #panel .menuInfo { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:10px; box-sizing:border-box; text-align:left; color:#f2f8fd; background:var(--tools-inner-gradient); cursor:pointer; }
 #panel .menuInfo .menuTitle { font-size:14px; }
 #panel .menuInfo::after { content:'›'; margin-left:auto; font:600 24px/1 system-ui; }

@@ -60,12 +60,11 @@
   learning.append(learningToggle, learningBody); panel.append(learning);
   const menus = [
     ['shot', 'Shot', 'shot', 'Aim · Spin · Live Results'],
-    ['liveStats', 'Live Shot', 'stats', ''],
     ['table', 'Table & Balls', 'table', 'Racks · Ball Placement · Targets'],
     ['learning', 'Learning', 'practice', ''],
     ['draw', 'Table Notes', 'notes', 'Lines · Shapes · Written Notes'],
     ['capture', 'Capture', 'capture', 'Shot Map · Photos · Video · Audio'],
-    ['saved', 'Saved', 'saved', 'Ball Layouts · Files · Sharing'],
+    ['saved', 'Table Share', 'saved', 'Cue Play · Ball Layouts · Files'],
     ['options', 'Features & Options', 'options', 'Table · Cue · Aiming · Physics']
   ];
   const anchor = document.createComment('Task order'); byId('tableSection').before(anchor);
@@ -88,16 +87,19 @@
   header(markerRoot.querySelector('summary'), 'Markers & Targets', 'marker');
   markerRoot.querySelector('.tableControlTitle')?.remove();
 
-  // Results stay beside aiming. Their existing IDs, observers and expand controls are retained.
+  // Keep the live results and their controls, but put them under Features & Options.
   const stats = byId('liveStatsSection');
-  stats.querySelector(':scope > .sectionToggle').dataset.guideTopic = 'main-panel-live-stats';
+  stats.classList.add('menuSubsection');
+  const statsToggle = stats.querySelector(':scope > .sectionToggle');
+  header(statsToggle, 'Live Shot', 'stats');
+  statsToggle.dataset.guideTopic = 'main-panel-live-stats';
   stats.querySelector('.liveStatsIntro')?.remove();
   for (const body of stats.querySelectorAll('.shotStatsBody')) {
     const nodes = [...body.children], grouped = []; let current;
     for (const node of nodes) {
       if (node.classList.contains('statsGroupTitle')) {
         const title = node.textContent.trim();
-        current = disclosure(body.id + '-' + grouped.length, title, grouped.length === 0 ? 'shot' : grouped.length === 1 ? 'cue' : 'stats', [], grouped.length === 0);
+        current = disclosure(body.id + '-' + grouped.length, title, grouped.length === 0 ? 'shot' : grouped.length === 1 ? 'cue' : 'stats', []);
         current.classList.add('menuMetricGroup'); grouped.push(current);
       } else current?.querySelector('.menuContent').append(node);
     }
@@ -154,7 +156,10 @@
   }
   const savedFiles = disclosure('menuSavedFiles', 'Saved Files on This Device', 'files', [library]);
   const fileActions = disclosure('menuFileActions', 'Import, Export & Auto-save', 'exchange', [grid(['trainerLoadFile', 'trainerSaveFile', 'trainerSaveSession', 'sessionFolder'].map(byId)), byId('sessionFolderStatus'), byId('trainerLayoutFileInput')]);
-  layouts.replaceChildren(layoutSection, savedFiles, fileActions);
+  const cueRegion = byId('trainerCuePlay') || document.createElement('div');
+  cueRegion.id = 'trainerCuePlay'; cueRegion.dataset.btgAllow = '1';
+  const cuePlay = disclosure('menuCuePlay', 'Cue Play', 'rack', [cueRegion], true);
+  layouts.replaceChildren(cuePlay, layoutSection, savedFiles, fileActions);
 
   // Feature groups and Calibration/Advanced Physics are peers.
   for (const [id, title, key] of [['featureTableOptions', 'Table Display', 'table'], ['featureCueOptions', 'Cue & Training Ball', 'cue'], ['featureAimingOptions', 'Aiming Guides & Tools', 'shot'], ['featureOtherOptions', 'Practice', 'practice']]) wrap(byId(id), 'menu-' + id, title, key);
@@ -164,6 +169,7 @@
   const physics = disclosure('menuPhysics', 'Advanced Physics', 'physics', [advanced]);
   advanced.classList.add('menuPhysicsFields'); advanced.classList.remove('advancedBody');
   panel.querySelector('[data-advanced=physicsAdvanced]')?.remove();
+  calibration.after(stats);
   byId('optionsBody').append(physics);
   const appInfo = byId('trainerAppInfo');
   appInfo.classList.add('menuSubsection', 'menuInfo');
@@ -209,7 +215,15 @@
     for(const item of section.querySelectorAll('details[open]'))item.open=false;
   }
   collapseBallSection();
-  window.addEventListener('billiards:tools-visibility',e=>{if(!e.detail.open)collapseBallSection();});
-  window.BilliardsTrainerMenu = {reveal};
+  const collapseStats=()=>stats.querySelectorAll('.menuMetricGroup[open]').forEach(group=>{group.open=false;});
+  const options=byId('optionsSection');
+  const resetStats=new MutationObserver(()=>{
+    if(!options.classList.contains('open')||!stats.classList.contains('open'))collapseStats();
+  });
+  for(const section of [options,stats])resetStats.observe(section,{attributes:true,attributeFilter:['class']});
+  window.addEventListener('billiards:tools-visibility',e=>{if(!e.detail.open){collapseBallSection();collapseStats();}});
+  function close(){if(document.body.classList.contains('phone-controls-open'))byId('phoneControls').click();}
+  window.BilliardsTrainerMenu = {reveal,close};
   window.billiardsMenuReady = true;
+  window.dispatchEvent(new Event('billiards:trainer-menu-ready'));
 })();

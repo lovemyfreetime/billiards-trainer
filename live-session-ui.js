@@ -2,10 +2,10 @@
 const L=root.BilliardsLive;
 function node(tag,value,cls){const e=document.createElement(tag);if(value)e.textContent=value;if(cls)e.className=cls;return e;}
 function button(label,fn){const e=node('button',label);e.type='button';e.onclick=fn;return e;}
-function qr(url){
+function qr(url,label='Scan this QR code to join the private session'){
  const code=root.qrcode(0,'M');code.addData(url,'Byte');code.make();
  const n=code.getModuleCount(),pad=4,c=node('canvas');c.width=c.height=(n+2*pad)*6;
- c.setAttribute('role','img');c.setAttribute('aria-label','Scan this QR code to join the private session');
+ c.setAttribute('role','img');c.setAttribute('aria-label',label);
  const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(code.isDark(y,x))ctx.fillRect((x+pad)*6,(y+pad)*6,6,6);
  return c;
@@ -20,25 +20,8 @@ function panel(title,{dock}={}){
  let anchor,startedOutside=false;
  const isOpen=()=>d.open&&d.isConnected;
  const heading=node('div','','cue-play-dock-heading');
- if(dock==='play'){
-  done.textContent='Close';done.setAttribute('aria-label','Close Cue Play');
- }
+ done.textContent='Close';done.setAttribute('aria-label','Close Cue Play');
  heading.append(h,done);d.prepend(heading);
- const tableClear=()=>{if(dock==='trainer')document.documentElement.style.removeProperty('--cue-play-content-bottom');};
- function place(){
-  if(!isOpen()||dock!=='trainer')return;
-  const r=anchor?.getBoundingClientRect(),width=d.offsetWidth;
-  const left=r?.left>width+12?r.left-width-7:Math.max(8,Math.min(innerWidth-width-8,(r?.right||innerWidth-8)-width));
-  const top=Math.round(r?.height?r.bottom+5:52);
-  const tableBottom=document.getElementById('stageWrap')?.getBoundingClientRect().bottom;
-  const room=tableBottom?Math.max(78,Math.min(218,tableBottom-top-65)):180;
-  d.style.setProperty('--cue-play-dock-left',Math.round(left)+'px');
-  d.style.setProperty('--cue-play-dock-top',top+'px');
-  d.style.setProperty('--cue-play-dock-room',Math.floor(room)+'px');
-  document.documentElement.style.setProperty('--cue-play-content-bottom',Math.ceil(d.getBoundingClientRect().bottom+4)+'px');
- }
- const resize=new ResizeObserver(place);resize.observe(d);
- addEventListener('resize',place);root.visualViewport?.addEventListener('resize',place);
  const outside=e=>isOpen()&&!d.contains(e.target)&&!anchor?.contains(e.target);
  document.addEventListener('pointerdown',e=>{startedOutside=outside(e);},true);
  document.addEventListener('click',e=>{if(startedOutside&&outside(e))d.close();startedOutside=false;},true);
@@ -46,23 +29,23 @@ function panel(title,{dock}={}){
   if(e.key!=='Escape'||!isOpen())return;
   e.preventDefault();e.stopPropagation();d.close();anchor?.focus({preventScroll:true});
  },true);
- d.addEventListener('close',()=>{if(d.open)return;tableClear();anchor?.setAttribute('aria-expanded','false');});
+ d.addEventListener('close',()=>{if(!d.open)anchor?.setAttribute('aria-expanded','false');});
  return {d,body,actions,open({trigger,container}={}){
   if(isOpen())return;
   if(d.open)d.close();
-  anchor=trigger||document.getElementById('trainerLiveTogether');
+  anchor=trigger;
   const target=container?.isConnected?container:document.body;
   d.toggleAttribute('data-cue-nested',target!==document.body);
   if(d.parentElement!==target)target.append(d);
   if(anchor){anchor.setAttribute('aria-expanded','true');anchor.setAttribute('aria-controls',d.id);}
-  d.show();place();requestAnimationFrame(place);h.focus({preventScroll:true});
+  d.show();h.focus({preventScroll:true});
  }};
 }
-function cuePlayInviteEntry(play=false){
+function cuePlayInviteEntry(play=false,{hostHint=true,canJoin}={}){
  const form=node('form','','cue-play-join'+(play?' play-cue-invite-entry':'')),label=node('label','Invitation link '),field=node('input'),status=node('p');
  const guide=node('div','','cue-play-invite-guide');
  guide.append(node('h3','Join a game'),node('p','Open your host’s link, scan their QR code, or paste the invite.'));
- const host=node('p','Hosting? Open your private Cue Play tester link in this browser.');
+ const host=node('p',play?'To host online, open your private Cue Play tester link on this device. Start or resume a game, then use Cue Play to invite each seat.':'To host online, open your private Cue Play tester link on this device first. Then choose Play with Friends or Start a Lesson here. Share the game invite, not your tester link.');
  field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);
  status.setAttribute('role','alert');const join=button('Open Invite',()=>{});join.type='submit';
  form.onsubmit=e=>{e.preventDefault();try{
@@ -73,9 +56,22 @@ function cuePlayInviteEntry(play=false){
   }
   if(![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
   const token=C.readInvite(u.hash),grant=u.hash.split('.')[1];if(!token)throw Error();
+  if(canJoin&&!canJoin()){status.textContent='Leave the current session before opening another invite.';return;}
   location.assign(C.inviteURL(token,base,grant));
  }catch{status.textContent='Paste a Cue Play invitation from your host.';}};
- form.append(guide,label,join,status,host);return form;
+ form.append(guide,label,join,status);if(hostHint)form.append(host);return form;
+}
+function gameShare(game,name){
+ const url=new URL('./play.html',location.href);url.searchParams.set('game',game);
+ const box=node('section','','live-share-box'),actions=node('div','','live-share-actions'),link=node('input'),feedback=node('p','','live-invite-hint'),display=node('div','','live-qr-display');
+ link.type='url';link.readOnly=true;link.value=url.href;link.setAttribute('aria-label','Game setup link');display.hidden=true;
+ feedback.setAttribute('aria-live','polite');
+ const show=button('Show game QR',()=>{display.hidden=!display.hidden;if(!display.hidden&&!display.firstChild)display.append(qr(url.href,'Scan to open '+name+' setup'));show.textContent=display.hidden?'Show game QR':'Hide game QR';});
+ const copy=async()=>{try{await navigator.clipboard.writeText(url.href);feedback.textContent='Game setup link copied.';}catch{link.focus();link.select();feedback.textContent='Select and copy the game setup link.';}};
+ const share=button('Share game',async()=>{if(navigator.share){try{await navigator.share({title:name,url:url.href});return;}catch(error){if(error.name==='AbortError')return;}}await copy();});
+ actions.append(show,share,button('Copy game link',copy));
+ box.append(node('h3','Share '+name+' setup'),node('p','This link opens game setup. It does not join a live session.'),link,actions,display,feedback);
+ return box;
 }
 function shareBox(peer,title){
  const box=node('section','','live-share-box'),feedback=node('p','Preparing your private invite…'),controls=node('div','','live-share-actions'),display=node('div','','live-qr-display');
@@ -105,5 +101,5 @@ function hostSetup(target){
   target.append(connect,status);
  }
 }
-root.BilliardsLiveUI={node,button,panel,qr,shareBox,hostSetup,cuePlayInviteEntry};
+root.BilliardsLiveUI={node,button,panel,qr,shareBox,hostSetup,cuePlayInviteEntry,gameShare};
 })(globalThis);

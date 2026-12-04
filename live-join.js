@@ -114,6 +114,9 @@ function paintPlay(){
  const info=el('p','Your seat · '+data.players[data.you].name+' · Round '+data.round);
  const list=el('ul',null,'live-scores');
  data.players.forEach((p,i)=>list.append(el('li',p.name+' · '+p.stat,i===data.active?'active':'')));
+ if(!Object.keys(data.private||{}).length&&!data.actions?.length){
+  privateVisible=false;privateBox=null;section.replaceChildren(info,list);return;
+ }
  const toggle=bt(privateVisible?'Hide my private view':'Show my private view',()=>{
   privateVisible=!privateVisible;toggle.textContent=privateVisible?'Hide my private view':'Show my private view';paintPrivate();
  });toggle.id='livePrivateToggle';

@@ -89,25 +89,15 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-play-dock .cue-play-join input{box-sizing:border-box;width:100%;min-height:29px;font:inherit}
 .cue-play-dock .cue-play-join button{min-height:31px;padding:3px 8px;font-size:12px}
 .cue-play-dock .cue-play-invite-guide h3{margin:0 0 2px}
-.live-session-panel.cue-play-dock[data-cue-dock=trainer][open]{
- inset:var(--cue-play-dock-top,54px) auto auto var(--cue-play-dock-left,8px);
- width:min(clamp(228px,20dvw,420px),calc(100dvw - 16px));
- max-height:var(--cue-play-dock-room,180px);font:13px/1.3 system-ui,sans-serif;
-}
-/* Leave the cloth and cushions clear. Reserve only the header clearance
-   needed by this dock and restore the usual canvas bounds on close. */
-body.trainer-workspace.phone-focus:not(.zen-mode):not(.projector):has(.cue-play-dock[data-cue-dock=trainer][open]) #stageWrap{
- top:max(calc(var(--workspace-top) + var(--workspace-score-height,0px) + env(safe-area-inset-top)),var(--trainer-flight-bottom,0px),var(--cue-play-content-bottom,0px))!important;
-}
 .live-session-panel.cue-play-dock[data-cue-dock=play][open]{
  inset:max(8dvh,env(safe-area-inset-top)) max(1dvw,env(safe-area-inset-right)) auto auto;
- width:min(max(36dvw,290px),calc(100dvw - 16px));height:max(31dvh,168px);max-height:calc(100dvh - 30px);
+ width:min(max(30dvw,286px),calc(100dvw - 16px));height:auto;max-height:min(max(27dvh,190px),calc(100dvh - 30px));
  padding:clamp(9px,1dvw,20px);gap:5px;border-color:#b4c5b77a;color:#f4fbf5;
  background:linear-gradient(150deg,#27453ef9,#10231ff8);border-radius:clamp(12px,1.3dvw,24px);
 }
 .live-session-panel.cue-play-dock[data-cue-dock=play][data-cue-nested][open]{
- position:absolute;inset:8% 1% auto auto;width:min(max(36%,290px),calc(100% - 16px));
- height:max(31%,168px);max-width:100%;max-height:90%;
+ position:absolute;inset:8% 1% auto auto;width:min(max(30%,286px),calc(100% - 16px));
+ height:auto;max-width:100%;max-height:min(max(27%,190px),90%);
 }
 .cue-play-dock[data-cue-dock=play] .live-session-body{flex:1}
 .cue-play-dock[data-cue-dock=play] .live-session-body{align-content:start}
