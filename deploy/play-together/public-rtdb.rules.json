@@ -1,0 +1,35 @@
+{
+  "open": {
+    "$uid": {
+      ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && auth.uid === $uid && newData.exists() && newData.child('openedAt').val() === now && (!data.exists() || data.child('openedAt').val() <= now - 1500)",
+      ".validate": "newData.hasChildren(['room','openedAt']) && newData.child('room').isString() && newData.child('room').val().matches(/^[A-Za-z0-9_-]{43}$/) && newData.child('openedAt').isNumber()",
+      "room": {},
+      "openedAt": {},
+      "$other": { ".validate": false }
+    }
+  },
+  "rooms": {
+    "$room": {
+      "lease": {
+        ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && data.child('owner').val() === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && $room.matches(/^[A-Za-z0-9_-]{43}$/) && !data.exists() && newData.child('owner').val() === auth.uid && newData.child('openedAt').val() === now && root.child('cuePlayPublicV1/open').child(auth.uid).child('room').val() === $room && root.child('cuePlayPublicV1/open').child(auth.uid).child('openedAt').isNumber() && root.child('cuePlayPublicV1/open').child(auth.uid).child('openedAt').val() > now - 30000",
+        ".validate": "newData.hasChildren(['owner','openedAt']) && newData.child('owner').isString() && newData.child('openedAt').isNumber()",
+        "owner": {},
+        "openedAt": {},
+        "$other": { ".validate": false }
+      },
+      "mail": {
+        ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && $room.matches(/^[A-Za-z0-9_-]{43}$/) && data.parent().child('lease/openedAt').isNumber() && now < data.parent().child('lease/openedAt').val() + 43200000",
+        "$uid": {
+          "$sender": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && auth.uid === $uid && $room.matches(/^[A-Za-z0-9_-]{43}$/) && $sender.matches(/^[A-Za-z0-9_-]{22}$/) && !newData.exists()",
+            "$slot": {
+              ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && auth.uid === $uid && $room.matches(/^[A-Za-z0-9_-]{43}$/) && $sender.matches(/^[A-Za-z0-9_-]{22}$/) && $slot.matches(/^p([0-9]|1[0-5])$/) && root.child('cuePlayPublicV1/rooms').child($room).child('lease/openedAt').isNumber() && now < root.child('cuePlayPublicV1/rooms').child($room).child('lease/openedAt').val() + 43200000",
+              ".validate": "newData.isString() && newData.val().length <= 56000 && newData.val().matches(/^[pz][A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]+$/)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

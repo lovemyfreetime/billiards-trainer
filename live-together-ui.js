@@ -12,7 +12,7 @@ function reconnect(show=false,force=false){
 const enabled=()=>!!N?.enabled();
 const label=k=>k==='lesson'?'Lesson':'Match';
 const input=(text,value)=>{const group=U.node('label',text),field=U.node('input');field.maxLength=28;field.value=value;group.append(field);return {group,field};};
-function url(token){return C.inviteURL(token,new URL('./',location.href),root.BILLIARDS_TOGETHER_CONFIG?.firebase?.pilot);}
+function url(token){return C.inviteURL(token,new URL('./',location.href),C.relayTag());}
 function shareBox(token,mode,continued=false,game='',showLink=false){
  const href=url(token),words=C.uiText(mode,continued,game),box=U.node('section','','live-share-box'),actions=U.node('div','','live-share-actions');
  const display=U.node('div','','live-qr-display'),link=U.node('input'),hint=U.node('p','','live-invite-hint');
@@ -37,7 +37,7 @@ function trainerPanel(host){
  if(!region){region=U.node('div');region.id='trainerCuePlay';region.dataset.btgAllow='1';target.prepend(region);}
  const body=U.node('div','','live-session-body'),actions=U.node('div','','live-footer-actions');
  const close=()=>root.BilliardsTrainerMenu?.close();
- const join=U.cuePlayInviteEntry(false,{hostHint:!host,canJoin:()=>!preparing&&(!active||active.state()?.phase==='ended')});
+ const join=U.cuePlayInviteEntry(false,{hostHint:!host,compact:true,canJoin:()=>!preparing&&(!active||active.state()?.phase==='ended')});
  region.replaceChildren(body,actions,join,U.button('Back to table',close));
  function open(){
   if(root.BilliardsTrainerMenu)root.BilliardsTrainerMenu.reveal('menuCuePlay');
@@ -158,7 +158,7 @@ async function open(args){
  if(args.token)retain(args.token);
  try{
   active=await M.open({...args,change:paint,status:setStatus,table,aim:bridge.aim,animate(stroke){replaying=!!bridge.shoot(stroke);},
-   play(){forget();const to=new URL('live-join.html',location.href),grant=root.BILLIARDS_TOGETHER_CONFIG?.firebase?.pilot;to.hash='together='+args.token+(C.fmt(grant)?'.'+grant:'');location.replace(to.href);},
+   play(){forget();const to=new URL('live-join.html',location.href),tag=C.relayTag();to.hash='together='+args.token+(tag?'.'+tag:'');location.replace(to.href);},
    preview(meta){
     clearTimeout(waitForInvite);
     if(args.host||M.recent()?.token===args.token&&M.recent().accepted)return;

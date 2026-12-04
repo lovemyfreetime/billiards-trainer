@@ -1,0 +1,75 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+const {createMockUserToken}=require('@firebase/util'),fs=require('firebase/firestore');
+const {merge}=require('../deploy/play-together/merge-public-rules.cjs');
+const oldDb=JSON.stringify({rules:{'.read':false,'.write':false,cuePlayPilot:{TEST:{'.read':false}}}});
+const oldFs="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /legacy/{doc} { allow read: if false; }\n  }\n}\n";
+const room='R'.repeat(43),unknown='X'.repeat(43),expired='E'.repeat(43),sender='S'.repeat(22),frame='p'+'F'.repeat(16)+'.encrypted';
+test('public rules retain private policy and enforce non-listable, active, encrypted, owner-scoped routes',{timeout:30000},async()=>{
+ const rules=merge(oldDb,oldFs);a.deepEqual(JSON.parse(rules.rtdb).rules.cuePlayPilot,JSON.parse(oldDb).rules.cuePlayPilot);
+ a.match(rules.firestore,/match \/legacy/);a.throws(()=>merge(rules.rtdb,rules.firestore));
+ const env=await initializeTestEnvironment({projectId:'demo-cueplay-public',database:{rules:rules.rtdb},firestore:{rules:rules.firestore}});
+ try{
+  const anon=uid=>env.authenticatedContext(uid,{firebase:{sign_in_provider:'anonymous'}});
+  const h=anon('test-host'),g=anon('test-guest'),n=env.unauthenticatedContext();
+  const mock=(sub,provider='anonymous')=>createMockUserToken({sub,user_id:sub,firebase:{sign_in_provider:provider}},'demo-cueplay-public');
+  const hostDb=mock('test-host'),guestDb=mock('test-guest'),p='cuePlayPublicV1/',mail=p+'rooms/'+room+'/mail';
+  async function rest(conn,key,method,body){
+   const u=new URL('http://'+process.env.FIREBASE_DATABASE_EMULATOR_HOST+'/'+key+'.json');
+   u.searchParams.set('ns','demo-cueplay-public');if(conn&&conn!=='owner')u.searchParams.set('auth',conn);
+   const response=await fetch(u,{method,body,headers:{'Content-Type':'application/json',...(conn==='owner'?{Authorization:'Bearer owner'}:{})},signal:AbortSignal.timeout(5000)});
+   if([401,403].includes(response.status))throw Object.assign(Error('Permission denied'),{code:'PERMISSION_DENIED'});
+   a.equal(response.status,200,await response.clone().text());return response.json();
+  }
+  const set=(conn,key,value)=>rest(conn,key,'PUT',JSON.stringify(value)),read=(conn,key)=>rest(conn,key,'GET'),now={'.sv':'timestamp'};
+  const ticket=p+'open/test-host',lease=p+'rooms/'+room+'/lease',slot=mail+'/test-guest/'+sender+'/p0';
+  const leaseBody={owner:'test-host',openedAt:now};
+  await assertFails(set(hostDb,lease,leaseBody));
+  await assertFails(set(guestDb,ticket,{room,openedAt:now}));
+  await assertFails(set(mock('test-google','google.com'),p+'open/test-google',{room,openedAt:now}));
+  await assertSucceeds(set(hostDb,ticket,{room,openedAt:now}));
+  await assertFails(set(hostDb,ticket,{room:unknown,openedAt:now}));
+  await assertFails(set(hostDb,lease,{...leaseBody,public:true}));
+  await assertSucceeds(set(hostDb,lease,leaseBody));
+  await assertFails(read(guestDb,p+'rooms'));
+  await assertFails(read(null,mail));
+  await assertFails(read(guestDb,p+'rooms/'+unknown+'/mail'));
+  await assertFails(set(guestDb,slot,'plaintext'));
+  await assertFails(set(hostDb,slot,frame));
+  await assertFails(set(guestDb,slot.replace('/p0','/p99'),frame));
+  await assertSucceeds(set(guestDb,slot,frame));
+  await assertSucceeds(read(hostDb,mail));
+  await assertSucceeds(set(guestDb,slot,null));
+  const hd=h.firestore(),gd=g.firestore(),nd=n.firestore();
+  const admission=fs.doc(hd,'cuePlayPublicStartsV1','test-host');
+  const roomDoc=fs.doc(hd,'cuePlayPublicRoomsV1',room);
+  const t=()=>fs.serverTimestamp();
+  await assertFails(fs.setDoc(roomDoc,{owner:'test-host',openedAt:t()}));
+  let batch=fs.writeBatch(hd);batch.set(admission,{room,openedAt:t()});batch.set(roomDoc,{owner:'test-host',openedAt:t()});
+  await assertSucceeds(batch.commit());
+  batch=fs.writeBatch(hd);batch.set(admission,{room:unknown,openedAt:t()});batch.set(fs.doc(hd,'cuePlayPublicRoomsV1',unknown),{owner:'test-host',openedAt:t()});
+  await assertFails(batch.commit());
+  await assertFails(fs.getDocs(fs.collection(gd,'cuePlayPublicRoomsV1')));
+  const frames=(conn,r=room)=>fs.collection(conn,'cuePlayPublicRoomsV1',r,'frames');
+  const query=(conn,r=room)=>fs.query(frames(conn,r),fs.limit(80));
+  await assertFails(fs.getDocs(query(nd)));
+  await assertFails(fs.getDocs(query(gd,unknown)));
+  await assertFails(fs.getDocs(fs.collection(gd,'cuePlayPublicRoomsV1',room,'frames')));
+  const body={owner:'test-guest',sender,slot:'p0',frame,sent:t()};
+  const guestFrame=fs.doc(frames(gd),'test-guest:'+sender+':p0');
+  await assertFails(fs.setDoc(guestFrame,{...body,frame:'plaintext'}));
+  await assertFails(fs.setDoc(fs.doc(frames(hd),'test-guest:'+sender+':p0'),body));
+  await assertSucceeds(fs.setDoc(guestFrame,body));
+  await assertSucceeds(fs.getDocs(query(hd)));
+  await env.withSecurityRulesDisabled(async ctx=>{
+   const old=Date.now()-46800000;
+   await set('owner',p+'rooms/'+expired+'/lease',{owner:'test-host',openedAt:old});
+   const owner=ctx.firestore();
+   await fs.setDoc(fs.doc(owner,'cuePlayPublicRoomsV1',expired),{owner:'test-host',openedAt:fs.Timestamp.fromMillis(old)});
+   await fs.setDoc(fs.doc(frames(owner,expired),'test-guest:'+sender+':p0'),body);
+  });
+  await assertFails(read(guestDb,p+'rooms/'+expired+'/mail'));
+  await assertFails(fs.getDocsFromServer(query(gd,expired)));
+ }finally{await env.cleanup();}
+});

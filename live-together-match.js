@@ -198,7 +198,7 @@ async function match(args={}){
  }
  function cleanGuest(name){return typeof name==='string'&&name!=='Guest'?C.cleanName(name):'Player '+(active().seats.length+1);}
  net=await N.open(token,{status(s){networkState=s;report();},peer(){if(!mine())ask();else if(leader())send('tip',{tip:journal.tip,seq:active().seq});},
-  ready(){if(!mine())ask(true);else send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{direct:()=>!!meta&&meta.capacity<=4});
+  ready(){if(!mine())ask(true);else send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:!!starting,direct:()=>!!meta&&meta.capacity<=4});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});

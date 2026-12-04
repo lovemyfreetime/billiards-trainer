@@ -1,0 +1,43 @@
+    function cuePlayPublicAnonymous() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function cuePlayPublicLeaseActive(room) {
+      let lease = get(/databases/$(database)/documents/cuePlayPublicRoomsV1/$(room));
+      return lease.data.openedAt is timestamp
+        && request.time.toMillis() < lease.data.openedAt.toMillis() + 43200000;
+    }
+    function cuePlayPublicLive(room) {
+      return cuePlayPublicAnonymous() && room.matches('^[A-Za-z0-9_-]{43}$') && cuePlayPublicLeaseActive(room);
+    }
+    match /cuePlayPublicStartsV1/{uid} {
+      function validCuePlayStart() {
+        return cuePlayPublicAnonymous() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['room','openedAt'])
+          && request.resource.data.room.matches('^[A-Za-z0-9_-]{43}$')
+          && request.resource.data.openedAt == request.time;
+      }
+      allow create: if validCuePlayStart();
+      allow update: if validCuePlayStart() && request.time >= resource.data.openedAt + duration.value(1500, 'ms');
+    }
+    match /cuePlayPublicRoomsV1/{room} {
+      function currentCuePlayStart() {
+        return getAfter(/databases/$(database)/documents/cuePlayPublicStartsV1/$(request.auth.uid)).data;
+      }
+      allow get: if cuePlayPublicAnonymous() && resource.data.owner == request.auth.uid;
+      allow create: if cuePlayPublicAnonymous() && room.matches('^[A-Za-z0-9_-]{43}$')
+        && request.resource.data.keys().hasOnly(['owner','openedAt'])
+        && request.resource.data.owner == request.auth.uid && request.resource.data.openedAt == request.time
+        && currentCuePlayStart().room == room && currentCuePlayStart().openedAt == request.time;
+      match /frames/{id} {
+        allow list: if request.query.limit != null && request.query.limit <= 80 && cuePlayPublicLive(room);
+        allow create, update: if cuePlayPublicLive(room)
+          && request.resource.data.keys().hasOnly(['owner','sender','slot','frame','sent'])
+          && request.resource.data.owner == request.auth.uid
+          && request.resource.data.sender.matches('^[A-Za-z0-9_-]{22}$')
+          && request.resource.data.slot.matches('^p([0-9]|1[0-5])$')
+          && id == request.auth.uid + ':' + request.resource.data.sender + ':' + request.resource.data.slot
+          && request.resource.data.sent == request.time
+          && request.resource.data.frame is string && request.resource.data.frame.size() <= 56000
+          && request.resource.data.frame.matches('^[pz][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+$');
+      }
+    }

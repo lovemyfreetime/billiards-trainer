@@ -1,28 +1,30 @@
-/* Only an expiring, unlisted test link enables the online pilot.
+/* Public Cue Play and the isolated legacy tester relay share Firebase Auth.
    Firebase's Web API key is public. No server credentials go here. */
 (function(root){'use strict';
 const hash=root.location.hash;
 const hostLink=/^#cueplay=([\w-]{22})$/;
-const guestLink=/^#(?:invite=)?[\w-]{22}(?:\.[\w-]{22})?$/;
+const guestLink=/^#(?:invite=|together=)?[\w-]{22}(?:\.([\w-]{22}|public-v1))?$/;
 let hostLaunch=hostLink.test(hash);
-const grant=(hostLink.exec(hash)||/^#(?:(?:invite|together)=)?[\w-]{22}\.([\w-]{22})$/.exec(hash))?.[1];
+const guest=guestLink.exec(hash),tag=hostLink.exec(hash)?.[1]||guest?.[1];
+const grant=/^[\w-]{22}$/.test(tag||'')?tag:'';
+const pilotKey='cue-play-pilot-v1',routeKey='cue-play-relay-v1';
 let pilot=grant;
 try{
- if(grant)root.sessionStorage.setItem('cue-play-pilot-v1',grant);
- else pilot=root.sessionStorage.getItem('cue-play-pilot-v1');
-}catch{}
-try{
- const key='cue-play-pilot-v1', now=Date.now();
- if(grant)root.localStorage.setItem(key,JSON.stringify({grant,expires:now+7*24*60*60*1000}));
- else if(!pilot){const data=JSON.parse(root.localStorage.getItem(key)||'null');if(data?.expires>now)pilot=data.grant;}
+ const s=root.sessionStorage;
+ if(grant){s.setItem(pilotKey,grant);s.setItem(routeKey,'pilot');}
+ else if(guest)s.setItem(routeKey,'public');
+ else if(!hash&&s.getItem(routeKey)!=='public'){
+  const saved=JSON.parse(s.getItem('cue-play-resume-current-tab')||'null');
+  if(/^[\w-]{22}$/.test(saved?.token||'')&&Date.now()-saved.at<43200000)pilot=s.getItem(pilotKey)||'';
+ }
 }catch{}
 root.BILLIARDS_TOGETHER_CONFIG ||= Object.freeze({
- firebase:/^[\w-]{22}$/.test(pilot||'')?{
+ firebase:{
   apiKey:'AIzaSyB6EQu0yyFkhHDan5AYIqguox8J2xbS5GY',
   databaseURL:'https://billiards-trainer-cue-play-default-rtdb.firebaseio.com',
   firestoreProject:'billiards-trainer-cue-play',
-  pilot
- }:null,
+  pilot,public:!pilot
+ },
  ablyIssuer:'',
  iceServers:[{urls:'stun:global.stun.twilio.com:3478'}]
 });

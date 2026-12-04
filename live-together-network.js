@@ -135,7 +135,7 @@ async function open(token,events={},options={}){
   lastPing=now();heartbeatPost=send('beacon',{}, {both:!live().length}).finally(()=>{heartbeatPost=null;});
   return heartbeatPost;
  }
- remote=P.create(source=>({room:ctx.room,cap:ctx.cap,device:local.id,receive:wire=>receive(wire,source),
+ remote=P.create(source=>({room:ctx.room,cap:ctx.cap,device:local.id,host:options.host===true,receive:wire=>receive(wire,source),
   status:up=>{if(up&&source==='primary')primarySeen=true;status();if(up){ping().catch(()=>{});events.ready?.(source);}
    else if(source==='primary'&&remote?.backup?.standby){remote.backup.wake();lastPing=0;}}}));
  function start(){

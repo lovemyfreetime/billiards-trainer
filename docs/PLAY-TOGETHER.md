@@ -8,7 +8,7 @@
 | Instructor and student | Start a Lesson | Join Lesson |
 | Billiards Play | Invite Players inside the selected game | Join Game under the game name |
 
-The private tester launch link opens the host menu once, without creating a room. A game invite or QR opens its join screen directly. The regular Trainer and Billiards Play entry points explain joining and point testers to their private link for hosting.
+The regular Trainer and Billiards Play allow hosting without a tester link or account prompt. A game invite or QR opens its join screen directly. Each game has an unlisted encrypted invitation and a 12-hour public relay lease. Public and legacy tester paths are separate. The private tester launch link still opens the host menu once and uses its original relay and expiry. Public relay traffic uses the existing Firebase project's shared quotas.
 
 Use one invite sheet. Show QR for nearby players. Share Invite pre-fills the message and short first-party link for text, mail or another app. Copy Invite is the fallback. Guests see the invitation before accepting. No per-player login, provider setup, separate PC software, manual network switching, or typed code.
 

@@ -129,7 +129,7 @@ async function main(){
   }
   async function invite(p,withGrant=false){
    const url=await p.getByLabel('Private invite link').inputValue();
-   assert.match(url,withGrant?/\/index\.html\?train=1#invite=[-_\w]{22}\.[-_\w]{22}$/:/\/index\.html\?train=1#invite=[-_\w]{22}$/);
+   assert.match(url,withGrant?/\/index\.html\?train=1#invite=[-_\w]{22}\.[-_\w]{22}$/:/\/index\.html\?train=1#invite=[-_\w]{22}(?:\.public-v1)?$/);
    await btn(p,'Show QR').click();
    const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
    assert(await canvas.isVisible());
@@ -148,6 +148,25 @@ async function main(){
    await btn(p,what).click();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_PUBLIC_ONLY==='1'){
+   const [host,guest]=await Promise.all([device(0),device(1)]);
+   const url=await start(host,'match');
+   assert.match(url,/\.public-v1$/,'public room uses the public relay tag, not a tester credential');
+   await guest.addInitScript(()=>{
+    if(!sessionStorage.getItem('cue-play-relay-v1')){
+     sessionStorage.setItem('cue-play-relay-v1','pilot');sessionStorage.setItem('cue-play-pilot-v1','G'.repeat(22));
+     sessionStorage.setItem('cue-play-resume-current-tab',JSON.stringify({token:'X'.repeat(22),at:Date.now()}));
+    }
+   });
+   const short=new URL(url);short.pathname='/j/';short.search='';
+   await guest.goto(short.href,{waitUntil:'domcontentloaded'});await btn(guest,'Join Game').click();
+   await guest.getByText('Your seat ·',{exact:false}).waitFor();
+   assert.equal(await guest.evaluate(()=>BILLIARDS_TOGETHER_CONFIG.firebase.public),true,'public invite overrides stale pilot scope');
+   await btn(host,'Start Playing').click();await phase(host,'playing');await phase(guest,'playing');
+   assert.deepEqual(errors,[]);
+   console.log('PASS: ordinary Trainer hosts without a pilot, public QR joins from a prior tester browser, and the shared game starts.');
+   return;
+  }
   if(process.env.CUE_PLAY_DOCK_ONLY==='1'||process.env.CUE_PLAY_SIDEBAR_ONLY==='1'){
    for(const viewport of [{width:844,height:390},{width:2048,height:1280}]){
     const ctx=await browser.newContext({viewport,isMobile:viewport.width<900,hasTouch:viewport.width<900,serviceWorkers:'block'});
@@ -201,9 +220,9 @@ async function main(){
     await pub.locator('#startFullRack').evaluate(e=>e.click());
     await btn(pub,'Open Cue Play').click();
     const dialog=pub.locator('#trainerCuePlay');
-    assert(await dialog.getByRole('heading',{name:'Join a game'}).isVisible());
-    assert(await dialog.getByText('To host online, open your private Cue Play tester link',{exact:false}).isVisible());
-    assert.equal(await dialog.getByRole('button',{name:'Play with Friends'}).count(),0);
+    assert.equal(await dialog.getByRole('heading',{name:'Join a game'}).count(),0);
+    assert(await dialog.getByRole('button',{name:'Play with Friends',exact:true}).isVisible());
+    assert(await dialog.getByLabel('Invitation link').isVisible());
     await ctx.close();
    }
    const [host,guest]=await Promise.all([device(0),device(1)]),gate='G'.repeat(22);

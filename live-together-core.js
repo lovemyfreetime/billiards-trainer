@@ -97,10 +97,13 @@ const uiText=(mode,continued,game)=>{
  const again=mode==='lesson'?'Ready to continue our lesson?':mode==='play'?'Want to pick up our game of '+title+'?':'Ready to continue our match?';
  return {title,join:continued?'Continue '+title:mode==='lesson'?'Join Lesson':'Join Game',text:continued?again:fresh};
 };
+const publicRelay='public-v1';
+const validRelay=v=>v===publicRelay||fmt(v);
+function relayTag(){const f=root.BILLIARDS_TOGETHER_CONFIG?.firebase;return fmt(f?.pilot)?f.pilot:f?.public?publicRelay:'';}
 function inviteURL(token,origin,grant=''){
  if(!fmt(token))throw Error('Invalid invitation.');
  // A shell URL that was already a known route to earlier offline workers.
- const u=new URL('index.html',origin);u.searchParams.set('train','1');u.hash='invite='+token+(fmt(grant)?'.'+grant:'');
+ const u=new URL('index.html',origin);u.searchParams.set('train','1');u.hash='invite='+token+(validRelay(grant)?'.'+grant:'');
  return u.href;
 }
 function readInvite(hashString){const token=hashString.replace(/^#?(?:invite=|together=)?/,'').split('.')[0];return fmt(token)?token:null;}
@@ -211,5 +214,5 @@ class Journal{
  }
 }
 return {fmt,wide,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,
- readInvite,uiText,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
+ readInvite,uiText,relayTag,validRelay,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
 });

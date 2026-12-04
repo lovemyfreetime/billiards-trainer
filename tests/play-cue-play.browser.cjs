@@ -29,7 +29,8 @@ async function main(){
    assert.equal(await cue.evaluate(e=>e.matches(':modal')),false,'the dock adds no modal backdrop');
    if(!mobile){assert(rect.width>page.width*.28&&rect.width<page.width*.32);assert(rect.height<page.height*.28);}
    assert(await cue.getByRole('heading',{name:'Join a game'}).isVisible());
-   assert(await cue.getByText('To host online, open your private Cue Play tester link',{exact:false}).isVisible());
+   assert(await cue.getByText('Anyone can host. Choose a game',{exact:false}).isVisible());
+   assert(await cue.getByRole('button',{name:'Choose a game',exact:true}).isVisible());
    assert.equal(await cue.getByRole('button',{name:'Play with Friends'}).count(),0);
    assert.equal(await p.getByRole('button',{name:'Preview guest screen',exact:true}).count(),0);
    const field=p.getByLabel('Invitation link');
@@ -39,7 +40,7 @@ async function main(){
    assert(await p.getByRole('alert').getByText('Paste a Cue Play invitation from your host.').isVisible());
    await field.fill(new URL('./?train=1#cueplay='+'G'.repeat(22),url).href);
    await p.getByRole('button',{name:'Open Invite',exact:true}).click();
-   assert(await p.getByRole('alert').getByText('That’s a tester link. Open it directly in this browser to host a game.').isVisible());
+   assert(await p.getByRole('alert').getByText('That’s an old tester link, not a game invite. You can host here without it.').isVisible());
    await cue.getByRole('button',{name:'Close Cue Play',exact:true}).click();
    assert(await launch.isVisible());
    await p.getByRole('button',{name:'All 20 games',exact:true}).click();

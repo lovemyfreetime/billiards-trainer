@@ -63,7 +63,9 @@ function refresh(){
  const {node,button}=root.BilliardsLiveUI,s=state();ui.body.replaceChildren();
  if(!together()&&!root.BilliardsLive?.available()){ui.body.append(node('p','Online invites aren’t enabled in this build.'));return;}
  if(!s){
-  ui.body.append(node('p','Start a Billiards Play game first. Then open Cue Play to send each player their own link or QR.'));
+  ui.body.append(node('p',root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public
+   ?'Anyone can host. Choose a game, then send each player their own link or QR.'
+   :'Start a Billiards Play game first. Then open Cue Play to send each player their own link or QR.'));
   if(bridge?.chooseGame)ui.body.append(button('Choose a game',()=>{ui.d.close();bridge.chooseGame();}));
   if(together())ui.body.append(root.BilliardsLiveUI.cuePlayInviteEntry(true,{hostHint:false}));
   return;

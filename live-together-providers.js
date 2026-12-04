@@ -8,8 +8,9 @@ function options(){
  const c=config(),db=safe(c.firebase?.databaseURL,/^[a-z\d-]+(?:\.[a-z\d-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/);
  const issuer=safe(c.ablyIssuer,/.+/);
  const pilot=C.fmt(c.firebase?.pilot)?c.firebase.pilot:'';
- return {firebase:db&&/^[\w-]{12,100}$/.test(c.firebase?.apiKey||'')?{url:db.origin,key:c.firebase.apiKey,pilot,
-  firestore:pilot&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c.firebase.firestoreProject||'')?c.firebase.firestoreProject:''}:null,
+ const pub=!pilot&&c.firebase?.public===true;
+ return {firebase:db&&/^[\w-]{12,100}$/.test(c.firebase?.apiKey||'')?{url:db.origin,key:c.firebase.apiKey,pilot,pub,
+  firestore:(pilot||pub)&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c.firebase.firestoreProject||'')?c.firebase.firestoreProject:''}:null,
   issuer:C.fmt(c.firebase?.pilot)&&issuer?.href,pilot:c.firebase?.pilot,local:loop()&&typeof root.BILLIARDS_TOGETHER_LOCAL_PROVIDER==='function'};
 }
 const enabled=()=>{const o=options();return !!(o.firebase||o.issuer||o.local);};
@@ -44,11 +45,26 @@ async function credential(key){
 }
 function firebase(o,params){
  let ready=false,closed=false,controller,retry,refresh,slot=0,delay=700;
- const sender=C.random(),prefix=o.pilot?'/cuePlayPilot/'+o.pilot:'/playTogetherV2';
+ const sender=C.random(),prefix=o.pilot?'/cuePlayPilot/'+o.pilot:o.pub?'/cuePlayPublicV1/rooms':'/playTogetherV2';
  let mailbox,auth;
+ let admitted=false;
+ function address(path,a){return o.url+path+'.json?auth='+encodeURIComponent(a.id);}
  async function reqAuth(path){
   auth=await credential(o.key);
-  return {url:o.url+prefix+'/'+params.room+path+'.json?auth='+encodeURIComponent(auth.id),a:auth};
+  return {url:address(prefix+'/'+params.room+path,auth),a:auth};
+ }
+ async function admit(a,signal){
+  if(!o.pub||!params.host||admitted)return;
+  const path=prefix+'/'+params.room+'/lease',headers={'Content-Type':'application/json'};
+  const existing=await fetch(address(path,a),{signal,cache:'no-store',redirect:'error'});
+  if(existing.ok&&(await existing.json())?.owner===a.uid){admitted=true;return;}
+  const now={'.sv':'timestamp'};
+  const put=async(path,value)=>{
+   const res=await fetch(address(path,a),{method:'PUT',headers,signal,body:JSON.stringify(value),redirect:'error'});
+   if(!res.ok)throw Error('Could not start a public game.');
+  };
+  await put('/cuePlayPublicV1/open/'+a.uid,{room:params.room,openedAt:now});
+  await put(path,{owner:a.uid,openedAt:now});admitted=true;
  }
  function up(flag){if(ready===flag)return;ready=flag;params.status(flag);}
  function later(){
@@ -68,6 +84,7 @@ function firebase(o,params){
   try{
    const {url,a}=await reqAuth('/mail');
    if(closed||ac.signal.aborted)return;
+   await admit(a,ac.signal);
    const response=await fetch(url,{headers:{Accept:'text/event-stream'},cache:'no-store',signal:AbortSignal.any([ac.signal,AbortSignal.timeout(65*60*1000)])});
    if(!response.ok||!response.body)throw Error('Primary connection unavailable.');
    clearTimeout(refresh);refresh=setTimeout(()=>ac.abort(),Math.max(5000,a.expires-Date.now()-100000));
@@ -100,9 +117,9 @@ function firebase(o,params){
   async send(value){
    if(!ready||closed)throw Error('Primary connection unavailable.');
    const {a}=await reqAuth('/mail'),full=await reqAuth('/mail/'+a.uid+'/'+sender+'/p'+(slot++%16));
-   if(o.pilot)mailbox=o.url+prefix+'/'+params.room+'/mail/'+a.uid+'/'+sender+'.json?auth='+encodeURIComponent(a.id);
+   if(o.pilot||o.pub)mailbox=address(prefix+'/'+params.room+'/mail/'+a.uid+'/'+sender,a);
    try{
-    const response=await fetch(full.url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal:AbortSignal.timeout(o.pilot?6500:2800),redirect:'error'});
+    const response=await fetch(full.url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal:AbortSignal.timeout(o.pilot||o.pub?6500:2800),redirect:'error'});
     if(!response.ok)throw Error('Primary connection unavailable.');
    }catch(e){up(false);controller?.abort();throw e;}
   },
@@ -114,8 +131,9 @@ function firebase(o,params){
 // The standby carries the same encrypted envelopes, not a second game state.
 function firestore(o,params){
  const name='projects/'+o.firestore+'/databases/(default)/documents',base='https://firestore.googleapis.com/v1/'+name;
- const room='/cuePlayStandby/'+o.pilot+'/rooms/'+params.room,sender=C.random();
+ const room=o.pub?'/cuePlayPublicRoomsV1/'+params.room:'/cuePlayStandby/'+o.pilot+'/rooms/'+params.room,sender=C.random();
  let ready=false,closed=false,timer,running,slot=0,hotUntil=0,delay=0;
+ let admitted=false;
  let cursor=new Date(Date.now()-30000).toISOString();
  const life=new AbortController();
  function up(flag){if(!closed&&ready!==flag){ready=flag;params.status(flag);}}
@@ -126,6 +144,18 @@ function firestore(o,params){
   if(!r.ok)throw Error('Standby connection unavailable.');
   return r.json();
  }
+ async function admit(){
+  if(!o.pub||!params.host||admitted)return;
+  const a=await credential(o.key);
+  const reply=await fetch(base+room,{headers:{Authorization:'Bearer '+a.id},signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)]),redirect:'error'});
+  if(reply.ok&&(await reply.json())?.fields?.owner?.stringValue===a.uid){admitted=true;return;}
+  const write=(path,fields,create=false)=>({update:{name:name+path,fields},...(create?{currentDocument:{exists:false}}:{}),
+   updateTransforms:[{fieldPath:'openedAt',setToServerValue:'REQUEST_TIME'}]});
+  await request(':commit',uid=>({writes:[
+   write('/cuePlayPublicStartsV1/'+uid,{room:{stringValue:params.room}}),
+   write(room,{owner:{stringValue:uid}},true)
+  ]}));admitted=true;
+ }
  function schedule(){
   if(!closed)timer=setTimeout(poll,delay||(Date.now()<hotUntil?1200:10000));
  }
@@ -134,6 +164,7 @@ function firestore(o,params){
   clearTimeout(timer);
   running=(async()=>{
    try{
+    await admit();
     const rows=await request(room+':runQuery',()=>({structuredQuery:{from:[{collectionId:'frames'}],
      where:{fieldFilter:{field:{fieldPath:'sent'},op:'GREATER_THAN',value:{timestampValue:cursor}}},
      orderBy:[{field:{fieldPath:'sent'},direction:'ASCENDING'}],limit:80}}));

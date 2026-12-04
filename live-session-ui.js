@@ -41,25 +41,31 @@ function panel(title,{dock}={}){
   d.show();h.focus({preventScroll:true});
  }};
 }
-function cuePlayInviteEntry(play=false,{hostHint=true,canJoin}={}){
- const form=node('form','','cue-play-join'+(play?' play-cue-invite-entry':'')),label=node('label','Invitation link '),field=node('input'),status=node('p');
+function cuePlayInviteEntry(play=false,{hostHint=true,canJoin,compact=false}={}){
+ const form=node('form','','cue-play-join'+(play?' play-cue-invite-entry':'')+(compact?' cue-play-join--compact':'')),label=node('label'),field=node('input'),status=node('p');
  const guide=node('div','','cue-play-invite-guide');
  guide.append(node('h3','Join a game'),node('p','Open your host’s link, scan their QR code, or paste the invite.'));
- const host=node('p',play?'To host online, open your private Cue Play tester link on this device. Start or resume a game, then use Cue Play to invite each seat.':'To host online, open your private Cue Play tester link on this device first. Then choose Play with Friends or Start a Lesson here. Share the game invite, not your tester link.');
- field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);
+ const host=node('p',root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public
+  ?'Anyone can host. Only people with the game invite can join.'
+  :play?'To host online, open your private Cue Play tester link on this device. Start or resume a game, then use Cue Play to invite each seat.':'To host online, open your private Cue Play tester link on this device first. Then choose Play with Friends or Start a Lesson here. Share the game invite, not your tester link.');
+ field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';
+ if(compact){field.placeholder='Paste invite link';field.setAttribute('aria-label','Invitation link');}
+ else label.append(document.createTextNode('Invitation link '));
+ label.append(field);
  status.setAttribute('role','alert');const join=button('Open Invite',()=>{});join.type='submit';
  form.onsubmit=e=>{e.preventDefault();try{
   const base=new URL('./',location.href),href=field.value.trim().match(/https?:\/\/[^\s]+/)?.[0],u=new URL(href),C=root.BilliardsTogether;
   if(u.origin!==base.origin)throw Error();
   if([base.pathname,base.pathname+'index.html'].includes(u.pathname)&&/^#cueplay=[\w-]{22}$/.test(u.hash)){
-   status.textContent='That’s a tester link. Open it directly in this browser to host a game.';return;
+   status.textContent=root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public?'That’s an old tester link, not a game invite. You can host here without it.':'That’s a tester link. Open it directly in this browser to host a game.';return;
   }
   if(![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
   const token=C.readInvite(u.hash),grant=u.hash.split('.')[1];if(!token)throw Error();
   if(canJoin&&!canJoin()){status.textContent='Leave the current session before opening another invite.';return;}
   location.assign(C.inviteURL(token,base,grant));
  }catch{status.textContent='Paste a Cue Play invitation from your host.';}};
- form.append(guide,label,join,status);if(hostHint)form.append(host);return form;
+ if(!compact)form.append(guide);
+ form.append(label,join,status);if(hostHint)form.append(host);return form;
 }
 function gameShare(game,name){
  const url=new URL('./play.html',location.href);url.searchParams.set('game',game);

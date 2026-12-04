@@ -38,7 +38,7 @@ async function pair(o){
   if(m.type==='seat-taken'){status('unavailable');o.taken?.();return;}
   if(m.type==='seat-ready'){last=Date.now();status('relay');return;}
   if(m.type==='seat-msg'){last=Date.now();status('relay');o.message?.(m.data);}
- }},{direct:true});
+ }},{host,direct:true});
  return {token,start(){status(host?'waiting':'connecting');n.start();timer=setInterval(()=>{read();if(!host&&(!up||Date.now()-now>4300)){now=Date.now();void ask().catch(()=>{});}},2250);},
   accept(){accepted=true;now=last=Date.now();void ask().catch(()=>{});},connected:()=>up,
   reconnect(){n.reconnect();if(!host&&accepted)void ask().catch(()=>{});},
