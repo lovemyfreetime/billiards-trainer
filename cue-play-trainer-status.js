@@ -7,14 +7,16 @@ function trainerState(data){
  const s=data?.state;
  if(!s||!data.mine||s.phase==='ended'||s.phase==='waiting'&&s.seats.length<2)return null;
  const player=s.seats.find(p=>p.id===s.turn),self=player?.id===data.id;
- const waiting=s.phase==='waiting',reconnecting=!waiting&&!data.quorum;
+ const waiting=s.phase==='waiting',reconnecting=!waiting&&(!data.quorum||data.hostOnline===false);
+ const tone=reconnecting?'lost':waiting||s.phase!=='playing'?'waiting':self?'mine':'other';
+ const extras={tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
  if(s.mode==='lesson'){
   const coach=s.chair===data.id,other=s.seats.find(p=>p.id!==s.chair);
   const control=reconnecting?{label:'Reconnect',retry:true}:coach&&other&&!waiting&&s.phase==='playing'
    ?{target:s.turn===s.chair?other.id:s.chair,label:s.turn===s.chair?'Pass Control':'Take Control',disabled:!!data.shot}:null;
-  return {kind:'lesson',title:'Lesson · '+(coach?'Instructor':'Student'),turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'You have control':tidy(player?.name,'Instructor')+' has control',control};
+  return {...extras,kind:'lesson',title:'Lesson · '+(coach?'Instructor':'Student'),turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'You have control':tidy(player?.name,'Instructor')+' has control',control};
  }
- return {kind:'match',title:'Match',turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'Your shot':tidy(player?.name,'Player')+' to shoot',control:reconnecting?{label:'Reconnect',retry:true}:null};
+ return {...extras,kind:'match',title:'Match',turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'Your shot':tidy(player?.name,'Player')+' to shoot',control:reconnecting?{label:'Reconnect',retry:true}:null};
 }
 function playState(x){
  if(!x?.name||x.result)return null;
@@ -39,14 +41,55 @@ function setPlay(view){
  render?.();
 }
 function setTrainer(view){trainer=trainerState(view);render?.();}
-function mount({takeControl,reconnect}={}){
+function chatDrawer(send){
+ const d=root.document,container=d.createElement('section'),messages=d.createElement('ol'),form=d.createElement('form'),input=d.createElement('input'),submit=d.createElement('button'),hint=d.createElement('p');
+ container.className='cue-play-chat';container.hidden=true;container.setAttribute('aria-label','Cue Play group chat');
+ messages.setAttribute('role','log');messages.setAttribute('aria-label','Group messages');
+ input.type='text';input.placeholder='Message the group';input.setAttribute('aria-label','Group message');input.maxLength=300;input.required=true;
+ submit.textContent='Send';submit.type='submit';hint.setAttribute('role','status');
+ form.append(input,submit);container.append(messages,form,hint);
+ let room,seen='',unread=0,enabled=true;
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(!enabled||submit.disabled||!input.value.trim())return;
+  submit.disabled=true;
+  let sent=false;
+  try{sent=await send?.(input.value);}catch{}
+  if(sent)input.value='';
+  hint.textContent=sent?'':'Not sent. Check the connection or wait a moment and try again.';
+  submit.disabled=!enabled;
+ };
+ function paint(nextRoom,lines,online){
+  if(room!==nextRoom){room=nextRoom;seen='';unread=0;input.value='';hint.textContent='';container.hidden=true;}
+  if(enabled!==online){enabled=online;submit.disabled=!online;}
+  const key=lines.map(x=>x.id).join(',');
+  if(key!==seen){
+   if(container.hidden&&lines.length&&!lines.at(-1)?.yours)unread++;
+   seen=key;messages.replaceChildren(...lines.map(line=>{
+    const li=d.createElement('li'),who=d.createElement('strong'),body=d.createElement('span');
+    who.textContent=line.yours?'You':line.name;body.textContent=line.text;li.append(who,body);return li;
+   }));
+   if(!container.hidden)messages.scrollTop=messages.scrollHeight;
+  }
+ }
+ return {container,paint,unread:()=>unread,toggle(){container.hidden=!container.hidden;if(!container.hidden){unread=0;messages.scrollTop=messages.scrollHeight;}}};
+}
+function mount({takeControl,reconnect,chat,openRoom,refresh}={}){
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
  const box=el('aside','cue-play-session'),info=el('span','cue-play-session-info'),brand=el('strong','cue-play-session-brand');
- const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control');
+ const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat);
+ const refreshButton=el('button','cue-play-session-control cue-play-status-refresh');
+ refreshButton.hidden=true;refreshButton.type='button';refreshButton.textContent='↻';
+ refreshButton.setAttribute('aria-label','Refresh shared table');refreshButton.title='Refresh shared table';refreshButton.onclick=()=>refresh?.();
+ chatButton.type='button';chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
- info.append(brand,details);box.append(info,control);d.body.append(box);
- let projected,raf=0,markObserver;
+ info.append(brand,details);box.append(info,control,refreshButton,chatButton,chatUI.container);d.body.append(box);
+ if(openRoom){brand.tabIndex=0;brand.setAttribute('role','button');brand.setAttribute('aria-label','Open active Cue Play room');brand.onclick=openRoom;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRoom();}};}
+ chatButton.onclick=()=>{chatUI.toggle();update();};
+ d.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chatUI.container.hidden){chatUI.toggle();chatButton.focus();update();}});
+ d.addEventListener('pointerdown',e=>{if(!chatUI.container.hidden&&!box.contains(e.target)){chatUI.toggle();update();}},true);
+ let projected,raf=0,markObserver,turnKey='',idleFrom=0;
  function resize(){
   if(box.hidden)return;
   const toolbar=d.getElementById('workspaceTools'),bar=toolbar?.getBoundingClientRect(),actions=d.getElementById('workspaceTopActions');
@@ -66,13 +109,25 @@ function mount({takeControl,reconnect}={}){
   const left=Math.max(8,Math.min(innerWidth-box.offsetWidth-8,x))+'px',top=Math.max(4,y)+'px';
   if(box.style.left!==left)box.style.left=left;
   if(box.style.top!==top)box.style.top=top;
+  const chatWidth=Math.min(320,innerWidth-16);
+  box.style.setProperty('--cue-chat-left',Math.max(8-Math.max(8,parseFloat(left)),Math.min(0,innerWidth-chatWidth-8-parseFloat(left)))+'px');
   box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
  }
  function soon(){if(!raf)raf=root.requestAnimationFrame(()=>{raf=0;resize();});}
  function update(){
   projected=trainer||play||readPlay();
   box.hidden=!projected;
-  if(!projected)return;
+  if(!projected){chatUI.paint(null,[],false);turnKey='';return;}
+  const key=(projected.room||'')+'|'+(projected.turnKey||'');
+  if(turnKey!==key){turnKey=key;idleFrom=Date.now();}
+  box.dataset.tone=projected.tone||'waiting';
+  box.toggleAttribute('data-idle',!projected.moving&&['mine','other'].includes(projected.tone)&&Date.now()-idleFrom>=12000);
+  refreshButton.hidden=!projected.refresh;chatButton.hidden=!projected.chat;
+  if(projected.chat){
+   chatUI.paint(projected.room,projected.chat,projected.tone!=='lost');
+   const unread=chatUI.unread();chatButton.textContent=unread?'Chat ('+unread+')':'Chat';
+   chatButton.setAttribute('aria-expanded',String(!chatUI.container.hidden));
+  }else chatUI.paint(null,[],false);
   const lens=d.body.classList.contains('table-3d')?'3D':'2D';
   const ctx=[lens,projected.title,projected.turn].filter(Boolean).join(' · ');
   if(details.textContent!==ctx){details.textContent=ctx;details.title=ctx;}
@@ -98,5 +153,5 @@ function mount({takeControl,reconnect}={}){
  root.addEventListener('pagehide',()=>{root.clearInterval(clock);observer.disconnect();markObserver?.disconnect();root.removeEventListener('storage',storage);root.removeEventListener('resize',soon);},{once:true});
  update();
 }
-return {trainerState,playState,mount,setPlay,setTrainer,readPlay};
+return {trainerState,playState,chatDrawer,mount,setPlay,setTrainer,readPlay};
 });

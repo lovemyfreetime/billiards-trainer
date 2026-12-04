@@ -99,3 +99,35 @@ test('the independent issuer rejects a missing pilot grant and bounds credential
   assert.equal(claims.exp,deadline);
  }finally{for(const k of names){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
 });
+
+test('shared refresh and shot history preserve the confirmed table, score and turn',()=>{
+ const host=C.random(),guest=C.random(),table=(balls,speed)=>({format:'billiards-trainer',kind:'session',layout:{tableL:2,tableW:1,balls},state:{speed}});
+ const cue={id:0,x:.4,y:.2},obj={id:4,x:1.2,y:.6};
+ const initial=table([cue],1.5),setup=table([cue,obj],2),settled=table([cue],2);
+ let s=C.initial({from:host,name:'Host',capacity:2,mode:'match',turnRules:1,groupVersion:1,roomUx:1},initial);
+ const apply=op=>{s=C.reduce(s,op,host);};
+ apply({type:'admit',id:guest,name:'Guest'});
+ apply({type:'start',snapshot:initial});
+ assert.throws(()=>apply({type:'refresh',player:guest,snapshot:setup}),/active player/);
+ apply({type:'refresh',player:host,snapshot:initial});
+ assert.equal(s.undo.length,0);
+ apply({type:'refresh',player:host,snapshot:setup});
+ apply({type:'history',player:host,direction:'undo'});
+ assert.equal(s.snapshot,initial);
+ apply({type:'history',player:host,direction:'redo'});
+ assert.equal(s.snapshot,setup);
+ apply({type:'history',player:host,direction:'undo'});
+ assert.equal(s.snapshot,initial);
+ apply({type:'trainer-shot',player:host,shot:C.random(),before:setup,snapshot:settled,removed:[4],report:{first:4,scratch:false,railAfter:false}});
+ assert.equal(s.turn,host,'the privately added ball counts when the shot is published');
+ assert.equal(s.score[0],1);
+ assert.equal(s.redo.length,0,'a new shot replaces the old redo branch');
+ apply({type:'history',player:host,direction:'undo'});
+ assert.equal(s.snapshot,setup,'undo restores the actual pre-shot layout');
+ assert.equal(s.score[0],0);
+ assert.equal(s.lastOutcome,undefined);
+ apply({type:'history',player:host,direction:'redo'});
+ assert.equal(s.snapshot,settled);
+ assert.equal(s.score[0],1);
+ assert.equal(s.lastOutcome,'made');
+});

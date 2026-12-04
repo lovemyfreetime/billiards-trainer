@@ -160,9 +160,72 @@ async function main(){
   }
   async function join(p,url,what){
    await p.goto(url,{waitUntil:'domcontentloaded'});
-   await btn(p,what).click();
+   if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(p,what).click();
+   else await p.getByText('Your seat ·',{exact:false}).waitFor();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_REFRESH_ONLY==='1'){
+   const [h,g]=await Promise.all([device(0),device(1)]);
+   const url=await start(h,'match');
+   await g.goto(base+'/index.html?train=1',{waitUntil:'domcontentloaded'});
+   await btn(g,'Open Cue Play').click();
+   await g.getByLabel('Player name').fill('Practice Partner');
+   await g.getByLabel('Invitation link').fill('From email: Want to play a match? <'+url+'>');
+   await btn(g,'Open Invite').click();
+   await Promise.all([phase(h,'playing'),phase(g,'playing')]);
+   await g.getByText('Your seat · Practice Partner',{exact:true}).waitFor();
+   assert.match(await g.locator('[data-cue-play-invite-link]').inputValue(),/index\.html\?train=1#invite=/);
+   assert.equal(await h.getByRole('button',{name:'Start Playing',exact:true}).count(),0);
+   assert.equal(await h.locator('.cue-play-session').getAttribute('data-tone'),'mine');
+   assert.equal(await g.locator('.cue-play-session').getAttribute('data-tone'),'other');
+   const baseTable=(await session(h)).confirmed.snapshot;
+   const speed=async(p,value)=>p.locator('#tableSpeed1').evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+   await speed(h,2.4);
+   assert.equal((await session(g)).confirmed.snapshot.state.speed,baseTable.state.speed);
+   await btn(h,'Refresh for everyone').click();
+   await Promise.all([seq(h,'refresh'),seq(g,'refresh')]);
+   assert.equal((await session(g)).confirmed.snapshot.state.speed,2.4);
+   await btn(h,'Undo shared change').click();
+   await Promise.all([seq(h,'history'),seq(g,'history')]);
+   assert.deepEqual((await session(g)).confirmed.snapshot,baseTable);
+   await btn(h,'Redo shared change').click();
+   await g.waitForFunction(()=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')).confirmed.snapshot.state.speed===2.4);
+   await btn(g,'Bypass controls · local only').click();
+   await speed(g,4.2);
+   await g.locator('#animate').evaluate(el=>el.click());
+   assert.equal((await session(h)).confirmed.snapshot.state.speed,2.4);
+   await btn(g,'Exit local preview').click();
+   assert.equal(await g.locator('#tableSpeed1').inputValue(),'2.4');
+   await btn(h,'Chat').click();
+   await btn(g,'Chat').click();
+   await h.getByLabel('Group message',{exact:true}).fill('Try this <line> from here.');
+   await h.locator('.cue-play-chat').getByRole('button',{name:'Send'}).click();
+   await g.getByRole('log',{name:'Group messages'}).getByText('Try this <line> from here.',{exact:true}).waitFor();
+   await g.getByLabel('Group message',{exact:true}).fill('Got it.');
+   await g.locator('.cue-play-chat').getByRole('button',{name:'Send'}).click();
+   await h.getByRole('log',{name:'Group messages'}).getByText('Got it.',{exact:true}).waitFor();
+   await Promise.all([btn(h,'Chat').click(),btn(g,'Chat').click()]);
+   await btn(g,'Back to Cue Play choices').click();
+   await btn(g,'Return to room').click();
+   await Promise.all([back(h),back(g)]);
+   await btn(g,'Open Cue Play').click();
+   assert.equal(await g.getByLabel('Player name').inputValue(),'Practice Partner');
+   await back(g);
+   await speed(h,1.8);
+   assert.equal((await session(g)).confirmed.snapshot.state.speed,2.4);
+   await h.locator('#animate').evaluate(e=>e.click());
+   await Promise.all([seq(h,'trainer-shot'),seq(g,'trainer-shot')]);
+   const last=(await session(g)).list.map(x=>JSON.parse(x.proposal.m).op).findLast(op=>op.type==='trainer-shot');
+   assert.equal(last.before.state.speed,1.8);
+   assert.deepEqual((await session(g)).confirmed,(await session(h)).confirmed);
+   const saved=(await session(g)).confirmed;
+   await g.reload({waitUntil:'domcontentloaded'});
+   await seq(g,'trainer-shot');
+   assert.deepEqual((await session(g)).confirmed,saved);
+   assert.deepEqual(errors,[]);
+   console.log('PASS: paste auto-joins, private edits publish via refresh or shot, undo/redo, read-only preview, group chat, back, name, reload.');
+   return;
+  }
   if(process.env.CUE_PLAY_PUBLIC_ONLY==='1'){
    const [host,guest]=await Promise.all([device(0),device(1)]);
    const url=await start(host,'match');
@@ -174,10 +237,10 @@ async function main(){
     }
    });
    const short=new URL(url);short.pathname='/j/';short.search='';
-   await guest.goto(short.href,{waitUntil:'domcontentloaded'});await btn(guest,'Join Game').click();
+   await guest.goto(short.href,{waitUntil:'domcontentloaded'});if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(guest,'Join Game').click();
    await guest.getByText('Your seat ·',{exact:false}).waitFor();
    assert.equal(await guest.evaluate(()=>BILLIARDS_TOGETHER_CONFIG.firebase.public),true,'public invite overrides stale pilot scope');
-   await btn(host,'Start Playing').click();await phase(host,'playing');await phase(guest,'playing');
+   if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(host,'Start Playing').click();await phase(host,'playing');await phase(guest,'playing');
    assert.deepEqual(errors,[]);
    console.log('PASS: ordinary Trainer hosts without a pilot, public QR joins from a prior tester browser, and the shared game starts.');
    return;
@@ -267,8 +330,7 @@ async function main(){
    const url=await invite(host,true),short=new URL(url);
    short.pathname='/j/';short.search='';
    await guest.goto(short.href,{waitUntil:'domcontentloaded'});
-   await guest.getByRole('heading',{name:'Join Game',exact:true}).waitFor();
-   await btn(guest,'Join Game').click();
+   if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(guest,'Join Game').click();
    await guest.getByText('Your seat ·',{exact:false}).waitFor();
    assert.equal(await guest.getByRole('button',{name:'Play with Friends',exact:true}).count(),0,'game invite did not show the host menu');
    assert.deepEqual(errors,[]);
@@ -286,7 +348,7 @@ async function main(){
    if(!process.env.CUE_PLAY_COMPARE_VERSION){
     assert.match(original,/\/j\/#invite=/);
     await btn(h,'Share Invite').click();
-    assert.match(await h.getByRole('link',{name:'Text message'}).getAttribute('href'),/^sms:\?body=/);
+    assert.match(await h.getByRole('link',{name:process.env.CUE_PLAY_COMPARE_VERSION?'Text message':'Default SMS'}).getAttribute('href'),/^sms:\?body=/);
     assert.match(await h.getByRole('link',{name:'Email'}).getAttribute('href'),/^mailto:\?subject=/);
     assert.equal(await h.getByText('Invite copied.',{exact:true}).count(),0,'Share Invite opens options without copying');
     await btn(h,'Share Invite').click();
@@ -302,7 +364,7 @@ async function main(){
     await android.close();
    }
    await popup.getByRole('button',{name:'Back to table'}).click();await popup.waitFor({state:'hidden'});
-   await btn(h,'Open Cue Play').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'closing the sidebar did not end the room');
+   await btn(h,'Open Cue Play').click();if(!process.env.CUE_PLAY_COMPARE_VERSION)await btn(h,'Return to room').click();assert.equal(await h.getByLabel('Private invite link').inputValue(),original,'closing the sidebar did not end the room');
    assert.deepEqual(await layouts(),during,'reopening the invite keeps the same compact table bounds');
    console.log('PASS: 844×390 sidebar invite, close and reopen preserves the room, no fullscreen.');
    return;
@@ -316,7 +378,7 @@ async function main(){
    await play.locator('.live-seat').filter({hasText:'Guest'}).getByRole('button',{name:'Invite',exact:true}).click();
    const link=await invite(play);
    await player.goto(link,{waitUntil:'domcontentloaded'});
-   await btn(player,'Join Game').click();
+   if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(player,'Join Game').click();
    const seat=player.getByText('Your seat · Guest',{exact:false});
    await seat.waitFor();
    await player.reload({waitUntil:'domcontentloaded'});await seat.waitFor();
@@ -334,7 +396,7 @@ async function main(){
    const [h,b,c,d]=await Promise.all([1,2,3,4].map(i=>device(i)));
    const url=await start(h,'match',4);
    for(const p of [b,c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
-   await btn(h,'Start Playing').click();
+   if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(h,'Start Playing').click();
    await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
    await btn(h,'Take group to Billiards Play').click();
    await h.waitForURL('**/play.html?cueGroup=1');
@@ -369,7 +431,7 @@ async function main(){
    assert.match(link,/\/j\/#invite=[\w-]{22}\.nearby-v1$/);
    await join(b,link,'Join Game');
    await b.getByText('Your seat ·',{exact:false}).waitFor();
-   await btn(h,'Start Playing').click();
+   if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(h,'Start Playing').click();
    await Promise.all([phase(h,'playing'),phase(b,'playing')]);
    for(const p of [h,b])assert(await p.evaluate(()=>nearbyPackets>0));
    assert.deepEqual(errors,[]);
@@ -381,7 +443,7 @@ async function main(){
   const url=await start(h,'match',4);
   const focused=process.env.CUE_PLAY_TURN_ONLY==='1';
   for(const p of focused?[b]:[b,c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
-  await btn(h,'Start Playing').click();
+  if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(h,'Start Playing').click();
   if(focused)for(const p of [c,d]){await join(p,url,'Join Game');await p.getByText('Your seat ·',{exact:false}).waitFor();}
   await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
   await Promise.all([h,b,c,d].map(back));
@@ -414,7 +476,7 @@ async function main(){
   }
   const before=f.count('backup');
   f.stop('primary');
-  await btn(h,'Open Cue Play').click();await btn(h,'Leave').click();await seq(b,'handoff');
+  await btn(h,'Open Cue Play').click();if(!process.env.CUE_PLAY_COMPARE_VERSION)await btn(h,'Return to room').click();await btn(h,'Leave').click();await seq(b,'handoff');
   assert(f.count('backup')>before,'backup carried handoff after primary fail');
   for(const p of [b,c,d])assert.deepEqual((await session(p)).confirmed,finished);
   await btn(h,'Open Cue Play').click();await btn(h,'Rejoin Match').click();
@@ -461,7 +523,7 @@ async function main(){
   await player.goto(playURL,{waitUntil:'domcontentloaded'});
   const title=E.games.poker.name,chosen=E.cardLabel(s.pending[0]);
   await player.getByRole('heading',{name:title,exact:true}).waitFor();
-  await btn(player,'Join Game').click();
+  if(process.env.CUE_PLAY_COMPARE_VERSION)await btn(player,'Join Game').click();
   await player.getByText('Your seat · Guest',{exact:false}).waitFor();
   const trainee=await play.context().newPage();trainee.setDefaultTimeout(15000);
   await trainee.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});

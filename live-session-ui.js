@@ -41,28 +41,38 @@ function panel(title,{dock}={}){
   d.show();h.focus({preventScroll:true});
  }};
 }
-function cuePlayInviteEntry(play=false,{hostHint=true,canJoin,compact=false}={}){
+function pastedInvite(text){
+ return String(text||'').match(/https?:\/\/[^\s<>"'​]+/i)?.[0]?.replace(/[.,!?;:)\]}>]+$/,'')||'';
+}
+function cuePlayInviteEntry(play=false,{hostHint=true,canJoin,compact=false,onJoin,initialLink=''}={}){
  const form=node('form','','cue-play-join'+(play?' play-cue-invite-entry':'')+(compact?' cue-play-join--compact':'')),label=node('label'),field=node('input'),status=node('p');
  const guide=node('div','','cue-play-invite-guide');
  guide.append(node('h3','Join a game'),node('p','Open your host’s link, scan their QR code, or paste the invite.'));
  const host=node('p',root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public
   ?'Anyone can host. Only people with the game invite can join.'
   :play?'To host online, open your private Cue Play tester link on this device. Start or resume a game, then use Cue Play to invite each seat.':'To host online, open your private Cue Play tester link on this device first. Then choose Play with Friends or Start a Lesson here. Share the game invite, not your tester link.');
+ field.value=initialLink;field.dataset.cuePlayInviteLink='';field.addEventListener('change',()=>{const href=pastedInvite(field.value);if(href)field.value=href;});
  field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';
  if(compact){field.placeholder='Paste invite link';field.setAttribute('aria-label','Invitation link');}
  else label.append(document.createTextNode('Invitation link '));
  label.append(field);
  status.setAttribute('role','alert');const join=button('Open Invite',()=>{});join.type='submit';
  form.onsubmit=e=>{e.preventDefault();try{
-  const base=new URL('./',location.href),href=field.value.trim().match(/https?:\/\/[^\s]+/)?.[0],u=new URL(href),C=root.BilliardsTogether;
+  const base=new URL('./',location.href),href=pastedInvite(field.value),u=new URL(href),C=root.BilliardsTogether;
+  field.value=href;
   if(u.origin!==base.origin)throw Error();
   if([base.pathname,base.pathname+'index.html'].includes(u.pathname)&&/^#cueplay=[\w-]{22}$/.test(u.hash)){
    status.textContent=root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public?'That’s an old tester link, not a game invite. You can host here without it.':'That’s a tester link. Open it directly in this browser to host a game.';return;
   }
-  if(![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
+  if(![base.pathname,base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
   const token=C.readInvite(u.hash),grant=u.hash.split('.')[1];if(!token)throw Error();
   if(canJoin&&!canJoin()){status.textContent='Leave the current session before opening another invite.';return;}
-  location.assign(C.inviteURL(token,base,grant));
+  if(onJoin)onJoin(token,grant,href);
+  else {
+   const dest=new URL(C.inviteURL(token,base,grant));
+   if(dest.pathname===location.pathname&&dest.search===location.search){history.replaceState(history.state,'',dest.href);location.reload();}
+   else location.assign(dest.href);
+  }
  }catch{status.textContent='Paste a Cue Play invitation from your host.';}};
  if(!compact)form.append(guide);
  form.append(label,join,status);
@@ -86,26 +96,27 @@ function cuePlayInviteEntry(play=false,{hostHint=true,canJoin,compact=false}={})
  if(hostHint)form.append(host);return form;
 }
 function shareActions(title,message,getUrl,feedback){
- const options=node('div','','live-share-actions live-share-options'),share=button('Share Invite',()=>{
+ const options=node('div','','live-share-actions live-share-options');
+ const canShare=typeof root.BilliardsAndroid?.shareCuePlayInvite==='function'||typeof navigator.share==='function';
+ async function chooseApps(){
   const url=getUrl(),text=message?message+'\n'+url:url;
-  if(typeof root.BilliardsAndroid?.shareCuePlayInvite==='function'){
-   try{if(root.BilliardsAndroid.shareCuePlayInvite(title,text))return;}catch{}
-  }
-  options.hidden=!options.hidden;
-  share.setAttribute('aria-expanded',String(!options.hidden));
+  try{
+   if(root.BilliardsAndroid?.shareCuePlayInvite?.(title,text))return;
+   if(typeof navigator.share==='function'){await navigator.share({title,text:message||undefined,url});return;}
+  }catch(e){if(e.name==='AbortError')return;}
+  options.hidden=false;share.setAttribute('aria-expanded','true');
+  feedback.textContent='Pick Email or Default SMS, or copy the link into your messaging app.';
+ }
+ const share=button('Share Invite',()=>{
+  if(canShare){void chooseApps();return;}
+  options.hidden=!options.hidden;share.setAttribute('aria-expanded',String(!options.hidden));
  });
  options.hidden=true;share.setAttribute('aria-expanded','false');
- const mail=node('a','Email'),sms=node('a','Text message');
- const update=()=>{
-  const url=getUrl(),encode=encodeURIComponent,messageText=message?message+'\n'+url:url;
-  mail.href='mailto:?subject='+encode(title)+'&body='+encode(messageText);
-  sms.href='sms:?body='+encode(messageText);
- };
- update();options.append(sms,mail);
- if(typeof navigator.share==='function')options.append(button('More apps',async()=>{
-  try{await navigator.share({title,text:message||undefined,url:getUrl()});}
-  catch(e){if(e.name!=='AbortError')feedback.textContent='Choose Text message or Email to send the link.';}
- }));
+ const mail=node('a','Email'),sms=node('a','Default SMS'),url=getUrl(),encode=encodeURIComponent,messageText=message?message+'\n'+url:url;
+ mail.href='mailto:?subject='+encode(title)+'&body='+encode(messageText);
+ sms.href='sms:?body='+encode(messageText);
+ if(canShare)options.append(button('Text or messaging apps',chooseApps));
+ options.append(sms,mail);
  return {share,options};
 }
 function gameShare(game,name){

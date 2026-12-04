@@ -5,7 +5,7 @@ const flag=new URLSearchParams(location.search).get('cueGroup')==='1',RESUME='cu
 const area=()=>root.BilliardsBundledAndroid?'localStorage':'sessionStorage';
 const load=()=>C.load(area(),RESUME);
 const save=(token,nearby)=>C.store(area(),RESUME,{token,nearby,at:Date.now()});
-let room,view,timer,redirect,adapter,guest,roomPanel,run,revision=0,stateKey='',notice='';
+let room,view,timer,redirect,adapter,guest,roomPanel,chat,run,revision=0,stateKey='',notice='';
 function note(text){notice=text;if(roomPanel?.d.open)drawPanel();guest?.status?.(text);}
 function navigate(api,s){
  if(!api||!s?.scene||s.phase==='ended'||!api.mine())return;
@@ -67,7 +67,18 @@ function drawPanel(){
  const s=view?.state,body=roomPanel.body,actions=roomPanel.actions;
  body.replaceChildren(U.node('p',notice||'The same group is connected in Billiards Play.'));
  if(s)body.append(U.node('p',s.seats.map(x=>x.name).join(' · ')));
- actions.replaceChildren(U.button('Reconnect',()=>{room?.reconnect();note('Reconnecting…');}));
+ actions.replaceChildren();
+ if(!view?.quorum||!view?.hostOnline)actions.append(U.button('Reconnect',()=>{room?.reconnect();note('Reconnecting…');}));
+ if(s?.roomUx===1&&view?.mine){
+  chat ||= root.BilliardsCuePlayStatus?.chatDrawer(text=>room?.chat(text));
+  if(chat){
+   chat.container.classList.add('cue-play-chat-in-panel');
+   chat.paint(view.room,view.chat||[],view.quorum);
+   const toggle=U.button('Group chat',()=>{chat.toggle();toggle.setAttribute('aria-expanded',String(!chat.container.hidden));});
+   toggle.setAttribute('aria-expanded',String(!chat.container.hidden));
+   body.append(toggle,chat.container);
+  }
+ }
  if(view?.leader&&s?.scene?.kind==='play'){
   const back=U.button('Return group to Trainer',()=>void room.go('trainer').catch(e=>note(e.message)));
   back.disabled=!view.can;actions.append(back);
@@ -92,7 +103,8 @@ async function connect(){
   room=await M.open({token:pending.token,nearby:pending.nearby,status:note,change(value){
    const old=view;view=value;
    if(room&&value.mine)navigate(room,value.state);
-   if(old?.quorum!==value.quorum||old?.state?.seq!==value.state?.seq){hello();if(roomPanel?.d.open)drawPanel();}
+   if(old?.quorum!==value.quorum||old?.hostOnline!==value.hostOnline||old?.state?.seq!==value.state?.seq){hello();if(roomPanel?.d.open)drawPanel();}
+   else if(chat&&roomPanel?.d.open)chat.paint(value.room,value.chat||[],value.quorum);
   },gameReady(id){if(view?.leader)publish(id);},gameMessage(id,m){
    if(view?.leader){
     if(m?.kind==='refresh'){publish(id);return;}

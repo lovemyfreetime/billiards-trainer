@@ -83,7 +83,8 @@ addEventListener('pagehide',e=>{root.BilliardsCuePlayStatus?.setPlay(null);if(!e
 addEventListener('pageshow',e=>{if(e.persisted&&token&&!ended)peer?.reconnect?.();else if(e.persisted&&invitation)location.reload();});
 const group=root.BilliardsCueGroup;
 if(group?.active()){
- const retry=bt('Reconnect',()=>{say('Reconnecting to your group…');group.reconnect();});status.after(retry);join.hidden=true;
+ const retry=bt('Reconnect',()=>{say('Reconnecting to your group…');group.reconnect();});
+ status.after(retry,bt('Cue Play group',()=>group.openPanel()));join.hidden=true;
  say('Reconnecting to your group…');
  group.mountGuest({status:say,message(m){
   if(m?.kind==='error'){waiting=false;say(m.message);if(data)paintPrivate();return;}
@@ -101,9 +102,7 @@ if(group?.active()){
  root.BilliardsTogetherPlay.pair({role:'guest',token,status(s){
   if(s==='reconnecting'){resetSecret();waiting=true;retry.hidden=false;say('Connection interrupted. Reconnecting…');}
  },preview(meta){
-  const words=root.BilliardsTogether.uiText('play',meta.continued,meta.game);
-  title.textContent=meta.game;say(words.text);join.hidden=false;join.textContent=words.join;
-  join.onclick=()=>{join.hidden=true;say('Connecting…');peer.accept();};
+  title.textContent=meta.game;say('Joining your invited seat…');peer.accept();
  },taken(){say('This invite is already reserved for another device.');},
  message(m){
   if(m.kind==='ended'){ended=true;retry.hidden=true;root.BilliardsCuePlayStatus?.setPlay(null);resetSecret();section.hidden=true;peer.close();say('The host ended this game invite.');return;}

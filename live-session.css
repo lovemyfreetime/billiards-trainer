@@ -110,3 +110,30 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 #playRoot #playDialog .cue-play-dock button{min-height:32px;padding:4px 9px}
 @keyframes cue-dock-open{from{opacity:.65;translate:0 -4px}to{opacity:1;translate:0}}
 @media(prefers-reduced-motion:reduce){.live-session-panel.cue-play-dock[open]{animation:none}}
+.cue-play-session{--cue-tone:#91c8eb;border-color:var(--cue-tone);background:#172a34}
+.cue-play-session[data-tone=mine]{--cue-tone:#82f5ad}
+.cue-play-session[data-tone=other]{--cue-tone:#ffd587}
+.cue-play-session[data-tone=lost]{--cue-tone:#ffab9d}
+.cue-play-session:is([data-position=in-toolbar],[data-position=beside-title]){background:#172a34;border-color:var(--cue-tone);padding:3px 5px}
+.cue-play-session-brand{color:var(--cue-tone);font-size:clamp(12px,1.45vw,18px)}
+.cue-play-session-brand[role=button]{cursor:pointer}
+.cue-play-session[data-compact] .cue-play-session-brand{display:inline}
+.cue-play-session[data-compact] .cue-play-session-info{display:grid;gap:1px}
+.cue-play-session[data-compact] .cue-play-session-details{font-size:10px}
+.cue-play-session[data-idle]{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 40%,transparent)}
+@media(prefers-reduced-motion:no-preference){
+ .cue-play-session[data-idle]{animation:cue-turn-ring 2.6s ease-out 3}
+ @keyframes cue-turn-ring{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 38%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--cue-tone) 20%,transparent)}}
+}
+.cue-play-chat{box-sizing:border-box;position:absolute;top:calc(100% + 7px);left:var(--cue-chat-left,0);width:min(320px,calc(100vw - 16px));padding:9px;background:#142832;border:1px solid #76a6b7;border-radius:10px;color:#f4faff;font:500 13px/1.4 system-ui;box-shadow:0 8px 24px #0008}
+.cue-play-chat[hidden],.cue-play-back[hidden],.cue-play-join[hidden]{display:none!important}
+.cue-play-chat ol{list-style:none;max-height:min(190px,40dvh);min-height:36px;overflow:auto;margin:0 0 8px;padding:0}
+.cue-play-chat li{display:grid;gap:1px;padding:4px 0;overflow-wrap:anywhere}
+.cue-play-chat li strong{color:#aef5cd}
+.cue-play-chat form{display:flex;gap:5px}
+.cue-play-chat input{min-width:0;flex:1;padding:6px;color:#fff;background:#0c1c24;border:1px solid #799cac;border-radius:5px}
+.cue-play-chat button{color:#fff;background:#214d46;border:1px solid #89c9b6;border-radius:5px}
+.cue-play-chat p{margin:4px 0 0}
+.cue-play-session-control[hidden]{display:none!important}
+.cue-play-status-refresh{font-size:17px;padding:2px 5px}
+.cue-play-chat.cue-play-chat-in-panel{position:static;width:100%;margin-top:6px}

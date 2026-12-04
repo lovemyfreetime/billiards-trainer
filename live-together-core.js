@@ -52,7 +52,7 @@ async function verify(packet){
 async function makeInvite(mode,name,capacity,continued=false,game=null,nearby=false){
  if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
  const device=await identity(),nonce=random(),token=await tokenFor(device.id,nonce);
- const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1,groupVersion:1}:{}),...(nearby?{nearby:true}:{})});
+ const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at(),...(mode==='match'?{turnRules:1,groupVersion:1}:{}),...(mode!=='play'?{roomUx:1}:{}),...(nearby?{nearby:true}:{})});
  return {token,manifest};
 }
 async function validateInvite(token,manifest){
@@ -127,7 +127,14 @@ function initial(meta,snapshot=null,scores=[],carry=[]){
  const values=Array.from({length:meta.capacity},(_,i)=>former.length?(i===0?former.find(row=>row.id===meta.from)?.score||0:0):validScore(scores[i]));
  return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,turnRules:meta.turnRules===1?1:0,
   ...(meta.mode==='match'&&meta.groupVersion===1?{scene:{kind:'trainer',key:null}}:{}),
+  ...(meta.roomUx===1?{roomUx:1,undo:[],redo:[]}:{}),
   seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
+}
+const tableFrame=s=>({snapshot:s.snapshot,turn:s.turn,score:s.score,seatsSeen:s.seats.length,lastShot:s.lastShot,lastOutcome:s.lastOutcome});
+const keepHistory=(frames,frame)=>[...frames.slice(-15),frame];
+function remember(s,next,snapshot=s.snapshot){
+ if(s.roomUx!==1)return;
+ next.undo=keepHistory(s.undo,tableFrame({...s,snapshot}));next.redo=[];
 }
 function reduce(s,op,actor,election=false){
  if(!s||!op||s.phase==='ended'||!seat(s,actor))throw Error('Invalid table action.');
@@ -147,13 +154,29 @@ function reduce(s,op,actor,election=false){
   }
   case 'control':{
    if(s.mode!=='lesson'||!seat(s,op.turn)||op.chair!==s.chair||!validTable(op.snapshot))throw Error('Invalid lesson control.');
-   next.turn=op.turn;next.snapshot=op.snapshot;break;
+   remember(s,next);next.turn=op.turn;next.snapshot=op.snapshot;break;
+  }
+  case 'refresh':{
+   if(s.roomUx!==1||s.scene?.kind==='play'||s.phase!=='playing'||op.player!==s.turn||!validTable(op.snapshot))throw Error('Only the active player can refresh this table.');
+   if(head(op.snapshot)!==head(s.snapshot)){remember(s,next);next.snapshot=op.snapshot;}
+   break;
+  }
+  case 'history':{
+   if(s.roomUx!==1||s.scene?.kind==='play'||s.phase!=='playing'||op.player!==s.turn||!['undo','redo'].includes(op.direction))throw Error('Invalid table history action.');
+   const from=op.direction,to=from==='undo'?'redo':'undo',frame=s[from].at(-1);
+   if(!frame)throw Error('No more table history.');
+   const {seatsSeen,...past}=frame;
+   next={...next,...past,score:past.score.map((n,i)=>i<seatsSeen?n:s.score[i]),[from]:s[from].slice(0,-1),[to]:keepHistory(s[to],tableFrame(s))};
+   break;
   }
   case 'shot':
   case 'trainer-shot':{
    if(s.scene?.kind==='play')throw Error('The group is in Billiards Play.');
    if(s.phase!=='playing'||op.player!==s.turn||!fmt(op.shot)||!validTable(op.snapshot)||!Array.isArray(op.removed)||op.removed.length>32||!op.removed.every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('Invalid shot result.');
-   const allowed=new Set(s.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
+   if(op.before!==undefined&&(s.roomUx!==1||!validTable(op.before)))throw Error('Invalid starting layout.');
+   const before=op.before||s.snapshot;
+   remember(s,next,before);
+   const allowed=new Set(before.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
    const left=new Set(op.snapshot.layout.balls.filter(b=>b.active!==false&&!b.marker).map(b=>b.id));
    const pts=[...new Set(op.removed)].filter(id=>id>0&&allowed.has(id)&&!left.has(id)).length;
    const ruled=op.type==='trainer-shot',r=op.report;
@@ -187,7 +210,7 @@ function reduce(s,op,actor,election=false){
   case 'skip-unavailable':
   case 'pass':{
    if(s.phase!=='playing'||s.mode!=='match'||op.player!==s.turn)throw Error('Invalid turn.');
-   next.turn=nextTurn(s,s.turn);break;
+   remember(s,next);next.turn=nextTurn(s,s.turn);break;
   }
   case 'pause':next.phase='paused';break;
   case 'resume':if(s.phase!=='paused')throw Error('This game isn’t paused.');next.phase='playing';break;

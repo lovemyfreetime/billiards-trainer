@@ -2698,7 +2698,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function syncHistoryButtons(){
         const shoot=$('animate'), running=String(!!animation);
         if(shoot && shoot.dataset.running!==running)shoot.dataset.running=running;
-        for(const [id,available] of [['undoShot',undoStack.length],['redoShot',redoStack.length],['undoAction',actionHistory?.count],['redoAction',actionHistory?.redoCount]]){
+        const shared=window.BilliardsTogetherUI?.historyButtons?.();
+        for(const [id,available] of [['undoShot',shared?.undo??undoStack.length],['redoShot',shared?.redo??redoStack.length],['undoAction',actionHistory?.count],['redoAction',actionHistory?.redoCount]]){
             const button=$(id);if(button)button.disabled=!!animation||!available;
         }
     }
@@ -3189,7 +3190,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function applyTableFile(file,saveAfter=false,detections=null,preserveControls=false,lessonNumber=null){
         const d=file.layout,defaults=defaultState(),state=preserveControls?window.BilliardsLayoutFiles.settings(cleanSnapshot(),defaults):{...defaults};
         if(preserveControls){state.shot2Enabled=false;state.shot2Initialized=false;state.activeShot=1;state.pocketedLog=[];state.bankKick=JSON.parse(JSON.stringify(defaults.bankKick));}
-        if(file.kind==='session'&&file.state)Object.assign(state,window.BilliardsLayoutFiles.settings(file.state,defaults));
+        if(file.kind==='session'&&file.state)Object.assign(state,window.BilliardsLayoutFiles.settings(file.state,preserveControls?state:defaults));
         state.activeDrillNumber=lessonNumber;
         state.verifiedLab=false;
         state.lastLayoutName=d.name;state.tableL=d.tableL;state.tableW=d.tableW;state.ballR=d.ballR;
@@ -11283,7 +11284,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 for(const k of ['speed','follow','sideSpin','muBall','ballRest','railRest','railTang','cueEndmassRatio','tableRest','bedImpactMu','pocketedLog','activePlayer','practiceCounter','playerNames','scores'])if(S[k]!==undefined)state[k]=S[k];
                 return {format:'billiards-trainer',version:1,kind:'session',name:'Live session',layout,state,history:[]};
             },
-            restore(file){applyTableFile(window.BilliardsLayoutFiles.parse(JSON.stringify(file)));},
+            restore(file){applyTableFile(window.BilliardsLayoutFiles.parse(JSON.stringify(file)),false,null,true);},
             aim:aimFromLive,
             shoot(stroke){return aimFromLive(stroke)&&!!animateShot({liveRemote:true});}
         },document.getElementById('btg-pool-launchers'));
@@ -15355,7 +15356,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 
         // Do not let Space/arrow shot shortcuts fire while the user is
         // typing, editing saved layouts, or working in photo analysis.
-        if (editingText || layoutMenuOpen || photoAnalyzerOpen)
+        if (editingText || layoutMenuOpen || photoAnalyzerOpen || window.BilliardsTogetherUI?.allowTableEdit?.()===false)
             return;
 
         if (ev.key === ' ') {
