@@ -7,7 +7,7 @@ const C=require('../live-together-core'),issuer=require('../deploy/play-together
 test('a 22-character link identifies a signed invite without including the cloud endpoint, and its wire data is authenticated',async()=>{
  const {token,manifest}=await C.makeInvite('lesson','Instructor',2,true);
  const url=C.inviteURL(token,'https://example.com/trainer/');
- assert.match(url,/^https:\/\/example\.com\/trainer\/j\/#[-_\w]{22}$/);
+ assert.match(url,/^https:\/\/example\.com\/trainer\/index\.html\?train=1#invite=[-_\w]{22}$/);
  assert.equal(C.readInvite(new URL(url).hash),token);
  const parsed=await C.validateInvite(token,manifest);
  assert.equal(C.uiText(parsed.mode,parsed.continued).join,'Continue Lesson');
@@ -54,4 +54,20 @@ test('backup JWT is short lived and grants publish and subscribe only to the one
  assert.equal(claims['x-ably-clientId'],device);
  assert.equal(claims.exp,2800);
  assert.equal(signature,crypto.createHmac('sha256','exampleSecret').update(h+'.'+b).digest('base64url'));
+});
+
+test('the independent issuer rejects a missing pilot grant and bounds credentials to the test window',async()=>{
+ const {handler}=require('../deploy/play-together/netlify/functions/room-pass.js');
+ const names=['BTG_APP_ORIGINS','BTG_ABLY_KEY','BTG_PILOT_PASS','BTG_PILOT_EXPIRES_SECONDS'];
+ const before=Object.fromEntries(names.map(k=>[k,process.env[k]]));
+ const grant='G'.repeat(22),deadline=Math.floor(Date.now()/1000)+90;
+ Object.assign(process.env,{BTG_APP_ORIGINS:'https://example.org',BTG_ABLY_KEY:'id.name:test-signing-value',BTG_PILOT_PASS:grant,BTG_PILOT_EXPIRES_SECONDS:String(deadline)});
+ const req=(fields,origin='https://example.org')=>({httpMethod:'POST',headers:{origin},body:JSON.stringify({cap:'C'.repeat(43),device:'D'.repeat(22),...fields})});
+ try{
+  assert.equal((await handler(req({}))).statusCode,403);
+  assert.equal((await handler(req({grant},'https://different.example'))).statusCode,403);
+  const ok=await handler(req({grant}));assert.equal(ok.statusCode,200);
+  const claims=JSON.parse(Buffer.from(JSON.parse(ok.body).token.split('.')[1],'base64url'));
+  assert.equal(claims.exp,deadline);
+ }finally{for(const k of names){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
 });

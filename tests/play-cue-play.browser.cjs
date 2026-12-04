@@ -20,18 +20,12 @@ async function main(){
    const before=await p.evaluate(key=>localStorage.getItem(key),key);
    await launch.click();
    await p.getByRole('dialog',{name:'Cue Play',exact:true}).waitFor();
-   assert(await p.getByText('Online invites aren’t enabled yet.',{exact:false}).isVisible());
-   await p.getByRole('button',{name:'Preview guest screen',exact:true}).click();
-   const d=p.getByRole('dialog',{name:'Cue Play · Guest preview'});
-   await d.getByText('Your seat · Guest player',{exact:true}).waitFor();
-   assert.equal(await d.getByText('Choices ·',{exact:false}).count(),0);
-   await d.getByRole('button',{name:'Show private view'}).click();
-   assert(await d.getByText('Choices ·',{exact:false}).isVisible());
-   await d.getByRole('combobox',{name:'Player seat'}).selectOption('1');
-   assert.equal(await d.getByText('Choices ·',{exact:false}).count(),0);
-   await d.getByRole('button',{name:'Show private view'}).click();
-   assert.equal(await d.getByText('Choices ·',{exact:false}).count(),0);
-   await d.getByRole('button',{name:'Back to Cue Play'}).click();
+   assert.equal(await p.getByRole('button',{name:'Preview guest screen',exact:true}).count(),0);
+   const field=p.getByLabel('Invitation link');
+   assert(await field.isVisible());
+   await field.fill('https://example.invalid/not-a-cue-play-invite');
+   await p.getByRole('button',{name:'Open Invite',exact:true}).click();
+   assert(await p.getByRole('alert').getByText('Paste a Cue Play invitation from your host.').isVisible());
    await p.getByRole('button',{name:'Back',exact:true}).click();
    assert(await launch.isVisible());
    assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),before);
@@ -46,7 +40,7 @@ async function main(){
    assert.equal(await p.locator('#localRoomTitle').textContent(),'Local share');
    await p.close();
   }
-  console.log('PASS: Cue Play footer and original badge on phone and desktop, isolated read-only preview, return navigation'+(service?', nearby sharing still reachable.':', on the public site.'));
+  console.log('PASS: Cue Play footer and original badge on phone and desktop, invitation entry without a demo, return navigation'+(service?', nearby sharing still reachable.':', on the public site.'));
  }finally{await browser?.close();service?.server.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

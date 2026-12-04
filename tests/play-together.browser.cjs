@@ -50,7 +50,7 @@ async function main(){
       ws.onopen=()=>{up=true;params.status(true);};
       ws.onclose=()=>{up=false;params.status(false);};
       ws.onmessage=e=>params.receive(e.data);
-     },ready:()=>up,send(wire){if(!up)throw Error('disabled');ws.send(wire);},close(){ws?.close();}};
+     },ready:()=>up,async send(wire){if(name==='backup')await new Promise(ok=>setTimeout(ok,175));if(!up)throw Error('disabled');ws.send(wire);},close(){ws?.close();}};
     };
     if(saved&&!localStorage.getItem('billiardsPlaySession-v1'))localStorage.setItem('billiardsPlaySession-v1',JSON.stringify(saved));
    },{saved,direct});
@@ -105,10 +105,14 @@ async function main(){
   }
   async function invite(p){
    const url=await p.getByLabel('Private invite link').inputValue();
-   assert.match(url,/\/j\/#[-_\w]{22}$/);
+   assert.match(url,/\/index\.html\?train=1#invite=[-_\w]{22}$/);
    await btn(p,'Show QR').click();
    const canvas=p.getByRole('img',{name:'Scan this QR code to join the private session'});
    assert(await canvas.isVisible());
+   const dock=p.locator('.live-session-footer');
+   assert(await dock.locator('button').last().isVisible());
+   const bounds=await dock.boundingBox(),height=await p.evaluate(()=>visualViewport.height);
+   assert(bounds.y>=0&&bounds.y+bounds.height<=height+2,'action footer stays inside the viewport while QR is shown');
    const code=process.env.BILLIARDS_QR_TEST_DECODER;
    if(code){await p.addScriptTag({path:code});const decoded=await canvas.evaluate(c=>window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data);assert.equal(decoded,url);}
    return url;

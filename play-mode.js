@@ -103,38 +103,21 @@ function init(){
   if(window.BilliardsLocalSession?.active){
    dialog.append(text('p','Share with players on your local network.'),button('Share nearby',()=>{closeDialog();window.BilliardsLocalSession.open();}));
   }
-  dialog.append(text('p','Online invites aren’t enabled yet. You can try the guest screen here.','play-cue-status'));
+  const form=text('form','','play-cue-invite-entry'),label=text('label','Invitation link '),field=text('input',''),status=text('p','','play-cue-status');
+  field.type='text';field.required=true;field.inputMode='url';field.autocomplete='off';label.append(field);status.setAttribute('role','alert');
+  const join=button('Open Invite',()=>{});join.type='submit';
+  form.onsubmit=e=>{
+   e.preventDefault();try{
+    const base=new URL('./',location.href),entry=field.value.trim().match(/https?:\/\/[^\s]+/)?.[0],u=new URL(entry);
+    if(u.origin!==base.origin||![base.pathname+'j/',base.pathname+'j/index.html',base.pathname+'index.html'].includes(u.pathname))throw Error();
+    const token=window.BilliardsTogether?.readInvite(u.hash),grant=u.hash.split('.')[1];
+    if(!token)throw Error();
+    location.assign(window.BilliardsTogether.inviteURL(token,base,grant));
+   }catch{status.textContent='Paste a Cue Play invitation from your host.';}
+  };
+  form.append(label,join,status);dialog.append(form);
   const actions=text('div','','play-dialog-actions');
-  actions.append(button('Preview guest screen',()=>previewCuePlay(returnTo)),button('Back',returnTo,'play-return'));dialog.append(actions);
- }
- function previewCuePlay(returnTo){
-  const sample=state||E.reduce(E.reduce(E.create({game:'poker',mode:'real',names:['Guest player','Other player'],seed:42}),{type:'ready'}),{type:'shot',potted:[1],made:true});
-  openDialog('Cue Play · Guest preview',true);dialog.classList.add('play-cue-dialog');
-  dialog.append(text('p',(state?'Current game':'Sample game')+' · '+E.games[sample.game].name),text('p','This is a read-only preview. No invite is sent and your game stays unchanged.','play-cue-status'));
-  const picker=text('label','Player seat ','play-cue-seat'),select=text('select','');
-  const eligible=sample.players.map((p,i)=>({p,i})).filter(row=>row.i!==hostSeat);
-  for(const {p,i} of eligible){const option=text('option',p.name);option.value=i;select.append(option);}
-  picker.append(select);dialog.append(picker);
-  const seatView=text('section','','play-cue-seat-view'),reveal=button('Show private view',()=>paint(true));
-  function paint(visible=false){
-   const index=Number(select.value),p=eligible.find(row=>row.i===index)?.p;
-   seatView.replaceChildren();
-   if(!p){seatView.append(text('p','There is no guest seat in this game.'));return;}
-   seatView.append(text('h3','Your seat · '+p.name),text('p',(sample.players[sample.active]?.name||'Player')+' is up'));
-   if(!visible){seatView.append(reveal);return;}
-   const details=[];
-   if(['poker','blackjack'].includes(sample.game))details.push('Hand · '+((p.hand||[]).map(E.cardLabel).join('  ')||'No cards yet'));
-   if(sample.game==='poker'&&sample.active===index&&sample.phase==='choose')details.push('Choices · '+sample.pending.map(E.cardLabel).join(' or '));
-   if(['kelly','bounty'].includes(sample.game))details.push('Your target · '+p.target);
-   if(sample.game==='saboteur')details.push('Your role · '+(index===sample.saboteur?'Saboteur':'Crew'));
-   if(sample.game==='battleship')details.push('Your fleet · '+p.fleet.map(cell=>String.fromCharCode(65+Math.floor(cell/3))+(cell%3+1)).join(', '));
-   if(sample.game==='blackjack')details.push('Your total · '+C.total(p.hand));
-   for(const value of details)seatView.append(text('p',value));
-   if(!details.length)seatView.append(text('p','This game has no private information for this seat.'));
-   seatView.append(button('Hide private view',()=>paint()));
-  }
-  select.onchange=()=>paint();dialog.append(seatView);paint();
-  const actions=text('div','','play-dialog-actions');actions.append(button('Back to Cue Play',()=>openCuePlay(returnTo),'play-return'));dialog.append(actions);
+  actions.append(button('Back',returnTo,'play-return'));dialog.append(actions);
  }
  root.querySelector('.play-footer nav').append(cuePlayButton(),tournamentLink());
  root.querySelector('.play-footer').append(updatesButton());
@@ -362,7 +345,7 @@ function init(){
  try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if([1,2].includes(saved?.version)&&E.games[saved.state?.game]){state=saved.state;state.mode='real';if(state.game==='speed'&&state.timer)state.interrupted=true;history=(saved.history||[]).filter(h=>h.state&&E.games[h.state.game]).map(h=>({state:{...h.state,mode:'real'}}));save();}}catch(e){storageError='Saved game could not be restored. Start a new game.';}
  // The photographic Play entrance keeps the restored session and Undo history.
  render();if(standaloneClock)openClock();else if(params.get('catalog')==='all')setup(null,'all');else if(familyReturn)familyPage(familyReturn);else setup();
- const playerRoomAdapter={getState:()=>state?{...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)}:null,applyAction(event,seat,meta={}){return inputs.dispatch({type:'engine',event},{source:'remote',seat,id:meta.id});}};
+ const playerRoomAdapter={chooseGame:()=>setup(null,'all'),getState:()=>state?{...state,localPaused:paused,localClock:null,localHostSeat:hostSeat,localGameName:E.games[state.game].name,localRules:E.games[state.game].rules,localPlayerStats:state.players.map((p,i)=>C.games[state.game]?C.stat(state,i):state.game==='killer'?`${p.lives} lives`:state.game==='poker'?`${p.hand.length} cards`:state.game==='ghost'?`${state.points[0]} – ${state.points[1]}`:`Balls ${i*5+1}–${i*5+5}`)}:null,applyAction(event,seat,meta={}){return inputs.dispatch({type:'engine',event},{source:'remote',seat,id:meta.id});}};
  window.BilliardsLocalSession?.mount(playerRoomAdapter);
  window.BilliardsLivePlay?.mount(playerRoomAdapter);
  window.addEventListener('pagehide',()=>window.BilliardsLivePlay?.end());

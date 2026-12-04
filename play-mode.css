@@ -120,3 +120,8 @@ body:not(.play-mode) .play-return{display:inline-block;background:#67dbe8;color:
 #playDialog .play-cue-seat select{min-height:38px}
 #playDialog .play-cue-seat-view{margin:10px 0;padding:10px;border:1px solid #70958677;border-radius:8px}
 #playDialog .play-cue-seat-view h3{margin:0}
+
+.play-cue-invite-entry{display:grid;gap:10px}
+.play-cue-invite-entry label{display:grid;gap:6px}
+.play-cue-invite-entry input{box-sizing:border-box;width:100%;min-height:40px}
+.play-cue-invite-entry p:empty{display:none}

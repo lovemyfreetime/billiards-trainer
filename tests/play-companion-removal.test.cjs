@@ -33,3 +33,12 @@ test('offline fallback never serves removed Companion runtime from the previous 
  assert.equal(prior,1);
  assert.equal(ctx.navigationShell('https://example.org/billiards-trainer/companion.html'),'./companion.html');
 });
+
+test('the service worker never substitutes the main Trainer shell for a guest or unknown page',()=>{
+ const ctx={self:{addEventListener(){},registration:{scope:'https://example.org/billiards-trainer/'}},URL};
+ vm.createContext(ctx);vm.runInContext(read('service-worker.js'),ctx);
+ for(const [path,expected] of [
+  ['','./index.html'],['index.html?train=1','./index.html'],['j/','./j/index.html'],
+  ['live-join.html','./live-join.html'],['unknown-room/','unused']
+ ]) assert.equal(ctx.navigationShell('https://example.org/billiards-trainer/'+path),expected==='unused'?null:expected);
+});

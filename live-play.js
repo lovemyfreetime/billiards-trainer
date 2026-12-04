@@ -62,7 +62,11 @@ function refresh(){
  if(!ui)return;
  const {node,button}=root.BilliardsLiveUI,s=state();ui.body.replaceChildren();
  if(!together()&&!root.BilliardsLive?.available()){ui.body.append(node('p','Online invites aren’t enabled in this build.'));return;}
- if(!s){ui.body.append(node('p','Start a game first, then invite a player.'));return;}
+ if(!s){
+  ui.body.append(node('p','Choose a Billiards Play game to invite players to.'));
+  if(bridge?.chooseGame)ui.body.append(button('Choose a game',()=>{ui.d.close();bridge.chooseGame();}));
+  return;
+ }
  if(!together()&&!root.BilliardsLive.available()){root.BilliardsLiveUI.hostSetup(ui.body);return;}
  ui.body.append(node('p','Choose a player’s seat. That invite shows only that player’s cards or role. You still score the game on this device.'));
  s.players.forEach((player,seat)=>{

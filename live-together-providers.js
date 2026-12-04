@@ -7,8 +7,10 @@ function options(){
  if(root.location?.protocol!=='https:'&&!loop())return {};
  const c=config(),db=safe(c.firebase?.databaseURL,/^[a-z\d-]+(?:\.[a-z\d-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/);
  const issuer=safe(c.ablyIssuer,/.+/);
- return {firebase:db&&/^[\w-]{12,100}$/.test(c.firebase?.apiKey||'')?{url:db.origin,key:c.firebase.apiKey,pilot:C.fmt(c.firebase.pilot)?c.firebase.pilot:''}:null,
-  issuer:issuer?.href,local:loop()&&typeof root.BILLIARDS_TOGETHER_LOCAL_PROVIDER==='function'};
+ const pilot=C.fmt(c.firebase?.pilot)?c.firebase.pilot:'';
+ return {firebase:db&&/^[\w-]{12,100}$/.test(c.firebase?.apiKey||'')?{url:db.origin,key:c.firebase.apiKey,pilot,
+  firestore:pilot&&/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(c.firebase.firestoreProject||'')?c.firebase.firestoreProject:''}:null,
+  issuer:C.fmt(c.firebase?.pilot)&&issuer?.href,pilot:c.firebase?.pilot,local:loop()&&typeof root.BILLIARDS_TOGETHER_LOCAL_PROVIDER==='function'};
 }
 const enabled=()=>{const o=options();return !!(o.firebase||o.issuer||o.local);};
 async function json(url,body,type='application/json'){
@@ -89,12 +91,71 @@ function firebase(o,params){
    if(!ready||closed)throw Error('Primary connection unavailable.');
    const {a}=await reqAuth('/mail'),full=await reqAuth('/mail/'+a.uid+'/'+sender+'/p'+(slot++%16));
    if(o.pilot)mailbox=o.url+prefix+'/'+params.room+'/mail/'+a.uid+'/'+sender+'.json?auth='+encodeURIComponent(a.id);
-   const response=await fetch(full.url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal:AbortSignal.timeout(o.pilot?9000:2800),redirect:'error'});
-   if(!response.ok){up(false);controller?.abort();throw Error('Primary connection unavailable.');}
+   try{
+    const response=await fetch(full.url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal:AbortSignal.timeout(o.pilot?6500:2800),redirect:'error'});
+    if(!response.ok)throw Error('Primary connection unavailable.');
+   }catch(e){up(false);controller?.abort();throw e;}
   },
   close(){closed=true;clearTimeout(retry);clearTimeout(refresh);controller?.abort();up(false);
    if(mailbox)void fetch(mailbox,{method:'DELETE',keepalive:true,signal:AbortSignal.timeout(2000)}).catch(()=>{});
   }
+ };
+}
+// The standby carries the same encrypted envelopes, not a second game state.
+function firestore(o,params){
+ const name='projects/'+o.firestore+'/databases/(default)/documents',base='https://firestore.googleapis.com/v1/'+name;
+ const room='/cuePlayStandby/'+o.pilot+'/rooms/'+params.room,sender=C.random();
+ let ready=false,closed=false,timer,running,slot=0,hotUntil=0,delay=0;
+ let cursor=new Date(Date.now()-30000).toISOString();
+ const life=new AbortController();
+ function up(flag){if(!closed&&ready!==flag){ready=flag;params.status(flag);}}
+ async function request(path,payload){
+  const a=await credential(o.key);
+  const r=await fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+a.id,'Content-Type':'application/json'},body:JSON.stringify(payload(a.uid)),
+   signal:AbortSignal.any([life.signal,AbortSignal.timeout(8000)]),redirect:'error'});
+  if(!r.ok)throw Error('Standby connection unavailable.');
+  return r.json();
+ }
+ function schedule(){
+  if(!closed)timer=setTimeout(poll,delay||(Date.now()<hotUntil?1200:10000));
+ }
+ function poll(){
+  if(closed||running)return running;
+  clearTimeout(timer);
+  running=(async()=>{
+   try{
+    const rows=await request(room+':runQuery',()=>({structuredQuery:{from:[{collectionId:'frames'}],
+     where:{fieldFilter:{field:{fieldPath:'sent'},op:'GREATER_THAN',value:{timestampValue:cursor}}},
+     orderBy:[{field:{fieldPath:'sent'},direction:'ASCENDING'}],limit:80}}));
+    if(!Array.isArray(rows))throw Error('Invalid standby response.');
+    let read,latest,count=0;
+    for(const row of rows){
+     if(row.readTime)read=row.readTime;
+     const f=row.document?.fields;
+     if(!f)continue;
+     latest=f.sent?.timestampValue;count++;
+     const wire=f.frame?.stringValue;
+     if(typeof wire==='string'&&wire.length<=C.frameLimit)params.receive(wire);
+    }
+    if(count===80&&latest)cursor=new Date(Date.parse(latest)-1).toISOString();
+    else if(read)cursor=read;
+    delay=0;up(true);
+   }catch{delay=Math.min(30000,delay?delay*2:2500);up(false);}
+  })().finally(()=>{running=null;schedule();});
+  return running;
+ }
+ function wake(){const wasHot=Date.now()<hotUntil;hotUntil=Date.now()+24000;if(!wasHot&&!delay)return poll();return running;}
+ return {standby:true,start:poll,wake,ready:()=>ready,
+  async send(frame){
+   if(closed)throw Error('Standby connection closed.');
+   await wake();
+   if(!ready)throw Error('Standby connection unavailable.');
+   const p='p'+(slot++%16),s=stringValue=>({stringValue});
+   await request(':commit',uid=>({writes:[{update:{name:name+room+'/frames/'+uid+':'+sender+':'+p,
+    fields:{owner:s(uid),sender:s(sender),slot:s(p),frame:s(frame)}},
+    updateTransforms:[{fieldPath:'sent',setToServerValue:'REQUEST_TIME'}]}]}));
+  },
+  close(){closed=true;clearTimeout(timer);life.abort();ready=false;}
  };
 }
 let sdk;
@@ -107,7 +168,7 @@ function ablySDK(){
   s.onerror=()=>{clearTimeout(timeout);s.remove();sdk=null;reject(Error('Backup service unavailable.'));};document.head.append(s);
  });
 }
-function ably(issuer,params){
+function ably(issuer,params,grant){
  let rt,channel,ready=false,closed=false,retry;
  const up=flag=>{if(ready!==flag){ready=flag;params.status(flag);}};
  async function start(){
@@ -115,7 +176,7 @@ function ably(issuer,params){
    const api=await ablySDK();
    if(closed)return;
    rt=new api.Realtime({clientId:params.device,echoMessages:false,authCallback:(_,cb)=>{
-    json(issuer,{cap:params.cap,device:params.device}).then(res=>cb(null,res.token),()=>cb(Error('Backup access unavailable.')));
+    json(issuer,{cap:params.cap,device:params.device,grant}).then(res=>cb(null,res.token),()=>cb(Error('Backup access unavailable.')));
    }});
    channel=rt.channels.get('btg:'+params.room);
    rt.connection.on(change=>{if(change.current!=='connected')up(false);else if(channel.state==='attached')up(true);});
@@ -131,7 +192,8 @@ function create(params){
  const o=options(),out={};
  if(o.local)return {primary:root.BILLIARDS_TOGETHER_LOCAL_PROVIDER('primary',params('primary')),backup:root.BILLIARDS_TOGETHER_LOCAL_PROVIDER('backup',params('backup'))};
  if(o.firebase)out.primary=firebase(o.firebase,params('primary'));
- if(o.issuer)out.backup=ably(o.issuer,params('backup'));
+ if(o.firebase?.firestore)out.backup=firestore(o.firebase,params('backup'));
+ else if(o.issuer)out.backup=ably(o.issuer,params('backup'),o.pilot);
  return out;
 }
 root.BilliardsTogetherProviders={enabled,create};

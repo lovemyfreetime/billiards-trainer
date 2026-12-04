@@ -33,6 +33,10 @@ rules = {'rules': {
 rules_file = folder / 'rules.json'
 rules_file.touch(mode=0o600)
 rules_file.write_text(json.dumps(rules, indent=2) + '\n')
+standby = folder / 'firestore.rules'
+standby.touch(mode=0o600)
+template = Path(__file__).with_name('firestore.rules.template').read_text()
+standby.write_text(template.replace('@GRANT@', key).replace('@EXPIRES_MS@', str(int(expires.timestamp() * 1000))))
 launch_file = folder / 'link.txt'
 launch_file.touch(mode=0o600)
 launch_file.write_text('https://lovemyfreetime.github.io/billiards-trainer/?train=1#cueplay=' + key + '\n')

@@ -10,7 +10,7 @@ async function match(args={}){
  const token=made?.token||args.token,local=recent(),restore=local?.token===token?local:null;
  let net,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
  let accepted=starting||!!restore?.accepted,hydrating=!!restore?.genesis,closed=false,timer,lastAsk=0,lastTip=0,lastElection=0,wantName=C.cleanName(args.guest||restore?.name,'Guest'),
-  pending=null,shot=null,preparing=false,queue=Promise.resolve(),closing=false,networkState={peers:[]},noticedLeader=false;
+  pending=null,shot=null,preparing=false,asking=null,queue=Promise.resolve(),closing=false,dispatchingHandoff=false,networkState={peers:[]},noticedLeader=false;
  const entrants=new Map(),missing=new Map(),buffered=new Map();
  const set=(fn)=>{queue=queue.catch(()=>{}).then(()=>{if(!closed)return fn();});return queue;};
  const active=()=>journal?.state;
@@ -43,10 +43,9 @@ async function match(args={}){
  }
  function send(type,data,mode={}){return net.send(type,data,mode).catch(()=>{});}
  function ask(force=false){
-  if(!force&&tnow()-lastAsk<1800)return;
+  if(asking||(!force&&tnow()-lastAsk<1800))return;
   lastAsk=tnow();
-  if(!accepted||!meta)send('peek',{}, {cloud:true,both:true});
-  else send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1},{both:true});
+  asking=(!accepted||!meta?send('peek',{}, {cloud:true,both:true}):send('seek',{name:wantName,tip:journal?.tip||null,seq:active()?.seq??-1},{both:true})).finally(()=>{asking=null;});
  }
  async function sync(to,tip,seq=-1){
   if(!mine()||!C.seat(active(),to))return;
@@ -106,8 +105,11 @@ async function match(args={}){
   if(x.votes.size<C.majority(active()))return;
   const bundle={proposal:x.entry.packet,votes:[...x.votes.values()]};
   pending=null;
-  await applied(bundle);
-  await send('commit',{bundle},{both:!!x.entry.p.op.to});
+  dispatchingHandoff=x.entry.p.op.type==='handoff';
+  try{
+   await applied(bundle);
+   await send('commit',{bundle},{both:!!x.entry.p.op.to});
+  }finally{dispatchingHandoff=false;}
   await admissions();
  }
  async function propose(op,author=null,election=false){
@@ -196,7 +198,7 @@ async function match(args={}){
  }
  function cleanGuest(name){return typeof name==='string'&&name!=='Guest'?C.cleanName(name):'Player '+(active().seats.length+1);}
  net=await N.open(token,{status(s){networkState=s;report();},peer(){if(!mine())ask();else if(leader())send('tip',{tip:journal.tip,seq:active().seq});},
-  ready(){if(!mine())ask(true);else send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{direct:true});
+  ready(){if(!mine())ask(true);else send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{direct:()=>!!meta&&meta.capacity<=4});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});
@@ -206,6 +208,10 @@ async function match(args={}){
   for(const item of restore.list||[]){try{await journal.apply(item);}catch{break;}}
   const voted=C.load('localStorage','bpt-vote-'+token);if(voted?.base===journal?.tip&&Array.isArray(voted.votes))journal.voted=new Map(voted.votes);
   hydrating=false;store();
+  // A verified saved match may rejoin just as its current host disconnects.
+  // Treat the checkpoint as prior knowledge of that host; a new handoff still
+  // needs live quorum and the next signed commit from the remaining seats.
+  if(active()?.phase==='playing'&&mine())noticedLeader=true;
   if(active()&&mine()){args.table?.(active().snapshot,{restore:true});args.joined?.(active());report();}
  }
  net.start();
@@ -242,7 +248,10 @@ async function match(args={}){
    if(leader()&&quorum()){
     const next=eligibleSuccessor();
     if(next&&!shot){const ok=await control({type:'handoff',to:next});if(ok){
-     closing=true;for(let i=0;i<25&&leader();i++)await wait(120);
+     // Don't close the relay merely because this device applied the handoff.
+     // The confirmed commit still has to reach the next host.
+     closing=true;const deadline=tnow()+10500;
+     while((leader()||dispatchingHandoff)&&tnow()<deadline)await wait(100);
     }}
    }
    api.close();

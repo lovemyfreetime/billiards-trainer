@@ -11,9 +11,9 @@ function qr(url){
  return c;
 }
 function panel(title){
- const d=node('dialog','','live-session-panel'),h=node('h2',title),body=node('div','','live-session-body'),done=button('Back to table',()=>d.close());
- d.setAttribute('aria-label',title);d.append(h,body,done);document.body.append(d);
- return {d,body,open(){if(!d.open)d.showModal();}};
+ const d=node('dialog','','live-session-panel'),h=node('h2',title),body=node('div','','live-session-body'),foot=node('footer','','live-session-footer'),actions=node('div','','live-footer-actions'),done=button('Back to table',()=>d.close());
+ d.setAttribute('aria-label',title);d.dataset.ownWindowControls='';foot.append(actions,done);d.append(h,body,foot);document.body.append(d);
+ return {d,body,actions,open(){if(!d.open)d.showModal();}};
 }
 function shareBox(peer,title){
  const box=node('section','','live-share-box'),feedback=node('p','Preparing your private invite…'),controls=node('div','','live-share-actions'),display=node('div','','live-qr-display');

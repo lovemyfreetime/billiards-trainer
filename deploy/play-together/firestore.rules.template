@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function pilot(grant, room) {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && grant == '@GRANT@'
+        && room.matches('^[A-Za-z0-9_-]{43}$')
+        && request.time.toMillis() < @EXPIRES_MS@;
+    }
+    match /cuePlayStandby/{grant}/rooms/{room}/frames/{id} {
+      allow list: if pilot(grant, room) && request.query.limit != null && request.query.limit <= 80;
+      allow create, update: if pilot(grant, room)
+        && request.resource.data.keys().hasOnly(['owner', 'sender', 'slot', 'frame', 'sent'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.sender.matches('^[A-Za-z0-9_-]{22}$')
+        && request.resource.data.slot.matches('^p([0-9]|1[0-5])$')
+        && id == request.auth.uid + ':' + request.resource.data.sender + ':' + request.resource.data.slot
+        && request.resource.data.sent == request.time
+        && request.resource.data.frame is string
+        && request.resource.data.frame.size() <= 56000
+        && request.resource.data.frame.matches('^[pz][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]+$');
+    }
+  }
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'billiards-trainer-4-12-offline-3fa921b1cf9aa6df';
+const CACHE_NAME = 'billiards-trainer-4-12-offline-42860792a98be266';
 const CACHE_PREFIX = 'billiards-trainer-4-12-';
 const APP_SHELL = [
   './play-narration-data.js?v=3',
@@ -126,12 +126,13 @@ function navigationShell(url){
   if(path.endsWith('/play-calibration.html'))return './play-calibration.html';
   if(path.endsWith('/play.html'))return './play.html';
   if(path.endsWith('/companion.html'))return './companion.html';
-  return './index.html';
+  const scope=typeof self.registration?.scope==='string'?new URL(self.registration.scope).pathname:null;
+  return path.endsWith('/index.html')||path===scope||path==='/'?'./index.html':null;
 }
 async function cachedResponse(request){
-  const cache=await caches.open(CACHE_NAME);
+  const cache=await caches.open(CACHE_NAME),shell=request.mode==='navigate'&&navigationShell(request.url);
   return (await cache.match(request))||(await cache.match(request,{ignoreSearch:true}))||
-    (request.mode==='navigate'?await cache.match(navigationShell(request.url)):null);
+    (shell?await cache.match(shell):null);
 }
 function retiredCompanionResource(url){
   const path=new URL(url).pathname;
@@ -146,7 +147,8 @@ async function respond(request){
   // wait for DNS, TLS or an internet timeout, including during page navigation.
   const cached=await cachedResponse(request);if(cached)return cached;
   // An older complete release is a useful fallback during a partial install.
-  const prior=await caches.match(request)||(request.mode==='navigate'?await caches.match(navigationShell(request.url)):null);if(prior)return prior;
+  const shell=request.mode==='navigate'&&navigationShell(request.url);
+  const prior=await caches.match(request)||(shell?await caches.match(shell):null);if(prior)return prior;
   try {return await timedFetch(request);}catch{return Response.error();}
 }
 self.addEventListener('fetch',event=>{

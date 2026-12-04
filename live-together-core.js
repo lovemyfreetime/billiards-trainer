@@ -16,6 +16,7 @@ const stable=(keys,label)=>label+':'+keys.x+':'+keys.y;
 const fingerprint=p=>compactHash(stable(p,'player'));
 const tokenFor=(id,nonce)=>compactHash('invite:'+id+':'+nonce);
 const validMode=m=>['match','lesson','play'].includes(m);
+const maxMatchSeats=12,validCapacity=(mode,n)=>validMode(mode)&&Number.isInteger(n)&&n>=2&&n<=(mode==='match'?maxMatchSeats:2);
 let identityTask;
 function identity(){
  return identityTask||=(async()=>{
@@ -49,6 +50,7 @@ async function verify(packet){
  return data;
 }
 async function makeInvite(mode,name,capacity,continued=false,game=null){
+ if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
  const device=await identity(),nonce=random(),token=await tokenFor(device.id,nonce);
  const manifest=await device.sign('invite',{nonce,mode,name:cleanName(name),capacity,continued:!!continued,game:mode==='play'?cleanName(game,'Billiards Play'):null,born:at()});
  return {token,manifest};
@@ -57,7 +59,7 @@ async function validateInvite(token,manifest){
  if(!fmt(token))throw Error('Invalid invitation.');
  const m=await verify(manifest);
  if(m.type!=='invite'||!fmt(m.nonce)||!validMode(m.mode)||!Number.isSafeInteger(m.born)||m.born>at()+120000||at()-m.born>retain||token!==await tokenFor(m.from,m.nonce)
-  ||!Number.isInteger(m.capacity)||m.capacity<2||m.capacity>(m.mode==='match'?4:2)||m.name!==cleanName(m.name)||typeof m.continued!=='boolean'||(m.mode==='play'&&m.game!==cleanName(m.game)))throw Error('This invite is unavailable.');
+  ||!validCapacity(m.mode,m.capacity)||m.name!==cleanName(m.name)||typeof m.continued!=='boolean'||(m.mode==='play'&&m.game!==cleanName(m.game)))throw Error('This invite is unavailable.');
  return m;
 }
 async function names(token){
@@ -95,8 +97,13 @@ const uiText=(mode,continued,game)=>{
  const again=mode==='lesson'?'Ready to continue our lesson?':mode==='play'?'Want to pick up our game of '+title+'?':'Ready to continue our match?';
  return {title,join:(continued?'Continue ':'Join ')+title,text:continued?again:fresh};
 };
-function inviteURL(token,origin){if(!fmt(token))throw Error('Invalid invitation.');const u=new URL('j/',origin);u.hash=token;return u.href;}
-function readInvite(hashString){const token=hashString.replace(/^#/,'');return fmt(token)?token:null;}
+function inviteURL(token,origin,grant=''){
+ if(!fmt(token))throw Error('Invalid invitation.');
+ // A shell URL that was already a known route to earlier offline workers.
+ const u=new URL('index.html',origin);u.searchParams.set('train','1');u.hash='invite='+token+(fmt(grant)?'.'+grant:'');
+ return u.href;
+}
+function readInvite(hashString){const token=hashString.replace(/^#?(?:invite=|together=)?/,'').split('.')[0];return fmt(token)?token:null;}
 const validStroke=x=>x&&['x','y','speed','follow','spin'].every(k=>Number.isFinite(x[k]))&&x.x>=0&&x.x<=1&&x.y>=0&&x.y<=1&&x.speed>0&&x.speed<=12&&Math.abs(x.follow)<=1&&Math.abs(x.spin)<=1;
 function validTable(x){
  if(x?.format!=='billiards-trainer'||x.kind!=='session'||!x.layout||!Array.isArray(x.layout.balls)||x.layout.balls.length>128)return false;
@@ -109,8 +116,8 @@ const nextTurn=(s,id)=>{const ids=seats(s);return ids[(Math.max(0,ids.indexOf(id
 function initial(meta,snapshot=null,scores=[],carry=[]){
  if(snapshot&&!validTable(snapshot))throw Error('Invalid table.');
  const validScore=n=>Number.isSafeInteger(n)&&n>=0?n:0;
- const former=Array.isArray(carry)?carry.slice(0,4).filter(row=>fmt(row?.id)).map(row=>({id:row.id,score:validScore(row.score)})):[];
- const values=former.length?[former.find(row=>row.id===meta.from)?.score||0,0,0,0]:[0,1,2,3].map((_,i)=>validScore(scores[i]));
+ const former=Array.isArray(carry)?carry.slice(0,meta.capacity).filter(row=>fmt(row?.id)).map(row=>({id:row.id,score:validScore(row.score)})):[];
+ const values=Array.from({length:meta.capacity},(_,i)=>former.length?(i===0?former.find(row=>row.id===meta.from)?.score||0:0):validScore(scores[i]));
  return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,
   seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot};
 }
@@ -191,7 +198,7 @@ class Journal{
  }
  async apply(bundle){
   const {p,next,id}=await this.proposal(bundle?.proposal);
-  if(!Array.isArray(bundle.votes)||bundle.votes.length>4)throw Error('Invalid vote list.');
+  if(!Array.isArray(bundle.votes)||bundle.votes.length>this.state.seats.length)throw Error('Invalid vote list.');
   const agree=new Set();
   for(const vote of bundle.votes){
    const v=await verify(vote);
@@ -203,6 +210,6 @@ class Journal{
   return {p,next,id};
  }
 }
-return {fmt,wide,validMode,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,
+return {fmt,wide,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,
  readInvite,uiText,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
 });

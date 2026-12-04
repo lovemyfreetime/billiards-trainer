@@ -35,3 +35,17 @@
 .cue-play-session-control{flex:none;min-height:34px;padding:4px 8px;border:1px solid #89c9b6;border-radius:7px;background:#214d46;color:#fff;font:inherit;cursor:pointer;white-space:nowrap}
 .cue-play-session-control:disabled{opacity:.55}
 #trainerLiveTogether{min-width:60px}
+
+/* The invitation can scroll without pushing Start or Back off the screen. */
+.live-session-panel[open]{display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;max-height:calc(100dvh - 24px);max-width:calc(100dvw - 20px)}
+.live-session-panel>h2,.live-session-footer{flex:none}
+.live-session-panel>.live-session-body{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding-inline-end:.3rem}
+.live-session-footer,.live-footer-actions,.live-share-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.live-session-footer{justify-content:space-between;padding-top:.6rem;border-top:1px solid #406068}
+.live-footer-actions:empty,.live-invite-hint:empty{display:none}
+.live-session-panel .live-share-actions>button+button{margin-inline-start:0}
+.live-session-panel>.live-session-body>p{margin:.05rem 0}
+.live-session-panel .live-qr-display canvas{max-width:min(74vw,38dvh,180px)}
+.live-session-panel .live-share-box input{box-sizing:border-box;width:100%}
+body.trainer-workspace #workspaceTopActions #trainerLiveTogether{display:grid;place-items:center;overflow:hidden}
+body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-only>[data-cue-chat-mark]{display:block;margin:0;pointer-events:none}

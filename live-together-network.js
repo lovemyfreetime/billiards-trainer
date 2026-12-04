@@ -3,19 +3,33 @@ const C=root.BilliardsTogether,P=root.BilliardsTogetherProviders;
 async function open(token,events={},options={}){
  const ctx=await C.names(token),local=await C.identity(),instance=C.random();
  const pipes=new Map(),seen=new Set(),last=new Map(),signaled=new Map();
- let remote,closed=false,heartbeat,lastPing=0,heartbeatPost,queue=Promise.resolve();
- const now=()=>Date.now(),live=()=>[...last].filter(([,v])=>now()-v.at<7300).map(([id])=>id);
+ let remote,closed=false,heartbeat,lastPing=0,heartbeatPost,queue=Promise.resolve(),backupUntil=0,primarySeen=false;
+ const now=()=>Date.now(),freshPeer=v=>v&&now()-v.at<(v.standby?30000:7300);
+ const primaryGrace=now()+8000;
+ const live=()=>[...last].filter(([,v])=>freshPeer(v)).map(([id])=>id);
  const isDirect=pipe=>pipe?.dc?.readyState==='open'&&pipe.dc.bufferedAmount<120000;
  const status=()=>{
   if(closed)return;
   events.status?.({primary:!!remote?.primary?.ready(),backup:!!remote?.backup?.ready(),direct:[...pipes].filter(([,p])=>isDirect(p)).map(([id])=>id),peers:live()});
  };
+ const wantDirect=()=>typeof options.direct==='function'?options.direct():options.direct;
  function note(id){return last.get(id);}
- function remember(m){if(m.from!==local.id)last.set(m.from,{at:now(),instance:m.instance});}
+ function primaryDown(){return !!remote?.primary&&!remote.primary.ready()&&(primarySeen||now()>=primaryGrace);}
+ function preferStandby(){return remote?.backup?.standby&&(primaryDown()||now()<backupUntil);}
  function write(pipe,wire){try{if(!isDirect(pipe))return false;pipe.dc.send(wire);return true;}catch{return false;}}
  function available(){return !!(remote?.primary?.ready()||remote?.backup?.ready()||[...pipes.values()].some(isDirect));}
  async function cloud(wire,both=false){
   const a=remote.primary,b=remote.backup;
+  if(b?.standby){
+   // An authenticated Firestore probe may finish before RTDB opens its stream.
+   if(a&&!a.ready()&&!preferStandby())throw Error('Waiting for the primary connection.');
+   const transports=preferStandby()?[b,a]:[a,b];
+   for(const p of transports){
+    if(!p?.ready()&&!p?.standby)continue;
+    try{await p.send(wire);return;}catch{}
+   }
+   throw Error('Waiting for a connection.');
+  }
   if(both){
    const result=await Promise.allSettled([a,b].filter(x=>x?.ready()).map(x=>Promise.resolve().then(()=>x.send(wire))));
    if(!result.some(x=>x.status==='fulfilled'))throw Error('Waiting for a connection.');
@@ -28,7 +42,7 @@ async function open(token,events={},options={}){
  }
  async function send(type,data={},mode={}){
   if(closed)throw Error('Match connection closed.');
-  const packet=await local.sign(type,{...data,room:ctx.room,instance,mid:C.random(),at:now()});
+  const packet=await local.sign(type,{...data,room:ctx.room,instance,mid:C.random(),at:now(),...(remote?.backup?.standby&&primaryDown()?{primaryDown:true}:{})});
   const wire=await C.encrypt(ctx.key,packet,ctx.room);
   const ids=mode.to?[mode.to]:live();
   let n=0;
@@ -65,7 +79,7 @@ async function open(token,events={},options={}){
   }catch{return null;}
  }
  async function offer(id,other){
-  if(local.id>=id||!options.direct)return;
+  if(local.id>=id||!wantDirect())return;
   const p=getPeer(id,other);if(!p||p.offer)return;
   p.offer=true;
   try{
@@ -75,7 +89,7 @@ async function open(token,events={},options={}){
   }catch{p.failedAt=now();}
  }
  async function signal(m){
-  if(m.to!==local.id||m.remoteInstance!==instance||!options.direct)return;
+  if(m.to!==local.id||m.remoteInstance!==instance||!wantDirect())return;
   const p=getPeer(m.from,m.instance);if(!p)return;
   try{
    if(m.desc){
@@ -100,10 +114,12 @@ async function open(token,events={},options={}){
   const packet=await C.decrypt(ctx.key,wire,ctx.room),m=await C.verify(packet);
   if(m.room!==ctx.room||m.from===local.id||!C.fmt(m.instance)||!C.fmt(m.mid)||!Number.isSafeInteger(m.at)||Math.abs(now()-m.at)>45000)return;
   if(m.to&&!C.fmt(m.to))return;
+  const standby=source==='backup'&&remote?.backup?.standby;
+  if(standby&&m.primaryDown===true){backupUntil=now()+24000;remote.backup.wake();}
   if(m.type==='rtc'){await signal(m);return;}
-  const old=note(m.from),fresh=!old||old.instance!==m.instance||now()-old.at>7300;
-  remember(m);
-  if(m.type==='beacon'&&options.direct&&(fresh||!signaled.has(m.from)||now()-signaled.get(m.from)>8000)){
+  const old=note(m.from),fresh=!freshPeer(old)||old.instance!==m.instance;
+  last.set(m.from,{at:now(),instance:m.instance,standby});
+  if(m.type==='beacon'&&wantDirect()&&(fresh||!signaled.has(m.from)||now()-signaled.get(m.from)>8000)){
    signaled.set(m.from,now());offer(m.from,m.instance).catch(()=>{});
   }
   if(source==='direct')for(const [id,pipe] of pipes)if(id!==via&&id!==m.from)write(pipe,wire);
@@ -120,7 +136,8 @@ async function open(token,events={},options={}){
   return heartbeatPost;
  }
  remote=P.create(source=>({room:ctx.room,cap:ctx.cap,device:local.id,receive:wire=>receive(wire,source),
-  status:up=>{status();if(up){ping().catch(()=>{});events.ready?.(source);}}}));
+  status:up=>{if(up&&source==='primary')primarySeen=true;status();if(up){ping().catch(()=>{});events.ready?.(source);}
+   else if(source==='primary'&&remote?.backup?.standby){remote.backup.wake();lastPing=0;}}}));
  function start(){
   if(heartbeat||closed)return;
   for(const p of Object.values(remote))Promise.resolve(p.start()).catch(()=>{});
@@ -128,7 +145,7 @@ async function open(token,events={},options={}){
    if(closed)return;
    for(const [id,p] of pipes)if(now()-(note(id)?.at||p.opened)>16000)bye(id);
    for(const [id,lastSeen] of last)if(now()-lastSeen.at>120000){last.delete(id);signaled.delete(id);}
-   if(now()-lastPing>1200)ping().catch(()=>{});
+   if(now()-lastPing>(preferStandby()?8000:1200))ping().catch(()=>{});
    status();
   },1650);
  }
