@@ -2148,6 +2148,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
 <script src="./live-trainer.js"></script>
 <script src="./live-together-config.js"></script>
 <script src="./cue-play-trainer-status.js"></script>
+<script src="./cue-play-league-cloth.js"></script>
 <script src="./cue-play-apa.js"></script>
 <script src="./live-together-core.js"></script>
 <script src="./live-together-providers.js"></script>
@@ -9242,6 +9243,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             return;
         window.BilliardsTableZoom?.begin(ctx);
         drawTable(map, M);
+        if(S.showTable&&!isProjector&&!isZenPage)window.BilliardsLeagueCloth?.paint(ctx,map,S.tableL,S.tableW);
         if(shotMap&&!window.Billiards3D?.active){
             const a=map({x:0,y:0}),b=map({x:S.tableL,y:0});
             const scale=Math.max(.7,Math.min(1.5,Math.hypot(b.x-a.x,b.y-a.y)/900));

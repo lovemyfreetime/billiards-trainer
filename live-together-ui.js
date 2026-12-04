@@ -1,6 +1,7 @@
 (function(root){'use strict';
 const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsTogetherMatch,U=root.BilliardsLiveUI,S=root.BilliardsCuePlayStatus;
 let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,editingInvite=false,layoutKey='',aimKey='',page='home',previewing=false;
+const leagueCloth=root.BilliardsLeagueCloth;
 let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0;
 const Apa=root.BilliardsApa;
 const lobbyLabels={apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'};
@@ -390,6 +391,7 @@ function paint(data){
   if(button){button.disabled=!available;button.textContent=id==='undoShot'?'Undo Shared Change':'Redo Shared Change';}
  }}
  const s=data.state,meta=data.meta;
+ leagueCloth?.setMatch(data.mine&&s?.apa&&s.phase==='playing'?'apa':null,s?.apa?Apa.names[s.apa.game]:'');
  if(!s||!data.mine||!active)return;
  root.BilliardsCueGroup?.navigate(active,s);
  if(s.phase==='ended')forget();else retain(active.token,active.nearby);
@@ -461,7 +463,7 @@ function paint(data){
   busy=true;leave.disabled=true;forget();
   try{await active.leave();}finally{active=null;paintShare=null;replaying=false;previewing=false;
   const undo=document.getElementById('undoShot'),redo=document.getElementById('redoShot');
-  if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';deferred=null;busy=false;S?.setTrainer(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
+  if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';deferred=null;busy=false;S?.setTrainer(null);leagueCloth?.setMatch(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
  if(!s.lobbyQueue&&data.leader&&!s.apa&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s,active.nearby);}));
@@ -525,6 +527,7 @@ function mountGuest(target){
 function mount(adapter,target){
  if(!target||!enabled())return;
  bridge=adapter;dialog=trainerPanel(true);home(false);
+ leagueCloth?.mount(()=>root.billiardsTourBridge?.redrawLessonAids());
  S?.mount({takeControl(turn){const s=active?.state(),cp=s?.roomUx?s.snapshot:bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},
   reconnect:()=>reconnect(true),openRoom:room,openBreaker:pickBreaker,openLobby:()=>dialog.open(),
   lobbyAction(a){if(a.accept)lobby?.accept();else if(a.retry)lobby?.reconnect();else if(a.target)lobby?.request(a.target);else dialog.open();},

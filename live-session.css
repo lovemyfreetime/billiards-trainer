@@ -199,3 +199,8 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-lobby-setup p{margin:0}
 .cue-lobby-player .cue-lobby-primary,.cue-lobby-next .cue-lobby-primary{color:#eefaff;background:#225b70;border-color:#80cbeb;font-weight:700}
 .cue-lobby-setup>label{display:grid;gap:4px}
+.cue-league-cloth-controls{margin-top:8px;border-top:1px solid #547684}
+.cue-league-cloth-controls label{display:grid;gap:3px;margin:7px 0}
+.cue-league-cloth-controls label:has(input[type=checkbox]){display:flex;align-items:center;justify-content:space-between}
+.cue-league-cloth-controls :is(input,select){max-width:100%}
+.cue-league-cloth-controls p{margin:5px 0}
