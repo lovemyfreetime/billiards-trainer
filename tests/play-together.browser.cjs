@@ -40,8 +40,8 @@ async function main(){
  try{
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-features=WebRtcHideLocalIpsWithMdns']});
   const errors=[],virtual=new Map();
-  async function device(i,saved,direct=false){
-   const ctx=await browser.newContext({viewport:i===0?{width:844,height:390}:i%2?{width:920,height:550}:{width:780,height:460},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  async function device(i,saved,direct=false,mobile=true){
+   const ctx=await browser.newContext({viewport:i===0?{width:844,height:390}:i%2?{width:920,height:550}:{width:780,height:460},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
    await ctx.addInitScript(({saved,direct,nearby})=>{
     window.cueFullscreenRequests=0;
     const enter=Element.prototype.requestFullscreen;
@@ -258,7 +258,8 @@ async function main(){
    return;
   }
   if(process.env.CUE_PLAY_APA_ONLY==='1'){
-   const [h,g]=await Promise.all([device(0),device(1)]);
+   const narrow=process.env.CUE_PLAY_NARROW_ONLY==='1';
+   const [h,g]=await Promise.all([device(0),device(1,undefined,false,!narrow)]);
    await h.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
    await btn(h,'Open Cue Play').click();
    await btn(h,'Private APA match').click();
@@ -275,6 +276,18 @@ async function main(){
    assert.equal(await g.locator('.live-roster-status').textContent(),'Match not started');
    await g.getByRole('heading',{name:'Waiting for Player 1 to choose the breaker'}).waitFor();
    assert.equal(await btn(g,'Choose first breaker').count(),0);
+   if(narrow){
+    await g.setViewportSize({width:500,height:800});
+    await g.locator('.cue-play-session').waitFor({state:'hidden'});
+    await g.locator('.cue-apa-tv-board').waitFor({state:'hidden'});
+    await g.getByRole('heading',{name:'Waiting for Player 1 to choose the breaker'}).waitFor();
+    await back(g);
+    await btn(g,'Chat').waitFor();
+    await g.locator('.cue-apa-tv-board').waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('PASS: narrow unscaled Tools overlay keeps start instructions and restores Cue Play and scoreboard on close.');
+    return;
+   }
    const sizes=[{width:920,height:550},{width:1366,height:854},{width:2048,height:1280}];
    for(const size of sizes){
     await g.setViewportSize(size);

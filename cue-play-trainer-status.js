@@ -153,6 +153,9 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   const rect=e=>{if(!e||getComputedStyle(e).visibility==='hidden')return null;const r=e.getBoundingClientRect();return r.width&&r.height?r:null;};
   const title=rect(d.getElementById('cue-chat-trainer-wordmark')),stage=d.getElementById('stageWrap');
   const panel=d.body.classList.contains('phone-controls-open')?rect(d.getElementById('panel')):null;
+  const board=scoreboard.board,overlay=!!panel&&panel.left<164;
+  box.toggleAttribute('data-panel-overlay',overlay);board.toggleAttribute('data-panel-overlay',overlay);
+  if(overlay){d.body.style.removeProperty('--cue-apa-tv-space');return;}
   const safeRight=Math.min(innerWidth-8,panel?panel.left-8:innerWidth-8);
   const actionRect=rect(actions);
   const right=Math.min(safeRight,actionRect&&bar&&actionRect.top<bar.bottom?actionRect.left-8:innerWidth-8);
@@ -172,7 +175,6 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   box.style.setProperty('--cue-chat-width',chatWidth+'px');
   box.style.setProperty('--cue-chat-left',Math.max(8-parseFloat(left),Math.min(0,safeRight-chatWidth-parseFloat(left)))+'px');
   box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
-  const board=scoreboard.board;
   const docked=!board.hidden&&!!stage&&d.body.classList.contains('trainer-workspace')&&d.body.classList.contains('phone-focus');
   if(board.hidden){d.body.style.removeProperty('--cue-apa-tv-space');return;}
   if(docked){

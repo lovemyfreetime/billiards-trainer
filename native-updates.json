@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "ad5a59e49b1724cb50744e8e190812d9e319c3b28d1fd98dc0a2b0203f6c15d1",
-  "sequence": 1796420456,
+  "version": "cc0af46b280e9aaa7212d6c648e1a5cffc8d27bb9bc7bcbabdc6d3a6d8b3ea38",
+  "sequence": 1796420628,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -89,8 +89,8 @@
       "length": 10634
     },
     "cue-play-trainer-status.js": {
-      "sha256": "014025948ade64fcafff905a44ce2ef4968d10bbc7b53e8e2558d93e9cde00c8",
-      "length": 17941
+      "sha256": "6802e6e86490389c9331d0c82f2db4746f28fa23554b0c6f244b4c457de392c1",
+      "length": 18151
     },
     "experience-menu.css": {
       "sha256": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
@@ -3925,8 +3925,8 @@
       "length": 3777
     },
     "live-session.css": {
-      "sha256": "115b000c4ec29cd21a5c1e307665d1a76a34a365ce602a11449019351788730d",
-      "length": 15664
+      "sha256": "bccab0a2c42318920fa560b486f00924ec19ef0e8747d00743fb596411674874",
+      "length": 15740
     },
     "live-session.js": {
       "sha256": "c96137491a4b27876ab4931a55c9392faf85b1445ea94d61bc7b6271939ecf5b",
@@ -3981,7 +3981,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "3dac67edcaac0c4bb55bb709ec503a69c08d88f052a0babb29426ad283f23a4d",
+      "sha256": "d15b8b0882aa85a00b454fd8074536d21bc452b23641fc7407bd4472324e925f",
       "length": 160557
     },
     "phone-play.css": {
@@ -5285,7 +5285,7 @@
       "length": 3201
     },
     "service-worker.js": {
-      "sha256": "34508105ab9ebb7ad29e3ad6e238b04c86186cc078ef4339b1e85874b46d17ba",
+      "sha256": "de211e07a15344ef1a7d635c6ed961c46e90403531ccbdacfa5612084734bbd5",
       "length": 8621
     },
     "shot-clock-dial.webp": {

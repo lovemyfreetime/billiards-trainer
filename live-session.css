@@ -49,7 +49,7 @@ body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{dis
 .live-session-body>label input,.live-session-body>label select{min-height:2.4rem}
 
 .cue-play-session{position:fixed;z-index:68;display:grid;gap:2px;box-sizing:border-box;width:max-content;max-width:var(--cue-status-width,calc(100vw - 16px));border:1px solid #547684;border-radius:10px;padding:4px 7px;background:#172a34;color:#f4faff;font:600 clamp(11px,1.6vw,13px)/1.18 system-ui}
-.cue-play-session[hidden],.cue-play-session-control[hidden]{display:none!important}
+.cue-play-session[hidden],.cue-play-session[data-panel-overlay],.cue-play-session-control[hidden]{display:none!important}
 .cue-play-session-header,.cue-play-session-tools,.cue-play-session-next{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;min-width:0}
 .cue-play-session-header{justify-content:space-between}
 .cue-play-session-brand{white-space:nowrap;color:#aef5cd}
@@ -158,7 +158,7 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 .cue-apa-scoresheet :is(th,td){text-align:start;border-bottom:1px solid #64849c45;padding:4px 3px}
 
 /* APA broadcast score strip, docked between the table and bottom controls. */
-.cue-apa-tv-board[hidden]{display:none!important}
+.cue-apa-tv-board[hidden],.cue-apa-tv-board[data-panel-overlay]{display:none!important}
 .cue-apa-tv-board{position:fixed;z-index:67;box-sizing:border-box;width:min(600px,calc(100vw - 16px));min-width:0;padding:2px 3px;border:1px solid #5a768d;border-radius:8px;background:#101b26;color:#f3f7fc;font:600 12px/1.14 system-ui;pointer-events:none;container-type:inline-size}
 .cue-apa-tv-cards{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:3px}
 .cue-apa-tv-center{display:contents}
