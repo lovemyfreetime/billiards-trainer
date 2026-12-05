@@ -47,3 +47,18 @@ test('APA setup names the host and never signals a turn before the breaker is ch
  assert.equal(guest.tone,'waiting');assert.equal(guest.turn,'Waiting for Coach to pick the breaker');
  assert.equal(guest.control,null);assert(guest.scoreboard.players.every(p=>!p.active));
 });
+test('an unmarked 8-ball pauses both turn indicators and directs the call to the opponent',()=>{
+ const state={score:[1,2],apa:{game:'eight',rack:3,innings:4,levels:[5,6],targets:[4,5],
+  stage:'unmarked',review:{shooter:0,pocket:2},groups:['stripes','solids'],defenses:[0,1]}};
+ const shooter=S.trainerState(data('instructor','match','instructor',state)),opponent=S.trainerState(data('student','match','instructor',state));
+ assert.equal(shooter.turn,'Waiting for Learner to rule on the 8-ball');
+ assert.equal(shooter.control.label,'View ruling');
+ assert.equal(opponent.turn,'Your call on the 8-ball');
+ assert.equal(opponent.control.label,'Make ruling');
+ assert.equal(opponent.tone,'decision');
+ assert(opponent.scoreboard.players.every(p=>!p.active));
+ assert.equal(S.decisionState(state,'student'),null);
+ const proposed={...state,apa:{...state.apa,stage:'play',review:null,ruling:{by:1,kind:'frozen',ball:6,rail:'left rail'}}};
+ assert.equal(S.trainerState(data('instructor','match','instructor',proposed)).control.label,'Make ruling');
+ assert.deepEqual(S.trainerState(data('student','match','instructor',proposed)).scoreboard.players.map(p=>p.active),[false,false]);
+});

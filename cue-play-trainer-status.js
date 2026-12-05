@@ -4,10 +4,25 @@ const KEY='billiards-cue-play-active-v1',LIFE=30000,owner=Math.random().toString
 let trainer=null,lobby=null,play=null,render=null,last='',wrote=0;
 const tidy=(x,fallback='')=>typeof x==='string'&&x.trim()?x.trim().slice(0,64):fallback;
 const matchHost=s=>tidy(s.seats.find(seat=>seat.id===s.leader)?.name,'The host');
+const rulingNames={foul:'foul on the last shot',stalemate:'stalemate',frozen:'frozen ball declaration',defensive:'defensive shot on the last turn'};
+function decisionState(s,id){
+ const a=s?.apa;
+ if(s?.phase!=='playing'||!a||s.seats.length!==2)return null;
+ const unmarked=!a.ruling&&a.stage==='unmarked'&&a.review;
+ const source=a.ruling?.by??(unmarked?a.review.shooter:null);
+ if(source!==0&&source!==1)return null;
+ const sourceName=tidy(s.seats[source].name,'The other player'),decider=s.seats[1-source],theirs=tidy(decider.name,'The opponent'),mine=decider.id===id;
+ if(unmarked)return {kind:'unmarked',mine,title:'8-ball pocket not marked',turn:mine?'Your call on the 8-ball':'Waiting for '+theirs+' to rule on the 8-ball',
+  detail:mine?sourceName+' made the 8-ball without marking the pocket. You can claim the rack or let their win stand.':
+   'The 8-ball was pocketed without a marker. '+theirs+' can claim the rack or let the shooter’s win stand.'};
+ const r=a.ruling,subject=rulingNames[r.kind]||'ruling',extra=r.kind==='frozen'?' for ball '+r.ball+' at the '+r.rail:'';
+ return {kind:'decide',mine,title:'Ruling on '+subject,turn:mine?'Your ruling to review':'Waiting for '+theirs+' to review the ruling',
+  detail:sourceName+' proposed a '+subject+extra+'. '+(mine?'Accept or decline below.':theirs+' must respond before play resumes.')};
+}
 function scoreState(s,reconnecting=false){
  const a=s?.apa;
  if(!a||s.seats?.length!==2)return null;
- const units=a.game==='eight'?'games':'points',live=s.phase==='playing'&&!reconnecting&&['break','play'].includes(a.stage);
+ const units=a.game==='eight'?'games':'points',live=s.phase==='playing'&&!reconnecting&&!a.ruling&&!a.clock&&['break','play'].includes(a.stage);
  return {units,rack:a.rack,innings:a.innings,dead:a.game==='nine'?a.dead:null,winner:a.stage==='done'?a.winner:null,
   players:s.seats.map((seat,i)=>({name:tidy(seat.name,'Player '+(i+1)),level:a.levels[i],score:s.score[i],target:a.targets[i],
    defense:a.defenses[i],group:a.groups[i],active:live&&seat.id===s.turn,matchPoints:a.matchPoints?.[i]??null}))};
@@ -23,9 +38,11 @@ function trainerState(data){
  if(ready)return {kind:s.mode,title:s.mode==='lesson'?'Learning Lobby':'Cue Play',turn:'Connecting the other player…',room:data.room,tone:'waiting',control:{label:'Open connection',open:true}};
  const extras={scoreboard,tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
  if(s.apa&&!waiting&&!reconnecting){
+  const decision=decisionState(s,data.id),title=s.apa.game==='eight'?'APA 8-ball':'APA 9-ball';
+  if(decision)return {...extras,tone:'decision',kind:'match',title,turn:decision.turn,decision:true,control:{label:decision.mine?'Make ruling':'View ruling',decision:true}};
   const a=s.apa,lag=a.stage==='lag',turn=lag?(a.lagPlay?(self?'Your lag for the break':tidy(player?.name,'Player')+' lags next'):data.leader?'You’re the host':'Waiting for '+matchHost(s)+' to pick the breaker'):a.stage==='done'?'Match complete':a.stage==='unmarked'||a.ruling?'Ruling needed':a.clock?'Coaching time-out':self?'Your shot':tidy(player?.name,'Player')+' to shoot';
   const marked=a.marker!==null&&a.game==='eight'&&root.BilliardsApa?.pockets[a.marker];
-  return {...extras,tone:lag&&!a.lagPlay?'waiting':extras.tone,kind:'match',title:a.game==='eight'?'APA 8-ball':'APA 9-ball',turn:turn+(marked?' · '+marked:''),control:lag&&data.leader&&!a.lagPlay?{label:'Choose first breaker',breaker:true}:null};
+  return {...extras,tone:lag&&!a.lagPlay?'waiting':extras.tone,kind:'match',title,turn:turn+(marked?' · '+marked:''),control:lag&&data.leader&&!a.lagPlay?{label:'Choose first breaker',breaker:true}:null};
  }
  if(s.mode==='lesson'){
   const coach=s.chair===data.id,other=s.seats.find(p=>p.id!==s.chair);
@@ -128,23 +145,29 @@ function mountScoreboard(d){
   announcer.textContent=descriptions.join(' ');
  }};
 }
-function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyAction,refresh}={}){
+function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openLobby,lobbyAction,refresh}={}){
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
  const box=el('aside','cue-play-session'),header=el('div','cue-play-session-header'),tools=el('div','cue-play-session-tools'),next=el('div','cue-play-session-next'),brand=el('strong','cue-play-session-brand'),context=el('span','cue-play-session-context');
  const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat);
+ const preview=el('button','cue-play-chat-preview'),previewName=el('strong','cue-play-chat-preview-who'),previewText=el('span','cue-play-chat-preview-text');
+ preview.type='button';preview.hidden=true;preview.append(previewName,previewText);
  const scoreboard=mountScoreboard(d);
  const refreshButton=el('button','cue-play-session-control cue-play-status-refresh');
  refreshButton.hidden=true;refreshButton.type='button';refreshButton.textContent='↻';
  refreshButton.setAttribute('aria-label','Refresh shared table');refreshButton.title='Refresh shared table';refreshButton.onclick=()=>refresh?.();
- chatButton.type='button';chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
+ chatUI.container.id='cue-play-full-chat';preview.setAttribute('aria-controls',chatUI.container.id);
+ chatButton.type='button';chatButton.setAttribute('aria-controls',chatUI.container.id);chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
  tools.append(refreshButton,chatButton);header.append(brand,tools);next.append(details,control);
- box.append(header,context,next,chatUI.container);d.body.append(box,scoreboard.board);
+ box.append(header,context,next,preview,chatUI.container);d.body.append(box,scoreboard.board);
  const openStatus=()=>projected?.kind==='lobby'?openLobby?.():openRoom?.();
  if(openRoom||openLobby){brand.tabIndex=0;brand.setAttribute('role','button');brand.onclick=openStatus;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openStatus();}};}
  chatButton.onclick=()=>{chatUI.toggle();update();};
- d.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chatUI.container.hidden){chatUI.toggle();chatButton.focus();update();}});
+ preview.onclick=()=>{if(chatUI.container.hidden){chatUI.toggle();update();chatButton.focus({preventScroll:true});}};
+ d.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chatUI.container.hidden){
+  e.preventDefault();e.stopImmediatePropagation();chatUI.toggle();chatButton.focus({preventScroll:true});update();
+ }},true);
  d.addEventListener('pointerdown',e=>{if(!chatUI.container.hidden&&!box.contains(e.target)){chatUI.toggle();update();}},true);
  let projected,raf=0,markObserver,turnKey='',idleFrom=0;
  function resize(){
@@ -171,9 +194,10 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   const left=Math.max(8,Math.min(safeRight-box.offsetWidth,x))+'px',top=Math.max(4,y)+'px';
   if(box.style.left!==left)box.style.left=left;
   if(box.style.top!==top)box.style.top=top;
-  const chatWidth=Math.max(1,Math.min(320,safeRight-8));
+  const chatWidth=Math.max(1,Math.min(Math.max(236,box.offsetWidth),safeRight-8));
   box.style.setProperty('--cue-chat-width',chatWidth+'px');
   box.style.setProperty('--cue-chat-left',Math.max(8-parseFloat(left),Math.min(0,safeRight-chatWidth-parseFloat(left)))+'px');
+  box.style.setProperty('--cue-chat-height',Math.max(100,innerHeight-box.getBoundingClientRect().bottom-16)+'px');
   box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
   const docked=!board.hidden&&!!stage&&d.body.classList.contains('trainer-workspace')&&d.body.classList.contains('phone-focus');
   if(board.hidden){d.body.style.removeProperty('--cue-apa-tv-space');return;}
@@ -197,7 +221,8 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   box.hidden=!projected;
   const board=projected?.scoreboard;
   scoreboard.paint(board);box.toggleAttribute('data-scoreboard',!!board);
-  if(!projected){chatUI.paint(null,[],false);turnKey='';d.body.style.removeProperty('--cue-apa-tv-space');return;}
+  d.body.toggleAttribute('data-cue-apa-ruling',!!projected?.decision);
+  if(!projected){chatUI.paint(null,[],false);preview.hidden=true;turnKey='';d.body.style.removeProperty('--cue-apa-tv-space');return;}
   const key=(projected.room||'')+'|'+(projected.turnKey||'');
   if(turnKey!==key){turnKey=key;idleFrom=Date.now();}
   brand.setAttribute('aria-label',projected.kind==='lobby'?'Open Cue Play waiting list':'Open active Cue Play room');
@@ -209,6 +234,14 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
    const unread=chatUI.unread();chatButton.textContent=unread?'Chat ('+unread+')':'Chat';
    chatButton.setAttribute('aria-expanded',String(!chatUI.container.hidden));
   }else chatUI.paint(null,[],false);
+  const latest=projected.chat?.at(-1);
+  preview.hidden=!latest||!chatUI.container.hidden;
+  if(latest){
+   const name=latest.yours?'You':tidy(latest.name,'Player');
+   if(previewName.textContent!==name)previewName.textContent=name;
+   if(previewText.textContent!==latest.text)previewText.textContent=latest.text;
+   preview.setAttribute('aria-label','Open chat. Latest message from '+name+': '+latest.text);
+  }
   const lens=d.body.classList.contains('table-3d')?'3D':'2D';
   const ctx=[lens,projected.title].filter(Boolean).join(' · ');
   if(context.textContent!==ctx)context.textContent=ctx;
@@ -220,7 +253,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
   if(action){control.textContent=action.label;control.disabled=!!action.disabled;if(action.aria)control.setAttribute('aria-label',action.aria);else control.removeAttribute('aria-label');}
   soon();
  }
- control.onclick=()=>{const action=projected?.control;if(action&&!control.disabled){if(projected?.kind==='lobby')lobbyAction?.(action);else if(action.breaker)openBreaker?.();else if(action.open)openRoom?.();else if(action.retry)reconnect?.();else takeControl?.(action.target);}};
+ control.onclick=()=>{const action=projected?.control;if(action&&!control.disabled){if(projected?.kind==='lobby')lobbyAction?.(action);else if(action.decision)openRuling?.();else if(action.breaker)openBreaker?.();else if(action.open)openRoom?.();else if(action.retry)reconnect?.();else takeControl?.(action.target);}};
  render=update;
  const observer=new MutationObserver(update);
  const sizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(soon):null;
@@ -239,5 +272,5 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openLobby,lobbyA
  root.addEventListener('pagehide',()=>{root.clearInterval(clock);observer.disconnect();sizeObserver?.disconnect();markObserver?.disconnect();root.removeEventListener('storage',storage);root.removeEventListener('resize',soon);},{once:true});
  update();
 }
-return {trainerState,scoreState,matchHost,playState,chatDrawer,mount,setPlay,setTrainer,setLobby,readPlay};
+return {trainerState,scoreState,decisionState,matchHost,playState,chatDrawer,mount,setPlay,setTrainer,setLobby,readPlay};
 });

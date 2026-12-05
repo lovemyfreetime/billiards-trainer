@@ -164,6 +164,82 @@ async function main(){
    else await p.getByText('Your seat ·',{exact:false}).waitFor();
   }
   async function back(p){await btn(p,'Back to table').click();}
+  if(process.env.CUE_PLAY_RULING_ONLY==='1'){
+   const [host,guest]=await Promise.all([device(0),device(1)]);
+   await host.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
+   await host.evaluate(()=>{
+    const engine=BilliardsTogetherMatch,open=engine.open;
+    engine.open=async args=>window.rulingTestRoom=await open(args);
+   });
+   await btn(host,'Open Cue Play').click();
+   await btn(host,'Private APA match').click();
+   await btn(host,'Create APA invite').click();
+   await host.getByLabel('Private invite link').waitFor();
+   await join(guest,await host.getByLabel('Private invite link').inputValue(),'Join Game');
+   await Promise.all([phase(host,'playing'),phase(guest,'playing')]);
+   await host.getByText('Record a lag played in person',{exact:true}).click();
+   await btn(host,'Player 1 won the lag').click();
+   await Promise.all([seq(host,'apa-lag'),seq(guest,'apa-lag')]);
+   await Promise.all([back(host),back(guest)]);
+   async function score(pots,pocket){
+    await host.waitForFunction(()=>window.rulingTestRoom?.canShoot());
+    await host.evaluate(async ({pots,pocket})=>{
+     const m=rulingTestRoom,s=m.state(),before=s.snapshot;
+     const first=pots.includes(8)?8:before.layout.balls.filter(b=>b.id>0).sort((a,b)=>a.x-b.x)[0].id;
+     const after={...before,layout:{...before.layout,balls:before.layout.balls.filter(b=>!pots.includes(b.id))}};
+     await m.shotStart({x:.9,y:.51,speed:.7,follow:0,spin:0},before);
+     await m.shotEnd(after,pots,{first,scratch:false,railAfter:false,apa:{pots:pots.map(id=>[id,pocket]),off:[],rails:[],preRail:false}});
+    },{pots,pocket});
+   }
+   await score([1,2,3,4,5,6,7],0);
+   const shots=(p,n)=>p.waitForFunction(n=>JSON.parse(localStorage.getItem('billiardsTogetherState-v2')||'null')?.list?.filter(x=>JSON.parse(x.proposal.m).op.type==='trainer-shot').length===n,n,{timeout:40000});
+   await Promise.all([shots(host,1),shots(guest,1)]);
+   await guest.waitForFunction(()=>!window.billiardsPlayback.state().running);
+   await guest.evaluate(()=>window.addEventListener('billiards:shot-start',()=>{
+    queueMicrotask(()=>{if(billiardsPlayback.state().running)billiardsPlayback.pause();});
+   },{once:true}));
+   await score([8],2);
+   await Promise.all([shots(host,2),shots(guest,2)]);
+   await host.getByText('Waiting for Player 2 to rule on the 8-ball',{exact:true}).waitFor();
+   await guest.getByText('Your call on the 8-ball',{exact:true}).waitFor();
+   assert.equal(await guest.locator('.cue-apa-tv-player[data-active]').count(),0);
+   await btn(host,'View ruling').click();
+   await host.getByRole('heading',{name:'8-ball pocket not marked'}).waitFor();
+   assert.equal(await btn(host,'Claim the rack').count(),0);
+   assert.equal(await btn(host,'Let their win stand').count(),0);
+   await btn(guest,'Make ruling').click();
+   const claim=btn(guest,'Claim the rack');
+   await claim.waitFor();
+   assert.equal(await guest.evaluate(()=>billiardsPlayback.state().paused),true);
+   assert.equal(await claim.isDisabled(),true,'ruling cannot be made during the remote replay');
+   await guest.evaluate(()=>billiardsPlayback.pause());
+   await guest.waitForFunction(()=>document.querySelector('.cue-apa-ruling button')?.disabled===false);
+   await btn(host,'Chat').click();
+   await host.getByLabel('Group message',{exact:true}).fill('Which pocket was that?');
+   await host.locator('.cue-play-chat').getByRole('button',{name:'Send'}).click();
+   const preview=guest.getByRole('button',{name:'Open chat. Latest message from Player 1: Which pocket was that?'});
+   await preview.waitFor();
+   await guest.waitForFunction(()=>{
+    const box=document.querySelector('.cue-play-session').getBoundingClientRect(),peek=document.querySelector('.cue-play-chat-preview').getBoundingClientRect(),panel=document.getElementById('panel').getBoundingClientRect();
+    return peek.top>=box.bottom+2&&peek.right<=panel.left-3;
+   });
+   await preview.click();
+   await guest.getByRole('log',{name:'Group messages'}).getByText('Which pocket was that?').waitFor();
+   assert.equal(await preview.isVisible(),false);
+   await guest.keyboard.press('Escape');
+   await preview.waitFor();
+   assert.equal(await guest.locator('body').evaluate(el=>el.classList.contains('phone-controls-open')),true,'closing chat keeps the ruling sidebar open');
+   await claim.click();
+   await Promise.all([seq(host,'apa-unmarked'),seq(guest,'apa-unmarked')]);
+   for(const p of [host,guest]){
+    assert.deepEqual((await session(p)).confirmed.score,[0,1]);
+    assert.equal((await session(p)).confirmed.snapshot.layout.balls.length,16);
+    assert.equal(await p.locator('body').getAttribute('data-cue-apa-ruling'),null);
+   }
+   assert.deepEqual(errors,[]);
+   console.log('PASS: opponent-only unmarked 8-ball ruling, two-device resume, and latest-message chat preview.');
+   return;
+  }
   if(process.env.CUE_PLAY_START_ONLY==='1'){
    const [teacher,student]=await Promise.all([device(0),device(1)]);
    async function ready(p,name,role,drop){

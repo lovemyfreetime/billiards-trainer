@@ -98,15 +98,17 @@ function room(){
  else if(active)dialog.body.replaceChildren(U.node('h3','Connecting to the group'),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',()=>{active.close();active=null;forget();clearTimeout(waitForInvite);home(false);}));
  dialog.open();
 }
-function pickBreaker(){
+function focusRoomChoice(selector){
  room();
- const choices=dialog.body.querySelector('.cue-apa-first-breaker');
+ const choices=dialog.body.querySelector(selector);
  if(!choices)return;
  requestAnimationFrame(()=>{
   choices.scrollIntoView({block:'nearest',inline:'nearest'});
   (choices.querySelector('button:not(:disabled)')||choices).focus({preventScroll:true});
  });
 }
+const pickBreaker=()=>focusRoomChoice('.cue-apa-first-breaker');
+const openRuling=()=>focusRoomChoice('.cue-apa-ruling');
 function stopLobby(){
  loadGeneration++;clearTimeout(lobbyLaunchTimeout);lobby?.close();lobby=null;S?.setLobby(null);
 }
@@ -277,13 +279,14 @@ function historyAction(direction){
 let paintShare;
 function apaPanel(s,data){
  const a=s.apa,i=s.seats.findIndex(p=>p.id===data.id),mine=s.turn===data.id,ready=data.canLeague&&!bridge.frame().moving;
+ const decision=S?.decisionState(s,data.id);
  const section=U.node('section','','cue-apa-match'),score=U.node('ul','','live-scores');
- const change=(kind,value={})=>Promise.resolve(active?.apa(kind,value)).catch(e=>setStatus(e.message||'Could not record the APA action.'));
+ const change=(kind,value={})=>Promise.resolve(active?.apa(kind,value)).then(sent=>{if(sent===false)setStatus('Waiting for both devices. Try again in a moment.');}).catch(e=>setStatus(e.message||'Could not record the APA action.'));
  const button=(label,kind,value={},on=ready)=>{const b=U.button(label,()=>void change(kind,kind==='timeout'?{...value,at:Date.now()}:value));b.disabled=!on;return b;};
  const details=(label,...items)=>{const d=U.node('details');d.append(U.node('summary',label),...items);return d;};
  const labeled=(label,el)=>{const n=U.node('label',label);n.append(el);return n;};
  const option=(value,label)=>{const e=U.node('option',label);e.value=value;return e;};
- s.seats.forEach((seat,n)=>score.append(U.node('li',seat.name+' · SL '+a.levels[n]+' · '+s.score[n]+' / '+a.targets[n]+(a.groups[n]?' · '+a.groups[n]:''),a.stage!=='lag'&&seat.id===s.turn?'active':'')));
+ s.seats.forEach((seat,n)=>score.append(U.node('li',seat.name+' · SL '+a.levels[n]+' · '+s.score[n]+' / '+a.targets[n]+(a.groups[n]?' · '+a.groups[n]:''),!decision&&!a.clock&&['break','play'].includes(a.stage)&&seat.id===s.turn?'active':'')));
  if(s.phase==='playing'&&a.stage==='lag'){
   const setup=U.node('div','','cue-apa-first-breaker'),choices=U.node('div','','cue-play-room-actions');
   setup.tabIndex=-1;
@@ -298,7 +301,20 @@ function apaPanel(s,data){
   if(data.leader)setup.append(a.lagPlay?details('Record a lag played in person',choices):choices);
   section.append(setup,score);return section;
  }
- section.append(score,U.node('p',a.stage==='done'?s.seats[a.winner].name+' wins the match.':a.message,'cue-apa-notice'));
+ if(decision){
+  const pending=U.node('div','','cue-apa-ruling'),choices=U.node('div','','cue-play-room-actions');
+  pending.tabIndex=-1;
+  pending.append(U.node('h4',decision.title),U.node('p',decision.detail));
+  if(decision.mine){
+   if(decision.kind==='unmarked')choices.append(button('Claim the rack','unmarked',{waive:false}),button('Let their win stand','unmarked',{waive:true}));
+   else choices.append(button('Agree with ruling','decide',{agree:true}),button('Decline ruling','decide',{agree:false}));
+   pending.append(choices);
+   if(!ready)pending.append(U.node('p','Waiting for both devices to be ready.'));
+  }
+  section.append(pending);
+ }
+ section.append(score);
+ if(!decision)section.append(U.node('p',a.stage==='done'?s.seats[a.winner].name+' wins the match.':a.message,'cue-apa-notice'));
  if(s.phase!=='playing')return section;
  section.append(U.node('p','Rack '+a.rack+' · '+a.innings+' innings'+(a.game==='nine'?' · '+a.dead+' dead points':'')+' · defensive shots '+a.defenses.join(' / ')));
  if(a.matchPoints)section.append(U.node('p','League match points · '+s.seats.map((seat,n)=>seat.name+' '+a.matchPoints[n]).join(' · ')));
@@ -320,15 +336,7 @@ function apaPanel(s,data){
   section.append(time);if(i===a.clock.player)section.append(button('End time-out','end-timeout'));
   return section;
  }
- if(a.stage==='unmarked'&&a.review?.shooter!==i){
-  section.append(button('Call loss of rack','unmarked',{waive:false}),button('Waive the call','unmarked',{waive:true}));
- }
- if(a.ruling){
-  const who=s.seats[a.ruling.by]?.name,kind={foul:'ball-in-hand foul on the last shot',stalemate:'stalemate',frozen:'frozen ball declaration',defensive:'defensive mark on the last shot'}[a.ruling.kind];
-  section.append(U.node('p',who+' proposed a '+kind+(a.ruling.kind==='frozen'?' for the '+a.ruling.ball+' at the '+a.ruling.rail:'.')));
-  if(i!==a.ruling.by)section.append(button('Agree with ruling','decide',{agree:true}),button('Decline ruling','decide',{agree:false}));
-  return section;
- }
+ if(decision)return section;
  if(mine&&['break','play'].includes(a.stage)){
   const row=U.node('div','','cue-play-room-actions'),hand=a.hand;
   if(hand){
@@ -398,7 +406,8 @@ function paint(data){
  if(page!=='room'||editingInvite)return;
  if(data.mine&&s.phase==='playing')S?.setLobby(null);
  const type=s.apa?Apa.names[s.apa.game]:label(s.mode),instructor=s.chair===data.id,mine=s.seats.find(p=>p.id===data.id),turn=s.seats.find(p=>p.id===s.turn);
- const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:(!data.quorum||!data.hostOnline)?'Waiting for players to reconnect':s.apa?.stage==='lag'?(s.apa.lagPlay?'Lag for the first break':'Match not started'):turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot');
+ const decision=S?.decisionState(s,data.id);
+ const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:(!data.quorum||!data.hostOnline)?'Waiting for players to reconnect':decision?.turn|| (s.apa?.stage==='lag'?(s.apa.lagPlay?'Lag for the first break':'Match not started'):turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot'));
  const body=dialog.body,actions=[];
  if(s.lobbyQueue&&s.seats.length>=2&&lobby)stopLobby();
  const moreSeats=s.mode==='match'&&s.turnRules===1&&s.phase==='playing'&&s.seats.length<s.capacity;
@@ -474,7 +483,7 @@ function paint(data){
  }
  items.push(note());
  // Keep the same QR and controls in place while the heartbeat runs.
- const key=[s.seq,s.phase,data.can,data.canLeague,data.quorum,data.hostOnline,data.peerCount,!!data.shot,previewing].join(':');
+ const key=[s.seq,s.phase,data.can,data.canLeague,data.quorum,data.hostOnline,data.peerCount,!!data.shot,previewing,!!s.apa&&bridge.frame().moving].join(':');
  if(body.dataset.livePaint===key)return;
  body.dataset.livePaint=key;body.replaceChildren(...items);dialog.actions.replaceChildren(...actions);
 }
@@ -529,7 +538,7 @@ function mount(adapter,target){
  bridge=adapter;dialog=trainerPanel(true);home(false);
  leagueCloth?.mount(()=>root.billiardsTourBridge?.redrawLessonAids());
  S?.mount({takeControl(turn){const s=active?.state(),cp=s?.roomUx?s.snapshot:bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},
-  reconnect:()=>reconnect(true),openRoom:room,openBreaker:pickBreaker,openLobby:()=>dialog.open(),
+  reconnect:()=>reconnect(true),openRoom:room,openBreaker:pickBreaker,openRuling,openLobby:()=>dialog.open(),
   lobbyAction(a){if(a.accept)lobby?.accept();else if(a.retry)lobby?.reconnect();else if(a.target)lobby?.request(a.target);else dialog.open();},
   refresh,chat:text=>active?.chat(text)});
  addLaunch(target,()=>page==='lobby'?dialog.open():home());
@@ -567,6 +576,7 @@ function mount(adapter,target){
   if(replaying)replaying=false;
   else if(active.state()?.turn===active.id){const cp=bridge.checkpoint();if(cp)void active.shotEnd(cp,e.detail?.removed,e.detail?.cuePlayReport);}
   if(deferred){const cp=deferred;deferred=null;table(cp);}
+  if(view?.state?.apa)paint(view);
  });
  addEventListener('pagehide',e=>{stopLobby();if(!e.persisted){clearInterval(shareTimer);active?.close();}});
  addEventListener('pageshow',e=>{if(e.persisted){if(page==='lobby')home(false);reconnect(false,true);}});
@@ -591,6 +601,8 @@ function allowTableEdit(){
 function shotNotice(){
  const s=active?.state(),a=s?.apa;
  if(!a)return '';
+ const decision=S?.decisionState(s,active.id);
+ if(decision)return decision.mine?'Tap Make ruling in the Cue Play banner before shooting.':decision.turn+'.';
  if(s.turn!==active.id)return 'Wait for your APA turn.';
  if(a.stage==='lag'&&!a.lagPlay)return 'Record the lag winner in Cue Play first.';
  if(a.stage==='done')return 'The APA match is complete.';
