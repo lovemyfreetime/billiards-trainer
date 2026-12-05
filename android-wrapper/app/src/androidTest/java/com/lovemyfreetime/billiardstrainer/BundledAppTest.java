@@ -40,14 +40,29 @@ public class BundledAppTest {
     }
     @Test public void trainerInviteOpensAnInstalledTable()throws Exception {
         org.junit.Assume.assumeTrue(CuePlayInviteRoute.SITE.equals(BuildConfig.APP_URL));
+        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
         Intent invite=new Intent(Intent.ACTION_VIEW,
             Uri.parse("billiardstrainer://cue-play/Abcdef_1234567890-ZxYQ.nearby-v1"),
-            InstrumentationRegistry.getInstrumentation().getTargetContext(),MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(invite)){
-            scenario.onActivity(a->activity=a);
+            instrumentation.getTargetContext(),MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        // Trainer replaces the consumed ACTION_VIEW intent with ACTION_MAIN.
+        // ActivityScenario matches by intent and then ignores this activity's teardown.
+        MainActivity launched=(MainActivity)instrumentation.startActivitySync(invite);
+        try (AutoCloseable cleanup=()->finishInviteActivity(instrumentation,launched)) {
+            activity=launched;
             waitFor("window.BilliardsBundledAndroid&&location.pathname.endsWith('/index.html')&&new URLSearchParams(location.search).get('train')==='1'&&window.billiardsMenuReady",35);
         }
+    }
+    private static void finishInviteActivity(android.app.Instrumentation instrumentation,MainActivity launched)throws InterruptedException {
+        instrumentation.runOnMainSync(launched::finishAndRemoveTask);
+        AtomicReference<Boolean> destroyed=new AtomicReference<>(false);
+        long until=SystemClock.elapsedRealtime()+15000;
+        while(SystemClock.elapsedRealtime()<until){
+            instrumentation.runOnMainSync(()->destroyed.set(launched.isDestroyed()));
+            if(destroyed.get())return;
+            Thread.sleep(100);
+        }
+        fail("Invite activity did not close");
     }
     @Test public void completeAppWithoutInternetAndLegacyCacheMigration()throws Exception {
         // A local network may remain connected; public web access must fail.
