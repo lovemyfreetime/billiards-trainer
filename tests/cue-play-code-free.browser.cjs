@@ -128,7 +128,8 @@ async function inlineHeader(page,open){
   const outer=hud.getBoundingClientRect(),table=stage.getBoundingClientRect(),header=rect('.cue-play-session-header');
   const brand=rect('.cue-play-session-brand'),turn=rect('.cue-play-session-details'),toggle=rect('.cue-play-chat-toggle');
   const chat=rect('.cue-play-chat'),form=rect('.cue-play-chat form');
-  return outer.width>0&&outer.bottom+3<=table.top&&brand.right<=turn.left&&turn.right<=toggle.left&&turn.bottom<=header.bottom+1&&
+  return outer.width>0&&outer.bottom+3<=table.top&&Math.abs(brand.left-turn.left)<1&&turn.top>=brand.bottom&&turn.right<=toggle.left&&turn.bottom<=header.bottom+1&&
+   !hud.querySelector('.cue-play-session-context')&&
    (open?chat.height>0&&form.top>=header.bottom&&form.left>=outer.left&&form.right<=outer.right&&chat.bottom<=outer.bottom:chat.height===0);
  },open,{timeout:7000});
 }
@@ -319,6 +320,76 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
   await dock.getByRole('button',{name:'Join a Match',exact:true}).click();
   await play.locator('#trainerCuePlay').getByRole('heading',{name:'Join a Match',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
+ }finally{await browser?.close();lab.close();}
+});
+
+test('moving the cue ball on the break previews the new origin without saving a move',{timeout:75000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];
+ let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+  const [host,guest]=await Promise.all([device(browser,false,{width:1260,height:752},errors),device(browser,false,{width:1060,height:632},errors)]);
+  await Promise.all([host,guest].map(p=>p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'})));
+  const h=await show(host),g=await show(guest);
+  await h.getByRole('textbox',{name:'Player Name',exact:true}).fill('Break player');
+  await g.getByRole('textbox',{name:'Player Name',exact:true}).fill('Break viewer');
+  await button(host,'Host a Match').click();
+  await h.locator('select:has(option[value="nine"])').selectOption('nine');
+  await button(guest,'Join a Match').click();
+  await g.getByRole('button',{name:'Join Break player',exact:true}).click();
+  await Promise.all([host,guest].map(p=>phase(p,'playing')));
+  await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
+  await host.waitForFunction(()=>cueMatch.canShoot());
+  await Promise.all([host,guest].map(p=>inlineHeader(p,false)));
+  await host.locator('.cue-play-session-heading').getByText('Your shot',{exact:true}).waitFor();
+  await guest.locator('.cue-play-session-heading').getByText('Break player to shoot',{exact:true}).waitFor();
+  const confirmed=(await current(guest)).confirmed;
+  const original=confirmed.snapshot.layout.balls.find(b=>b.id===0);
+  assert.equal(confirmed.snapshot.layout.balls.length,10,'first break on a full nine-ball rack');
+  await guest.evaluate(()=>billiardsTableGuides.set(false));
+  await watchPaths(guest);
+  await guest.evaluate(()=>{
+   const ctx=document.getElementById('canvas').getContext('2d');
+   const sprite=BilliardsBallArt.image(0,cueTable.checkpoint().layout.ballSet),draw=ctx.drawImage;
+   ctx.drawImage=function(img,...args){
+    if(img===sprite&&args.length===2){const t=this.getTransform();window.breakCuePaint=[t.e,t.f];}
+    return draw.call(this,img,...args);
+   };
+  });
+  // Go through the regular shared 2D/3D pointer handlers, not a direct state edit.
+  const position=await host.evaluate(()=>{
+   const {layout}=cueTable.checkpoint(),cue=layout.balls.find(b=>b.id===0);
+   const apex=layout.balls.filter(b=>b.id>0).sort((a,b)=>a.x-b.x)[0];
+   const move={x:layout.tableL*.17,y:layout.tableW*.28},pointer={pointerId:86,pointerType:'mouse'};
+   billiards3DTableInput('pointerdown',cue,pointer);
+   billiards3DTableInput('pointermove',move,{...pointer,buttons:1});
+   billiards3DTableInput('pointerup',move,pointer);
+   const aim={aimShot:1,aimTap:true,pointerId:87};
+   billiards3DTableInput('pointerdown',apex,aim);billiards3DTableInput('pointerup',apex,aim);
+   return cueTable.checkpoint().layout.balls.find(b=>b.id===0);
+  });
+  assert(Math.hypot(position.x-original.x,position.y-original.y)>.1,'the shooter dragged the cue ball behind the head string');
+  await guest.waitForFunction(p=>{
+   const shown=window.breakCuePaint,point=billiardsCompassControls.project(p),r=document.getElementById('canvas').getBoundingClientRect();
+   const path=cueTestPaths['#ffffff']?.[0];
+   return BilliardsTogetherUI.watchingAim()&&shown&&path&&cueTestPaths['#ffd86b']?.length>3&&
+    Math.hypot(shown[0]-point.x+r.left,shown[1]-point.y+r.top)<2&&Math.hypot(shown[0]-path[0],shown[1]-path[1])<2;
+  },position,{timeout:8000});
+  await guest.locator('#table3DToggle').click();
+  await guest.waitForFunction(p=>{
+   const b=Billiards3D.renderedBalls().find(b=>b.id===0),l=cueTable.checkpoint()?.layout;
+   return Billiards3D.active&&l&&b&&Math.hypot(b.x+l.tableL/2-p.x,b.z+l.tableW/2-p.y)<.002;
+  },position,{timeout:8000});
+  assert.deepEqual((await current(guest)).confirmed,confirmed,'relocation is not saved before Shoot');
+  const underlying=await guest.evaluate(()=>cueTable.checkpoint().layout.balls.find(b=>b.id===0));
+  assert.deepEqual([underlying.x,underlying.y],[original.x,original.y],'viewer layout stays unchanged before Shoot');
+  await guest.evaluate(()=>window.addEventListener('billiards:shot-start',()=>{window.breakReplayCue=cueTable.checkpoint()?.layout.balls.find(b=>b.id===0);},{once:true}));
+  await host.locator('#animate').evaluate(el=>el.click());
+  await guest.waitForFunction(p=>window.breakReplayCue&&Math.hypot(window.breakReplayCue.x-p.x,window.breakReplayCue.y-p.y)<.002,position);
+  await Promise.all([host,guest].map(p=>p.waitForFunction(()=>cueMatch.state()?.lastShot,null,{timeout:38000})));
+  assert.deepEqual((await current(guest)).confirmed.snapshot,(await current(host)).confirmed.snapshot);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: the 2D cue ball and both paths move before the break, 3D agrees, and the break plays and settles from that same placement.');
  }finally{await browser?.close();lab.close();}
 });
 

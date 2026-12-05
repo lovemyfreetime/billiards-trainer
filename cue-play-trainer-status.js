@@ -169,7 +169,7 @@ function mountScoreboard(d){
 function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openLobby,lobbyAction,refresh}={}){
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
- const box=el('aside','cue-play-session'),header=el('div','cue-play-session-header'),tools=el('div','cue-play-session-tools'),next=el('div','cue-play-session-next'),brand=el('strong','cue-play-session-brand'),context=el('span','cue-play-session-context');
+ const box=el('aside','cue-play-session'),header=el('div','cue-play-session-header'),tools=el('div','cue-play-session-tools'),next=el('div','cue-play-session-next'),brand=el('strong','cue-play-session-brand'),heading=el('div','cue-play-session-heading');
  const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat,{inline:true});
  const preview=el('button','cue-play-chat-preview'),previewName=el('strong','cue-play-chat-preview-who'),previewText=el('span','cue-play-chat-preview-text');
  preview.type='button';preview.hidden=true;preview.append(previewName,previewText);
@@ -181,7 +181,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  chatUI.container.id='cue-play-full-chat';preview.setAttribute('aria-controls',chatUI.container.id);
  chatButton.type='button';chatButton.setAttribute('aria-controls',chatUI.container.id);chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
- tools.append(refreshButton,chatButton);header.append(brand,details,tools);next.append(context,control);
+ tools.append(refreshButton,chatButton);heading.append(brand,details);header.append(heading,tools);next.append(control);
  box.append(header,chatUI.container,preview,next);d.body.append(box,scoreboard.board);
  const openStatus=()=>projected?.kind==='lobby'?openLobby?.():openRoom?.();
  if(openRoom||openLobby){brand.tabIndex=0;brand.setAttribute('role','button');brand.onclick=openStatus;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openStatus();}};}
@@ -269,13 +269,11 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
    preview.setAttribute('aria-label','Open chat. Latest message from '+name+': '+latest.text);
   }
   const lens=d.body.classList.contains('table-3d')?'3D':'2D';
-  const ctx=[lens,projected.title].filter(Boolean).join(' · ');
-  if(context.textContent!==ctx)context.textContent=ctx;
   if(details.textContent!==projected.turn)details.textContent=details.title=projected.turn||'';
   details.hidden=!projected.turn;
   box.dataset.kind=projected.kind;box.dataset.view=lens;
   const action=projected.control?.retry&&projected.refresh?null:projected.control;
-  context.hidden=!chatUI.container.hidden;next.hidden=context.hidden&&!action;
+  next.hidden=!action;
   control.hidden=!action;
   if(action){control.textContent=action.label;control.disabled=!!action.disabled;if(action.aria)control.setAttribute('aria-label',action.aria);else control.removeAttribute('aria-label');}
   soon();

@@ -52,11 +52,11 @@ body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{dis
 .cue-play-session[hidden],.cue-play-session[data-panel-overlay],.cue-play-session-control[hidden]{display:none!important}
 .cue-play-session-header,.cue-play-session-tools,.cue-play-session-next{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;min-width:0}
 .cue-play-session-header,.cue-play-session-tools{flex-wrap:nowrap}
-.cue-play-session-tools,.cue-play-session-brand{flex:none}
+.cue-play-session-tools{flex:none}
+.cue-play-session-heading{display:grid;gap:1px;align-content:start;flex:1;min-width:0}
 .cue-play-session-brand{white-space:nowrap;color:#aef5cd}
-.cue-play-session-context{color:#c0dae9;font-size:.85em}
-.cue-play-session-details,.cue-play-session-context{min-width:0;overflow-wrap:anywhere}
-.cue-play-session-details:not([hidden]){flex:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cue-play-session-details{min-width:0;overflow-wrap:anywhere}
+.cue-play-session-details:not([hidden]){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cue-play-session-control{flex:0 1 auto;max-width:100%;min-height:25px;padding:3px 6px;border:1px solid #89c9b6;border-radius:7px;background:#214d46;color:#fff;font:600 11px/1.1 system-ui;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
 .cue-play-chat-toggle{white-space:nowrap}
 .cue-play-session-control:disabled{opacity:.55}
@@ -125,7 +125,7 @@ body[data-cue-apa-ruling] #animate{background:#4b3823!important;color:#ffe2b0!im
 .cue-play-session[data-position=beside-title],.cue-play-session:has(.cue-play-chat-toggle:not([hidden])){width:var(--cue-status-width,max-content)}
 .cue-play-session[data-position=beside-title]{padding:4px 9px}
 .cue-play-session[data-position=beside-title] .cue-play-session-brand{font-size:20px}
-.cue-play-session[data-position=beside-title] :is(.cue-play-session-context,.cue-play-session-control){font-size:12px}
+.cue-play-session[data-position=beside-title] .cue-play-session-control{font-size:12px}
 .cue-play-session[data-compact] .cue-play-session-brand{font-size:13px}
 .cue-play-session[data-compact] .cue-play-session-header{gap:4px;font-size:11px}
 .cue-play-session[data-idle]{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 40%,transparent)}

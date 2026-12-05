@@ -1,4 +1,4 @@
-const CACHE_NAME = 'billiards-trainer-4-12-offline-b9b6687f42771af7';
+const CACHE_NAME = 'billiards-trainer-4-12-offline-87ae95834ca316e2';
 const CACHE_PREFIX = 'billiards-trainer-4-12-';
 const APP_SHELL = [
   './play-narration-data.js?v=3',

@@ -126,7 +126,8 @@ function readInvite(hashString){const token=hashString.replace(/^#?(?:invite=|to
 const validAim=x=>x&&['x','y','speed','follow','spin'].every(k=>Number.isFinite(x[k]))&&x.x>=0&&x.x<=1&&x.y>=0&&x.y<=1&&x.speed>=0&&x.speed<=12&&Math.abs(x.follow)<=1&&Math.abs(x.spin)<=1&&
  (x.angle===undefined||Number.isFinite(x.angle)&&Math.abs(x.angle)<=Math.PI)&&
  (x.elevation===undefined||Number.isFinite(x.elevation)&&x.elevation>=0&&x.elevation<=70)&&
- (x.airborne===undefined||typeof x.airborne==='boolean');
+ (x.airborne===undefined||typeof x.airborne==='boolean')&&
+ (x.cue===undefined||!!x.cue&&['x','y'].every(k=>Number.isFinite(x.cue[k])&&x.cue[k]>=0&&x.cue[k]<=1));
 const validStroke=x=>validAim(x)&&x.speed>0;
 function validTable(x){
  if(x?.format!=='billiards-trainer'||x.kind!=='session'||!x.layout||!Array.isArray(x.layout.balls)||x.layout.balls.length>128)return false;

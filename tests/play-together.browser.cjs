@@ -395,9 +395,9 @@ async function main(){
      const rect=e=>e.getBoundingClientRect();
      const hud=document.querySelector('.cue-play-session'),panel=rect(document.querySelector('#panel')),table=rect(document.querySelector('#stageWrap'));
      const board=rect(document.querySelector('.cue-apa-tv-board')),s=rect(hud);
-     const top=rect(hud.querySelector('.cue-play-session-header')),context=rect(hud.querySelector('.cue-play-session-context')),next=rect(hud.querySelector('.cue-play-session-next')), chat=rect(hud.querySelector('.cue-play-chat-toggle'));
+     const top=rect(hud.querySelector('.cue-play-session-header')),brand=rect(hud.querySelector('.cue-play-session-brand')),turn=rect(hud.querySelector('.cue-play-session-details')),next=rect(hud.querySelector('.cue-play-session-next')), chat=rect(hud.querySelector('.cue-play-chat-toggle'));
      return s.width<=287&&s.right<=panel.left-3&&s.bottom>=next.bottom&&
-      next.top>=top.bottom&&context.top>=next.top&&context.bottom<=next.bottom&&chat.left>=s.left&&chat.right<=s.right&&
+      (!next.height||next.top>=top.bottom)&&turn.top>=brand.bottom&&turn.bottom<=top.bottom+.5&&chat.left>=s.left&&chat.right<=s.right&&
       board.height>=24&&board.height<=64&&board.top>=table.bottom+1&&board.width<=741&&
       board.left>=table.left-1&&board.right<=table.right+1&&Math.abs((board.left+board.right)-(table.left+table.right))<3;
     },null,{timeout:8000});
@@ -802,17 +802,17 @@ async function main(){
   await Promise.all([h,b,c,d].map(p=>phase(p,'playing')));
   await Promise.all([h,b,c,d].map(back));
   const activeBar=p=>p.getByRole('complementary',{name:'Active Cue Play session'});
-  await activeBar(h).getByText('2D · Match · Your shot',{exact:true}).waitFor();
+  await activeBar(h).getByText('Your shot',{exact:true}).waitFor();
   await b.locator('#table3DToggle').evaluate(e=>e.click());
-  await activeBar(b).getByText('3D · Match · Player 1 to shoot',{exact:true}).waitFor();
+  await activeBar(b).getByText('Player 1 to shoot',{exact:true}).waitFor();
   await h.locator('#animate').evaluate(e=>e.click());
   try{await Promise.all([h,b,c,d].map(p=>seq(p,'trainer-shot')));}catch(e){
    const log=await Promise.all([h,b,c,d].map(async p=>({ops:(await session(p))?.list.map(x=>JSON.parse(x.proposal.m).op.type),status:await p.locator('.cue-play-session-details').textContent()})));
    console.log('shot debug',JSON.stringify({log,errors}));throw e;
   }
   const shotOp=JSON.parse((await session(h)).list.find(x=>JSON.parse(x.proposal.m).op.type==='trainer-shot').proposal.m).op;
-  if(shotOp.report.scratch||shotOp.report.first===null||!shotOp.removed.some(id=>id>0))await activeBar(b).getByText('3D · Match · Your shot',{exact:true}).waitFor();
-  else await activeBar(h).getByText('2D · Match · Your shot',{exact:true}).waitFor();
+  if(shotOp.report.scratch||shotOp.report.first===null||!shotOp.removed.some(id=>id>0))await activeBar(b).getByText('Your shot',{exact:true}).waitFor();
+  else await activeBar(h).getByText('Your shot',{exact:true}).waitFor();
   const finished=(await session(h)).confirmed;
   for(const p of [b,c,d])assert.deepEqual((await session(p)).confirmed,finished);
   if(focused){
@@ -850,13 +850,13 @@ async function main(){
   const teacher=await device(5),student=await device(6),lesson=await start(teacher,'lesson');
   await join(student,lesson,'Join Lesson');await phase(teacher,'playing');await phase(student,'playing');
   await back(teacher);await back(student);
-  await activeBar(teacher).getByText('2D · Lesson · Instructor · You have control',{exact:true}).waitFor();
+  await activeBar(teacher).getByText('You have control',{exact:true}).waitFor();
   assert.equal(await activeBar(student).locator('button:not([hidden])').count(),0);
   await activeBar(teacher).getByRole('button',{name:'Pass Control'}).click();await seq(student,'control');
-  await activeBar(student).getByText('2D · Lesson · Student · You have control',{exact:true}).waitFor();
+  await activeBar(student).getByText('You have control',{exact:true}).waitFor();
   const studentSeat=await student.evaluate(async()=>(await BilliardsTogether.identity()).id),beforeReload=(await session(student)).confirmed;
   await student.reload({waitUntil:'domcontentloaded'});
-  await activeBar(student).getByText('2D · Lesson · Student · You have control',{exact:true}).waitFor();
+  await activeBar(student).getByText('You have control',{exact:true}).waitFor();
   assert.equal(await student.evaluate(async()=>(await BilliardsTogether.identity()).id),studentSeat);
   assert.deepEqual((await session(student)).confirmed,beforeReload,'the same tab automatically restores the lesson and confirmed table');
   await teacher.locator('#table3DToggle').evaluate(e=>e.click());
@@ -881,9 +881,9 @@ async function main(){
   await player.getByText('Your seat · Guest',{exact:false}).waitFor();
   const trainee=await play.context().newPage();trainee.setDefaultTimeout(15000);
   await trainee.goto(base+'/?train=1',{waitUntil:'domcontentloaded'});
-  await activeBar(trainee).getByText('2D · '+title+' · Guest is up',{exact:true}).waitFor();
+  await activeBar(trainee).getByText('Guest is up',{exact:true}).waitFor();
   await trainee.locator('#table3DToggle').evaluate(e=>e.click());
-  await activeBar(trainee).getByText('3D · '+title+' · Guest is up',{exact:true}).waitFor();
+  await activeBar(trainee).getByText('Guest is up',{exact:true}).waitFor();
   assert.equal(await btn(player,'Keep '+chosen).count(),0);
   await btn(player,'Show my private view').click();await btn(player,'Keep '+chosen).click();
   await play.waitForFunction(()=>billiardsPlayStatus().phase!=='choose');

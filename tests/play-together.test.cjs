@@ -4,6 +4,12 @@ if(!globalThis.crypto)globalThis.crypto=crypto.webcrypto;
 const storage=new Map();
 globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 const C=require('../live-together-core'),issuer=require('../deploy/play-together/netlify/functions/room-pass');
+test('live aim accepts an optional normalized cue origin without changing older samples',()=>{
+ const aim={x:.75,y:.5,speed:1.7,follow:0,spin:0,angle:0};
+ assert.ok(C.validAim(aim));
+ assert.ok(C.validAim({...aim,cue:{x:.18,y:.25}}));
+ for(const cue of [null,{x:.18},{x:-.1,y:.5},{x:.18,y:1.01},{x:'0.18',y:.5},{x:NaN,y:.5}])assert.equal(C.validAim({...aim,cue}),false);
+});
 test('a 22-character link identifies a signed invite without including the cloud endpoint, and its wire data is authenticated',async()=>{
  const {token,manifest}=await C.makeInvite('lesson','Instructor',2,true);
  const url=C.inviteURL(token,'https://example.com/trainer/');
