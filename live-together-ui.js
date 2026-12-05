@@ -437,6 +437,7 @@ function paint(data){
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
  options.append(U.button('Refresh',refreshMine));
+ if(active.media)options.append(U.button('Voice and video',e=>active?.media?.open(e.currentTarget)));
  if(data.leader){
   const end=U.button('End Match',()=>{end.disabled=true;void active.control({type:'end'}).then(ok=>{if(!ok)end.disabled=false;},()=>{end.disabled=false;});});
   end.disabled=!data.can||!!data.shot;options.append(end);
@@ -474,6 +475,7 @@ async function open(args){
    change:data=>{if(valid())paint(data);},status:value=>{if(valid())setStatus(value);},
    table(cp,options){if(valid())table(cp,options);},
    aim: (stroke,context)=>{if(valid())showAim(stroke,context);},
+   lessonMessage:(seat,data)=>{if(valid())void root.BilliardsLearningNotes?.receive(seat.id,seat.name,data).catch(()=>{});},
    animate(stroke,{before}){
     if(!valid()||previewing)return;
     if(before)table(before);
@@ -595,6 +597,9 @@ function shotNotice(){
  return Apa.setupProblem(s,bridge.checkpoint())||'';
 }
 const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,shotNotice,leagueActive:()=>!!active?.state()?.apa,
+ lessonPartner(){const s=active?.state();return s?.mode==='lesson'&&s.phase==='playing'&&view?.mine&&s.seats.length===2?s.seats.find(p=>p.id!==active.id)||null:null;},
+ sendLessonNote:(to,data)=>active?.lessonSend(to,data),
+ pauseMicForNote:()=>active?.media?.pauseMicForNote(),
  lagFaces:()=>renderedLagFaces,
  watchingAim,
  lagActive:()=>{const a=active?.state()?.apa;return a?.stage==='lag'&&!!a.lagPlay;},

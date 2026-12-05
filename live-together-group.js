@@ -69,6 +69,7 @@ function drawPanel(){
  if(s)body.append(U.node('p',s.seats.map(x=>x.name).join(' · ')));
  actions.replaceChildren();
  if(room)actions.append(U.button('Refresh',reconnect));
+ if(room?.media)actions.append(U.button('Voice and video',e=>room.media.open(e.currentTarget)));
  if(s?.roomUx===1&&view?.mine){
   chat ||= root.BilliardsCuePlayStatus?.chatDrawer(text=>room?.chat(text));
   if(chat){
@@ -138,5 +139,6 @@ function reconnect(){
 addEventListener('pagehide',e=>{if(!e.persisted){clearInterval(timer);room?.close();}});
 addEventListener('pageshow',e=>{if(e.persisted)reconnect();});
 addEventListener('online',reconnect);
-root.BilliardsCueGroup={active:()=>flag,ready:()=>!!view?.mine&&!!view.quorum,navigate,roster,names,prepareGame,publish,openPanel,mountHost,mountGuest,action,reconnect};
+root.BilliardsCueGroup={active:()=>flag,ready:()=>!!view?.mine&&!!view.quorum,navigate,roster,names,prepareGame,publish,openPanel,mountHost,mountGuest,action,reconnect,
+ keepCallForNavigation:()=>room?.media?.prepareNavigation()};
 })(globalThis);

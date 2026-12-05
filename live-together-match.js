@@ -9,12 +9,12 @@ async function match(args={}){
  const made=starting?await C.makeInvite(args.mode,args.name,args.capacity,!!args.snapshotFromSave,null,!!args.nearby,args.lobby,args.league):null;
  const token=made?.token||args.token,local=recent(),restore=local?.token===token?local:null;
  const nearby=!!(args.nearby||restore?.nearby),publicRoom=!!(args.publicRoom||args.lobby||restore?.publicRoom);
- let net,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
+ let net,media,manifest=made?.manifest||restore?.manifest,meta=null,genesis=restore?.genesis,journal=null;
  let accepted=starting||!!restore?.accepted,hydrating=!!restore?.genesis,closed=false,timer,lastAsk=0,lastTip=0,lastElection=0,wantName=C.cleanName(args.guest||restore?.name,'Guest'),
   pending=null,shot=null,preparing=false,asking=null,queue=Promise.resolve(),closing=false,dispatchingHandoff=false,networkState={peers:[]},noticedLeader=false,away=null,lastChatSent=0;
  const chatKey='cue-play-chat:'+token,storedChat=C.load('localStorage',chatKey);
  const chats=new Map((storedChat?.at>tnow()-C.retain&&Array.isArray(storedChat.lines)?storedChat.lines:[]).slice(-80).filter(x=>C.fmt(x?.id)).map(x=>[x.id,x])),chatRates=new Map();
- const entrants=new Map(),missing=new Map(),buffered=new Map(),gameKeys=new Map();
+ const entrants=new Map(),missing=new Map(),buffered=new Map(),gameKeys=new Map(),lessonKeys=new Map();
  let gamePair,gamePublic,lastRepair=0,missingSince=null,lastHardRepair=0;
  let aimInFlight=false,lastAimSent=0,aimSample=0,receivedAim,outgoingAim,lastAimKey='',lastAimDelivered=0;
  const set=(fn)=>{queue=queue.catch(()=>{}).then(()=>{if(!closed)return fn();});return queue;};
@@ -28,9 +28,10 @@ async function match(args={}){
  const tell=(text)=>args.status?.(text);
  function report(){
   const peers=live();
-  args.change?.({state:active(),meta,id:device.id,mine:mine(),canEdit:canEdit(),canLeague:!!leagueReady(),leader:leader(),can:can(),quorum:quorum(),
+  const data={state:active(),meta,id:device.id,mine:mine(),canEdit:canEdit(),canLeague:!!leagueReady(),leader:leader(),can:can(),quorum:quorum(),
    peerCount:active()?.seats.filter(s=>peers.has(s.id)).length||0,onlineSeats:[...peers],shot,network:networkState,room:token,accepted,
-   hostOnline:!!active()&&peers.has(active().leader),chat:[...chats.values()]});
+   hostOnline:!!active()&&peers.has(active().leader),chat:[...chats.values()]};
+  media?.update(data);args.change?.(data);
  }
  function store(){
   // Only the accepted seat is kept. A link viewed but not accepted is not
@@ -178,34 +179,39 @@ async function match(args={}){
   const s=active();
   return s?.scene?.kind==='play'&&s.phase==='playing'&&mine()&&C.seat(s,id)&&id!==device.id&&(leader()||id===s.leader)?s.scene.key:null;
  }
+ function lessonSession(id){
+  const s=active();
+  return s?.mode==='lesson'&&s.phase==='playing'&&mine()&&s.seats.length===2&&id!==device.id&&C.seat(s,id)?token:null;
+ }
  async function gameIdentity(){
   gamePair ||= root.crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
   const keys=await gamePair;
   gamePublic ||= root.crypto.subtle.exportKey('jwk',keys.publicKey).then(({x,y})=>({x,y}));
   return {keys,pub:await gamePublic};
  }
- async function gameHello(id){
-  const scene=gameSession(id);if(!scene)return;
+ async function privateHello(id,lesson=false){
+  const scene=(lesson?lessonSession:gameSession)(id);if(!scene)return;
   const {pub}=await gameIdentity();
-  await send('game-key',{to:id,scene,pub},{to:id,both:true});
+  await send(lesson?'lesson-key':'game-key',{to:id,scene,pub},{to:id,both:true});
  }
- function gameAAD(id,scene){return net.room+':game:'+scene+':'+[device.id,id].sort().join(':');}
- async function gameMessage(m){
-  const scene=gameSession(m.from);
+ function privateAAD(id,scene,lesson=false){return net.room+(lesson?':lesson:':':game:')+scene+':'+[device.id,id].sort().join(':');}
+ async function privateMessage(m,lesson=false){
+  const scene=(lesson?lessonSession:gameSession)(m.from),keysByPeer=lesson?lessonKeys:gameKeys;
   if(!scene||m.scene!==scene||m.to!==device.id)return;
-  if(m.type==='game-key'){
+  if(m.type===(lesson?'lesson-key':'game-key')){
    const {x,y}=m.pub||{};if(!C.wide(x)||!C.wide(y))return;
    const tag=x+y;
-   if(gameKeys.get(m.from)?.tag===tag)return;
+   if(keysByPeer.get(m.from)?.tag===tag)return;
    const {keys}=await gameIdentity(),pub=await root.crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x,y},{name:'ECDH',namedCurve:'P-256'},false,[]);
    const key=await root.crypto.subtle.deriveKey({name:'ECDH',public:pub},keys.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-   gameKeys.set(m.from,{key,tag});
-   await gameHello(m.from);args.gameReady?.(m.from);
+   keysByPeer.set(m.from,{key,tag});
+   await privateHello(m.from,lesson);if(!lesson)args.gameReady?.(m.from);
   }
-  if(m.type==='game-data'){
-   const peer=gameKeys.get(m.from);if(!peer)return;
-   const data=await C.decrypt(peer.key,m.wire,gameAAD(m.from,scene));
-   args.gameMessage?.(m.from,data);
+  if(m.type===(lesson?'lesson-data':'game-data')){
+   const peer=keysByPeer.get(m.from);if(!peer)return;
+   const data=await C.decrypt(peer.key,m.wire,privateAAD(m.from,scene,lesson));
+   if(lesson)args.lessonMessage?.(C.seat(active(),m.from),data);
+   else args.gameMessage?.(m.from,data);
   }
  }
  async function message(m,packet){
@@ -240,7 +246,13 @@ async function match(args={}){
    receiveChat(m);
    return;
   }
-  if(m.type==='game-key'||m.type==='game-data'){await gameMessage(m);return;}
+  if(m.type==='game-key'||m.type==='game-data'){await privateMessage(m);return;}
+  if(m.type==='lesson-key'||m.type==='lesson-data'){await privateMessage(m,true);return;}
+  if(m.type==='cue-media'){
+   const s=active();
+   if(m.to===device.id&&s.phase!=='ended'&&C.seat(s,m.from))void media?.receive(m.from,m.media).catch(()=>{});
+   return;
+  }
   if(m.type==='host-request'&&leader()&&m.base===journal.tip&&can()&&!shot){
    const s=active(),op=m.op;
    if(op?.type==='pass'&&s.mode==='match'&&s.turn===m.from&&op.player===m.from||
@@ -305,6 +317,10 @@ async function match(args={}){
   ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p)),
   hasAim:()=>!!currentAim(),aimBeacon(){const aim=currentAim();return aim?{base:aim.base,stroke:aim.stroke,sample:++aimSample}:null;}
  },{host:starting||restoringHost,nearby,publicRoom,direct:()=>!!meta&&meta.capacity<=4});
+ if(root.BilliardsCueMedia?.supported())media=root.BilliardsCueMedia.create({token,id:device.id,async send(to,data){
+  if(closed||!mine()||!C.seat(active(),to)||to===device.id||active().phase==='ended')return false;
+  try{await net.send('cue-media',{to,media:data},{to,cloud:true});return true;}catch{return false;}
+ }});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});
@@ -381,10 +397,23 @@ async function match(args={}){
  }
  const api={token,nearby,publicRoom,id:device.id,meta:()=>meta,state:active,mine,leader,quorum,control,leave,accepted:()=>accepted,
   go(kind,snapshot){if(shot||!active()?.scene)return Promise.resolve(false);return control({type:'scene',kind,key:C.random(),...(snapshot?{snapshot}:{})});},
-  gameHello,
+  media,gameHello:id=>privateHello(id),
   async gameSend(to,data){
    const scene=gameSession(to),peer=gameKeys.get(to);if(!scene||!peer)return false;
-   const wire=await C.encrypt(peer.key,data,gameAAD(to,scene));await send('game-data',{to,scene,wire},{to});return true;
+   const wire=await C.encrypt(peer.key,data,privateAAD(to,scene));await send('game-data',{to,scene,wire},{to});return true;
+  },
+  async lessonSend(to,data){
+   const scene=lessonSession(to);if(!scene||closed)return false;
+   if(!lessonKeys.has(to)){
+    await privateHello(to,true);
+    const deadline=tnow()+5000;
+    while(!closed&&lessonSession(to)&&!lessonKeys.has(to)&&tnow()<deadline)await wait(90);
+   }
+   const peer=lessonKeys.get(to);if(closed||lessonSession(to)!==scene||!peer)return false;
+   try{
+    const wire=await C.encrypt(peer.key,data,privateAAD(to,scene,true));
+    await net.send('lesson-data',{to,scene,wire},{to,cloud:true});return true;
+   }catch{return false;}
   },
   reconnect(){if(!closed&&active()?.phase!=='ended'){repair(true);void set(sendResult).catch(()=>{});}},
   resync(){
@@ -438,7 +467,7 @@ async function match(args={}){
    },()=>false).finally(()=>{aimInFlight=false;});
   },
   canShoot,
-  close(){closed=true;clearInterval(timer);net.close();}
+  close(){closed=true;clearInterval(timer);media?.close();net.close();}
  };
  // New rooms start once the required signed seats are connected.
  ask();report();return api;

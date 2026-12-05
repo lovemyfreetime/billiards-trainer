@@ -10,6 +10,11 @@
 #learningBody .learningLab:hover{filter:brightness(1.16)}
 #learningBody .learningLab:focus-visible{outline:2px solid #92f1da;outline-offset:2px}
 #learningBody .learningLabMark{font:750 24px/1 system-ui;color:#b4ffea}
+#learningBody .learningWhisperNotes{
+ box-sizing:border-box;width:100%;min-height:40px;margin:0 0 9px;padding:7px 13px;border:1px solid #52758b;
+ border-radius:8px;background:#1b3542;color:#e2f6fb;font:650 14px/1.3 system-ui;text-align:left;cursor:pointer;
+}
+#learningBody .learningWhisperNotes:focus-visible{outline:2px solid #92f1da;outline-offset:2px}
 #learningBody .learningAudioGuided {
  margin:0;border:1px solid #52758b;border-radius:8px;
  background:#122531;color:#eef8ff;

@@ -114,6 +114,40 @@ async function device(browser,direct,viewport,errors,virtual){
  }
  return p;
 }
+async function captureProbe(page,{dictation=false,simulateIce=false}={}){
+ await page.addInitScript(({dictation,simulateIce})=>{
+  window.cueCapture=[];window.cueTracks=[];window.cueCallLinks=[];
+  const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia=async constraints=>{
+   cueCapture.push(Object.keys(constraints));const stream=await capture(constraints);cueTracks.push(...stream.getTracks());return stream;
+  };
+  if(window.RTCPeerConnection)window.RTCPeerConnection=class extends window.RTCPeerConnection{
+   addTransceiver(...args){if(!cueCallLinks.includes(this))cueCallLinks.push(this);return super.addTransceiver(...args);}
+   async setRemoteDescription(desc){if(desc.sdp?.includes('m=audio')&&!cueCallLinks.includes(this))cueCallLinks.push(this);return super.setRemoteDescription(desc);}
+   // This runner cannot enumerate ICE interfaces. Keep real SDP, tracks and
+   // permissions, but complete ICE in tests of the app's control flow.
+   get iceGatheringState(){return simulateIce&&cueCallLinks.includes(this)&&this.localDescription?'complete':super.iceGatheringState;}
+   get connectionState(){return simulateIce&&cueCallLinks.includes(this)&&this.localDescription&&this.remoteDescription&&this.signalingState==='stable'?'connected':super.connectionState;}
+  };
+  if(dictation)window.SpeechRecognition=class{
+   start(){setTimeout(()=>{const result=[{transcript:'Keep the cue level.'}];result.isFinal=true;this.onresult({resultIndex:0,results:[result]});this.onend();},30);}
+   stop(){this.onend();}
+  };
+ },{dictation,simulateIce});
+}
+async function pairedRoom(host,guest,base,queue){
+ await Promise.all([host,guest].map(p=>p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'})));
+ const h=await show(host),g=await show(guest);
+ await h.getByRole('textbox',{name:'Player Name',exact:true}).fill('First Seat');
+ await g.getByRole('textbox',{name:'Player Name',exact:true}).fill('Second Seat');
+ await button(host,'Host a Match').click();
+ if(queue)await h.locator('select:has(option[value="'+queue+'"])').selectOption(queue);
+ await button(guest,'Join a Match').click();
+ await g.getByRole('button',{name:'Join First Seat',exact:true}).click();
+ await Promise.all([host,guest].map(p=>phase(p,'playing')));
+ return {h,g};
+}
+const captureArgs=['--no-sandbox','--disable-dev-shm-usage','--disable-features=WebRtcHideLocalIpsWithMdns','--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required'];
 const show=async p=>{
  const scope=p.locator('#trainerCuePlay');
  if(!await scope.isVisible())await button(p,'Open Cue Play').click();
@@ -488,5 +522,125 @@ test('every player can refresh and a stale returning host catches up from a gues
   assert.deepEqual((await current(host)).confirmed,(await current(guest)).confirmed);
   assert.deepEqual(errors,[]);
   console.log('PASS: per-player refresh, inline chat clear of the table, league overlay, scoreboard stats, stale host catch-up and automatic guest recovery.');
+ }finally{await browser?.close();lab.close();}
+});
+
+const callPanel=p=>p.locator('.cue-media-panel');
+const cl=(p,name)=>callPanel(p).getByRole('button',{name,exact:true});
+function directMedia(p,kind){
+ return p.waitForFunction(kind=>{
+  const link=cueCallLinks.find(x=>x.connectionState==='connected');
+  if(!link)return false;
+  if(kind==='video')return [...document.querySelectorAll('.cue-media-tile video:not([hidden])')].some(v=>v.videoWidth>0&&!v.paused);
+  if(kind==='audio')return [...document.querySelectorAll('.cue-media-tile audio')].some(a=>a.srcObject&&a.readyState>=2&&!a.paused);
+  return true;
+ },kind,{timeout:14000});
+}
+test('Cue Play voice and video resume with the same group across Billiards Play games',{timeout:90000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser,devices;
+ const real=process.env.CUE_PLAY_REAL_MEDIA==='1';
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:captureArgs});
+  devices=await Promise.all([device(browser,true,{width:1280,height:720},errors),device(browser,true,{width:844,height:390},errors)]);
+  const [host,guest]=devices;
+  await Promise.all(devices.map(p=>captureProbe(p,{simulateIce:!real})));
+  await pairedRoom(host,guest,base,'open');
+  const token=(await current(host)).token;
+  for(const p of devices){
+   await button(p,'Voice and video').click();
+   await cl(p,'Join call').click();
+  }
+  assert.deepEqual(await Promise.all(devices.map(p=>p.evaluate(()=>cueCapture))),[[],[]]);
+  await directMedia(host,'connection');
+  for(const p of devices){await cl(p,'Microphone on').click();await cl(p,'Camera on').click();}
+  for(const [i,p] of devices.entries()){
+   await p.waitForFunction(label=>[...document.querySelectorAll('.cue-media-tile')].some(x=>x.textContent===label&&x.querySelector('video').srcObject),i===0?'Second Seat · Mic on':'First Seat · Mic on');
+   await p.waitForFunction(()=>cueCallLinks.some(pc=>pc.getTransceivers().filter(t=>t.currentDirection==='sendrecv'&&cueTracks.includes(t.sender.track)&&t.sender.track.readyState==='live').length===2));
+   if(real){await directMedia(p,'video');await directMedia(p,'audio');}
+   assert.deepEqual(await p.evaluate(()=>cueCapture),[['audio'],['video']]);
+  }
+  console.log('PASS: receive-only join, separate camera and mic toggles, and both tracks attached '+(real?'with live playback.':'(ICE simulated).'));
+  await cl(host,'Close Cue Play').click();
+  await button(host,'Take group to Billiards Play').click();
+  await Promise.all([host.waitForURL(/play\.html\?cueGroup=1/),guest.waitForURL(/live-join\.html\?cueGroup=1/)]);
+  await Promise.all(devices.map(p=>p.locator('.cue-media-indicator:not([hidden])').waitFor()));
+  await Promise.all(devices.map(p=>directMedia(p,'connection')));
+  assert.deepEqual(await Promise.all(devices.map(async p=>(await current(p)).token)),[token,token]);
+  console.log('PASS: same room and call restored after both Trainer pages changed.');
+  const before=await host.evaluate(()=>cueCallLinks.length);
+  await host.locator('#playDialog button[data-game="killer"]').click();
+  await button(host,'Rack them up').click();
+  await host.waitForFunction(()=>billiardsPlayStatus()?.game==='killer');
+  await guest.getByRole('heading',{name:/killer/i}).first().waitFor();
+  await button(host,'Games').click();
+  await host.locator('#playDialog button[data-game="horse"]').click();
+  await button(host,'Start new game').click();
+  await host.waitForFunction(()=>billiardsPlayStatus()?.game==='horse');
+  await guest.getByRole('heading',{name:'H-O-R-S-E',exact:true}).waitFor();
+  assert.equal(await host.evaluate(()=>cueCallLinks.length),before,'game changes must not recreate the call');
+  assert.equal(await host.locator('#learningWhisperNotes').count(),0);
+  await button(host,'Games').click();
+  await button(host,'Pub challenges').click();
+  await host.waitForURL(/category=pub/);
+  await host.locator('.cue-media-indicator:not([hidden])').waitFor();
+  await directMedia(host,'connection');
+  assert.equal((await current(host)).token,token);
+  await host.locator('.cue-media-indicator:not([hidden])').click();
+  await cl(host,'Leave call').click();
+  await host.waitForFunction(()=>cueTracks.every(t=>t.readyState==='ended'));
+  assert.deepEqual(errors,[]);
+  console.log('PASS: Killer and H-O-R-S-E keep the call, the reloaded game catalog rejoins, and leaving stops capture.');
+ }catch(e){
+  if(devices)console.log('Call diagnostic',JSON.stringify(await Promise.all(devices.map(p=>p.evaluate(()=>({
+    path:location.pathname,scene:window.cueMatch?.state()?.scene,call:document.querySelector('.cue-media-status')?.textContent,tiles:[...document.querySelectorAll('.cue-media-tile span')].map(x=>x.textContent),game:document.querySelector('#playTitle,#liveTitle')?.textContent,
+    links:window.cueCallLinks?.map(pc=>({state:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState,
+     local:pc.localDescription?.sdp.match(/a=candidate:.+/g),remote:pc.remoteDescription?.sdp.match(/a=candidate:.+/g)}))
+  })).catch(()=>null))),null,2));
+  throw e;
+ }finally{await browser?.close();lab.close();}
+});
+
+async function openWhisper(p){
+ await p.locator('#phoneControls').click();
+ const learning=p.locator('#learningSection > .sectionToggle');
+ if(await learning.getAttribute('aria-expanded')!=='true')await learning.click();
+ assert.equal(await p.locator('#learningLabTools + #learningWhisperNotes').count(),1);
+ const notes=p.locator('#learningWhisperNotes');await notes.scrollIntoViewIfNeeded();
+ if(p.viewportSize().width<900)await notes.tap();else await notes.click();
+ return p.locator('.cue-learning-notes');
+}
+test('Learning Lab records self notes, dictates text, and delivers a private audio note to the lesson partner',{timeout:85000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:captureArgs});
+  const host=await device(browser,false,{width:1280,height:720},errors),guest=await device(browser,false,{width:844,height:390},errors);
+  await Promise.all([captureProbe(host,{dictation:true}),captureProbe(guest)]);
+  await pairedRoom(host,guest,base,'learning');
+  await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
+  assert.equal(await host.evaluate(()=>cueMatch.state().mode),'lesson');
+  const h=await openWhisper(host);
+  await h.getByRole('button',{name:'Dictate text',exact:true}).click();
+  await host.waitForFunction(()=>document.querySelector('.cue-learning-notes textarea').value==='Keep the cue level.');
+  await h.getByRole('button',{name:'Save to myself',exact:true}).click();
+  await h.getByText('Keep the cue level.',{exact:true}).waitFor();
+  await h.getByRole('textbox',{name:'Note text'}).fill('Start the drill with a soft roll.');
+  await h.getByRole('button',{name:'Record audio',exact:true}).click();
+  await h.getByRole('button',{name:'Stop recording',exact:true}).waitFor();
+  await new Promise(resolve=>setTimeout(resolve,350));
+  await h.getByRole('button',{name:'Stop recording',exact:true}).click();
+  await h.getByText('Audio ready to save or share.',{exact:true}).waitFor();
+  assert.deepEqual(await host.evaluate(()=>cueCapture),[['audio']]);
+  await h.getByRole('button',{name:'Send privately to Second Seat',exact:true}).click();
+  await h.getByText('Second Seat received the private note.',{exact:true}).waitFor();
+  await guest.waitForFunction(()=>document.querySelector('#learningWhisperNotes').textContent.includes('1 new'));
+  await guest.evaluate(()=>{window.noteClicks=[];for(const name of ['pointerdown','pointerup','click'])document.addEventListener(name,e=>noteClicks.push([name,e.target.id,e.target.className]),true);});
+  const g=await openWhisper(guest);
+  try{await g.getByText('From First Seat',{exact:true}).waitFor({timeout:5000});}
+  catch(e){console.log('Saved note diagnostic',errors,await guest.evaluate(()=>({clicks:noteClicks,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.getAttribute('aria-label')),after:document.querySelector('#learningWhisperNotes')?.textContent,content:document.querySelector('.cue-learning-notes')?.innerText})));throw e;}
+  await g.getByText('Start the drill with a soft roll.',{exact:true}).waitFor();
+  assert.equal(await g.locator('.cue-learning-note audio').count(),1);
+  assert.equal(await g.getByText('Keep the cue level.',{exact:true}).count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: dictation fills editable text, an on-device note stays off the other device, and an audio/text note arrives in the private lesson.');
  }finally{await browser?.close();lab.close();}
 });
