@@ -177,9 +177,11 @@ async function open(token,events={},options={}){
   for(const p of Object.values(remote))p.close();
   for(const id of [...pipes.keys()])bye(id);
  }
- function reconnect(){
+ function reconnect(restart=true){
   if(closed)return;
-  remote.primary?.restart?.();remote.backup?.wake?.();lastPing=0;
+  if(restart||!remote.primary?.ready())remote.primary?.restart?.();
+  if(restart||!remote.primary?.ready())remote.backup?.wake?.();
+  lastPing=0;
   if(!options.lobby)void ping().catch(()=>{});
  }
  return {local,room:ctx.room,live,available,send,start,close,reconnect};

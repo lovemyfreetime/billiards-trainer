@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),{wsServer}=require('playwright-core/lib/utilsBundle');
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process'),E=require('../play-engine');
 const root=path.resolve(__dirname,'..');
-const mimes={'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp'};
+const mimes={'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
 function transport(){
  const comparison=process.env.CUE_PLAY_COMPARE_VERSION,overrides=new Map(comparison?['app-display.js','live-session-ui.js','live-session.css','live-together-ui.js','live-together-providers.js','play-mode.js'].map(f=>[f,execFileSync('git',['show',comparison+':'+f],{cwd:root})]):[]);
  const server=http.createServer((req,res)=>{
@@ -367,33 +367,17 @@ async function main(){
    await h.getByText(/Lag the 1-ball/).waitFor();
    for(const p of [h,g])assert.deepEqual(await faces(p,[1,2]),[1,2],'2D lag shows both assigned numbers, with no white cue ball');
    if(process.env.CUE_LEAGUE_CLOTH_ONLY==='1'){
-    const controls=g.locator('.cue-league-cloth-controls'),storage='billiards-league-cloth-v1';
-    const rulesPaint=()=>g.evaluate(()=>{
-     const c=document.createElement('canvas');c.width=500;c.height=250;
-     const ctx=c.getContext('2d');BilliardsLeagueCloth.paint(ctx,p=>({x:p.x*200,y:p.y*200}),2.5,1.25);
-     const data=ctx.getImageData(0,0,c.width,c.height).data;
-     let peak=0,red=0;for(let i=0;i<data.length;i+=4)if(data[i+3]){peak=Math.max(peak,data[i+3]);if(data[i]>170&&data[i+1]<70)red++;}
-     return {peak,red};
-    });
-    assert((await rulesPaint()).peak>20,'active APA automatically paints the neutral rules label');
-    assert.equal(await controls.locator('[data-league-cloth=size]').isDisabled(),true);
-    const art=await g.evaluate(()=>{const c=document.createElement('canvas');c.width=90;c.height=50;const ctx=c.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,90,50);return c.toDataURL('image/png').split(',')[1];});
-    await controls.locator('input[type=file]').setInputFiles({name:'test-logo.png',mimeType:'image/png',buffer:Buffer.from(art,'base64')});
-    await controls.getByText('Logo saved for APA on this device.').evaluate(el=>el.textContent);
+    assert.equal(await g.locator('.cue-league-cloth-controls').count(),0);
     await g.waitForFunction(()=>{
-     const c=document.createElement('canvas');c.width=500;c.height=250;
-     const ctx=c.getContext('2d');BilliardsLeagueCloth.paint(ctx,p=>({x:p.x*200,y:p.y*200}),2.5,1.25);
-     const [r,green,,a]=ctx.getImageData(250,147,1,1).data;return r>170&&green<70&&a>=40&&a<=48;
+     const context=document.createElement('canvas').getContext('2d'),labels=[];
+     let logo,paint=context.drawImage;
+     context.drawImage=function(image,...rest){logo=new URL(image.src).pathname;return paint.call(this,image,...rest);};
+     context.fillText=text=>labels.push(text);
+     BilliardsLeagueCloth.paint(context,({x,y})=>({x:x*100,y:y*100}),2.54,1.27);
+     return logo?.endsWith('/icons/cue-play-apa.png')&&labels.join()==='Rules';
     });
-    await controls.locator('input[type=checkbox]').nth(1).evaluate(el=>el.click());
-    assert.equal(await controls.locator('[data-league-cloth=size]').isDisabled(),false);
-    await controls.locator('[data-league-cloth=size]').evaluate(el=>{el.value='54';el.dispatchEvent(new Event('input',{bubbles:true}));});
-    assert.equal(await g.evaluate(key=>JSON.parse(localStorage.getItem(key)).apa.size,storage),54);
-    await controls.locator('input[type=checkbox]').first().evaluate(el=>el.click());
-    assert.equal((await rulesPaint()).peak,0,'hiding the personal overlay removes the paint');
-    assert.equal(await h.evaluate(key=>localStorage.getItem(key),storage),null,'artwork is neither sent nor added to the group snapshot');
     assert.deepEqual(errors,[]);
-    console.log('PASS: automatic cloth label, locally imported logo, size lock, and visibility.');
+    console.log('PASS: APA logo and white Rules badge are automatic without cloth controls.');
     return;
    }
    if(narrow){

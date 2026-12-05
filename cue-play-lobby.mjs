@@ -1,7 +1,8 @@
 /* Public match lists use rotating rendezvous channels. The accepted pair
    derives the private Cue Play invitation locally. No invite is broadcast. */
 export const queues=Object.freeze({
- apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball',nine:'9-ball',open:'Open Table',learning:'Lessons'
+ open:'Open Table',eight:'8-ball',nine:'9-ball',apa8:'APA 8-ball',apa9:'APA 9-ball',
+ bcapl:'BCA Pool League',usapl:'USAPL',ultimate:'Ultimate Pool',learning:'Lessons'
 });
 const PERIOD=30*60*1000,PRESENCE=8500,FRESH=28000,REQUEST=45000,RETRY=3200,MAX_WAIT=20*60*1000;
 const apaGame=q=>q==='apa8'?'eight':q==='apa9'?'nine':null;
@@ -46,7 +47,7 @@ export async function open({intent,queue='open',name,level,change,match},env=glo
  const host=hosting?card(queue,level):null,roster=new Map(),dismissed=new Set(),entered=Date.now();
  let net=null,epoch=-1,connecting=false,online=false,ended=false,expired=false,last=0,lastFind=0,pending=null,note='',clock;
  function draw(){
-  if(!ended)change({online,note,expired,pending:pending?{id:pending.id,name:pending.peer.name,starting:pending.starting}:null,
+  if(!ended)change({online,note,expired,pending:pending?{id:pending.id,name:pending.peer.name,queue:pending.me.queue,starting:pending.starting}:null,
    matches:hosting?[]:[...roster.values()].filter(p=>Date.now()-p.seen<FRESH&&!p.busy).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))});
  }
  const send=(type,data)=>net?net.send(type,data,{cloud:true}).then(()=>true,()=>false):Promise.resolve(false);

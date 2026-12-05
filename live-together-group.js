@@ -68,7 +68,7 @@ function drawPanel(){
  body.replaceChildren(U.node('p',notice||'The same group is connected in Billiards Play.'));
  if(s)body.append(U.node('p',s.seats.map(x=>x.name).join(' · ')));
  actions.replaceChildren();
- if(!view?.quorum||!view?.hostOnline)actions.append(U.button('Reconnect',()=>{room?.reconnect();note('Reconnecting…');}));
+ if(room)actions.append(U.button('Refresh',reconnect));
  if(s?.roomUx===1&&view?.mine){
   chat ||= root.BilliardsCuePlayStatus?.chatDrawer(text=>room?.chat(text));
   if(chat){
@@ -131,7 +131,10 @@ async function action(data){
  const to=view?.state?.leader;
  if(!room||!to||!await room.gameSend(to,data))throw Error('The group host is reconnecting.');
 }
-function reconnect(){room?.reconnect();hello();}
+function reconnect(){
+ room?.resync();hello();
+ if(room&&view?.state?.leader&&!view.leader)void room.gameSend(view.state.leader,{kind:'refresh'}).catch(()=>{});
+}
 addEventListener('pagehide',e=>{if(!e.persisted){clearInterval(timer);room?.close();}});
 addEventListener('pageshow',e=>{if(e.persisted)reconnect();});
 addEventListener('online',reconnect);

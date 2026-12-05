@@ -83,7 +83,7 @@ addEventListener('pagehide',e=>{root.BilliardsCuePlayStatus?.setPlay(null);if(!e
 addEventListener('pageshow',e=>{if(e.persisted&&token&&!ended)peer?.reconnect?.();else if(e.persisted&&invitation)location.reload();});
 const group=root.BilliardsCueGroup;
 if(group?.active()){
- const retry=bt('Reconnect',()=>{say('Reconnecting to your group…');group.reconnect();});
+ const retry=bt('Refresh',()=>group.reconnect());
  status.after(retry,bt('Cue Play group',()=>group.openPanel()));join.hidden=true;
  say('Reconnecting to your group…');
  group.mountGuest({status:say,message(m){

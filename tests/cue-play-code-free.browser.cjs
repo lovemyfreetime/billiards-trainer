@@ -2,7 +2,7 @@
 const {test}=require('node:test'),{chromium}=require('playwright');
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const mimes={'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.wasm':'application/wasm'};
+const mimes={'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.wasm':'application/wasm'};
 const sessionKey='billiardsTogetherState-v2';
 const button=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).first();
 const current=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),sessionKey);
@@ -41,17 +41,26 @@ async function device(browser,direct,viewport,errors,virtual){
  await p.addInitScript(({direct})=>{
   if(!direct)window.RTCPeerConnection=undefined;
   window.BILLIARDS_TOGETHER_CONFIG={iceServers:[]};
+  const channels=new Set();
+  let offline=sessionStorage.getItem('cue-test-offline')==='1';
+  window.setCueTestOffline=value=>{
+   offline=value;sessionStorage.setItem('cue-test-offline',value?'1':'0');
+   if(value)for(const shutdown of channels)shutdown();
+  };
   window.BILLIARDS_TOGETHER_LOCAL_PROVIDER=(name,params)=>{
    const path='/test/'+name+'/'+params.room;let source,ready=false;
+   const shutdown=()=>{source?.close();ready=false;params.status(false);};
+   channels.add(shutdown);
    const start=()=>{
-    source?.close();source=new EventSource(path);
+    source?.close();if(offline){shutdown();return;}
+    source=new EventSource(path);
     source.addEventListener('ready',()=>{ready=true;params.status(true);});
     source.onmessage=e=>params.receive(e.data);
     source.onerror=()=>{ready=false;params.status(false);};
    };
    return {start,restart:start,ready:()=>ready,
     async send(value){if(!ready||!(await fetch(path,{method:'POST',body:value})).ok)throw Error('Test path unavailable');},
-    close(){source?.close();ready=false;}};
+    close(){channels.delete(shutdown);source?.close();ready=false;}};
   };
   let match,ui;
   Object.defineProperty(window,'BilliardsTogetherMatch',{configurable:true,get:()=>match,set(value){
@@ -131,6 +140,65 @@ function clothText(page){
   return labels;
  });
 }
+async function leagueOverlay(page,filename){
+ const details=await page.waitForFunction(file=>{
+  const c=document.createElement('canvas');c.width=600;c.height=300;
+  const ctx=c.getContext('2d'),labels=[];
+  let art,edge,badge;
+  const paint=ctx.drawImage,text=ctx.fillText;
+  ctx.drawImage=function(image,x,y,w,h){art=new URL(image.src).pathname.split('/').at(-1);edge=this.getTransform().e+w;paint.call(this,image,x,y,w,h);};
+  ctx.fillText=function(label,x,y){labels.push(label);badge={x:this.getTransform().e+x,color:this.fillStyle};text.call(this,label,x,y);};
+  BilliardsLeagueCloth.paint(ctx,p=>p,600,300);
+  if(art!==file)return false;
+  const data=ctx.getImageData(0,0,600,300).data;let minX=600,minY=300,maxX=0,maxY=0;
+  for(let y=0;y<300;y++)for(let x=0;x<600;x++)if(data[(y*600+x)*4+3]>50){
+   minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+  }
+  return {labels,badge,edge,center:[(minX+maxX)/2,(minY+maxY)/2]};
+ },filename);
+ const visible=await details.jsonValue();
+ assert.deepEqual(visible.labels,['Rules']);
+ assert.equal(visible.badge.color,'#ffffff');
+ assert(visible.badge.x>visible.edge+10,'the white badge stays to the right of the original artwork');
+ assert(Math.abs(visible.center[0]-300)<5&&Math.abs(visible.center[1]-150)<3,'the mark and badge are centered on the felt');
+}
+function watchPaths(page){
+ return page.evaluate(()=>{
+  const ctx=document.getElementById('canvas').getContext('2d'),styles=new Set(['#ffffff','#ffd86b']);
+  const {beginPath,moveTo,lineTo,stroke}=ctx;let points=[];
+  window.cueTestPaths={};
+  ctx.beginPath=function(){points=[];return beginPath.call(this);};
+  ctx.moveTo=function(x,y){points.push([x,y]);return moveTo.call(this,x,y);};
+  ctx.lineTo=function(x,y){points.push([x,y]);return lineTo.call(this,x,y);};
+  ctx.stroke=function(){
+   if(styles.has(this.strokeStyle)&&points.length>3&&Math.abs(this.lineWidth-2.2)<.01){
+    let distance=0;for(let i=1;i<points.length;i++)distance+=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
+    if(distance>2)window.cueTestPaths[this.strokeStyle]=points;
+   }
+   return stroke.call(this);
+  };
+ });
+}
+async function changeAim(shooter,watcher,setup,previous=null){
+ await watcher.evaluate(()=>{window.cueTestPaths={};});
+ await shooter.evaluate(({aim,speed,follow,spin,elevation})=>{
+  const info={aimShot:1,aimTap:true,pointerId:77};
+  billiards3DTableInput('pointerdown',aim,info);billiards3DTableInput('pointerup',aim,info);
+  for(const [id,value] of Object.entries({speed,follow,sideSpin:spin,cueElevation:elevation})){
+   if(value===undefined)continue;
+   const input=document.getElementById(id);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+ },setup);
+ await watcher.waitForFunction(({aim,speed,follow,spin})=>{
+  const s=billiardsTourBridge.snapshot(),dir=cueTable.stroke(),cue=cueTable.checkpoint()?.layout.balls.find(b=>b.id===0);
+  return !!cue&&BilliardsTogetherUI.watchingAim()&&Math.abs(dir.angle-Math.atan2(aim.y-cue.y,aim.x-cue.x))<.001&&
+   Math.abs(s.speed-speed)<.001&&s.followPercent===Math.round(follow*100)&&s.sidePercent===Math.round(spin*100);
+ },setup,{timeout:7000});
+ const paths=await watcher.evaluate(()=>window.cueTestPaths);
+ assert(paths['#ffffff']?.length>3&&paths['#ffd86b']?.length>3,'both moving traces were actually painted before the shot');
+ if(previous)for(const color of Object.keys(paths))assert.notDeepEqual(paths[color],previous[color],'the preview changed for '+color);
+ return paths;
+}
 
 test('Cue Play matches without codes, uses direct or relayed traffic, and closes with the table saved',{timeout:130_000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[],virtual=new Map();
@@ -167,7 +235,7 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
    if(direct){
     try{await Promise.all([host,guest].map(p=>p.waitForFunction(()=>window.cueNetwork?.direct?.length===1,null,{timeout:18000})));}
     catch(error){console.log('Peer path diagnostic',await Promise.all([host,guest].map(p=>p.evaluate(()=>({path:window.cueNetwork,trace:window.cueTrace})))));throw error;}
-    assert.deepEqual(await Promise.all([host,guest].map(clothText)),[['9-BALL','MATCH RULES'],['9-BALL','MATCH RULES']]);
+    assert.deepEqual(await Promise.all([host,guest].map(clothText)),[['9-ball','Rules'],['9-ball','Rules']]);
     await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
     await host.setViewportSize({width:2048,height:1280});
     await host.locator(hud).getByText('Your shot',{exact:true}).waitFor();
@@ -188,12 +256,12 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
     await host.waitForFunction(()=>document.body.classList.contains('table-3d'));
     await host.locator(hud).getByText('Your shot',{exact:true}).waitFor();
     await inlineHeader(host,false);
-    assert.deepEqual(await clothText(host),['9-BALL','MATCH RULES']);
+    assert.deepEqual(await clothText(host),['9-ball','Rules']);
     await host.locator(hud).getByRole('button',{name:'Chat',exact:true}).click();
     await inlineHeader(host,true);
     await host.locator(hud).getByRole('log',{name:'Group messages'}).getByText('Nice shot',{exact:true}).waitFor();
     await host.keyboard.press('Escape');
-    console.log('PASS: docked chat and previews in 2D/3D and narrow landscape, with 9-ball rules on both players’ cloth.');
+    console.log('PASS: docked chat in 2D/3D and narrow landscape, with 9-ball rules on both players’ cloth.');
    }
    else{
     assert.deepEqual(await clothText(host),[],'no rules decal on Open Table');
@@ -228,5 +296,101 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
   await dock.getByRole('button',{name:'Join a Match',exact:true}).click();
   await play.locator('#trainerCuePlay').getByRole('heading',{name:'Join a Match',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
+ }finally{await browser?.close();lab.close();}
+});
+
+test('every player can refresh and a stale returning host catches up from a guest',{timeout:115_000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];
+ let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+  const [host,guest]=await Promise.all([device(browser,false,{width:1230,height:750},errors),device(browser,false,{width:844,height:390},errors)]);
+  await Promise.all([host,guest].map(p=>p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'})));
+  await host.waitForFunction(()=>window.cueTable?.checkpoint());
+  await host.evaluate(()=>{
+   const t=cueTable.checkpoint(),l=t.layout;
+   l.tableType='pool';l.tableL=2.54;l.tableW=1.27;l.ballR=.028575;l.allowMissingCueBall=false;
+   l.balls=[{id:0,n:'CB',x:.63,y:.55,active:true},{id:1,n:'1',x:1.28,y:.57,active:true}];l.freeAim={x:1.72,y:.63};
+   Object.assign(t.state,{speed:1.25,follow:0,sideSpin:0});cueTable.restore(t);
+  });
+  const h=await show(host),g=await show(guest);
+  await h.getByRole('textbox',{name:'Player Name',exact:true}).fill('Recovering Host');
+  await g.getByRole('textbox',{name:'Player Name',exact:true}).fill('Ready Guest');
+  await button(host,'Host a Match').click();
+  const formats=h.locator('select').first();
+  assert.match(await formats.textContent(),/APA 8-ball.*BCA Pool League.*USAPL.*Ultimate Pool/s);
+  for(const [queue,filename] of [['apa8','apa.png'],['apa9','apa.png'],['usapl','usapl.png'],['ultimate','ultimate.webp'],['bcapl','bcapl.png']]){
+   await formats.selectOption(queue);await leagueOverlay(host,'cue-play-'+filename);
+  }
+  for(const p of [host,guest])assert.equal(await p.locator('.cue-league-cloth-controls').count(),0);
+  await button(guest,'Join a Match').click();
+  await g.locator('select').first().selectOption('bcapl');
+  await leagueOverlay(guest,'cue-play-bcapl.png');
+  await g.getByRole('button',{name:'Join Recovering Host',exact:true}).click();
+  await Promise.all([host,guest].map(p=>phase(p,'playing')));
+  await Promise.all([host,guest].map(p=>leagueOverlay(p,'cue-play-bcapl.png')));
+  assert.equal((await current(host)).confirmed.seats.length,2);
+  const previous=await current(host);
+  await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
+
+  const hBar=host.locator('.cue-play-session'),gBar=guest.locator('.cue-play-session');
+  await hBar.locator('.cue-play-session-header').getByText('Your shot',{exact:true}).waitFor();
+  await Promise.all([hBar,gBar].map(b=>b.getByRole('button',{name:'Refresh',exact:true}).waitFor()));
+  await hBar.getByRole('button',{name:'Chat',exact:true}).click();
+  await hBar.locator(':scope > .cue-play-chat-inline').getByRole('textbox',{name:'Group message'}).waitFor();
+  await host.waitForFunction(()=>{
+   const box=document.querySelector('.cue-play-session'),form=box?.querySelector('.cue-play-chat-inline form'),stage=document.getElementById('stageWrap');
+   return form&&stage&&form.getBoundingClientRect().bottom<=box.getBoundingClientRect().bottom+.5&&
+     box.getBoundingClientRect().bottom<=stage.getBoundingClientRect().top+.5;
+  });
+  await hBar.getByRole('button',{name:'Chat',exact:true}).click();
+
+  // Draw the shooter's cue-ball and object-ball predictions on the other
+  // screen. The confirmed table and turn must not change as they aim.
+  await watchPaths(guest);
+  const beforeAim=await guest.evaluate(()=>cueMatch.state().seq);
+  const first=await changeAim(host,guest,{aim:{x:1.28,y:.565},speed:1.65,follow:-.24,spin:.20,elevation:0});
+  await guest.locator('#table3DToggle').click();
+  await guest.waitForFunction(()=>document.body.classList.contains('table-3d'));
+  await changeAim(host,guest,{aim:{x:1.28,y:.582},speed:2.31,follow:.34,spin:-.18},first);
+  assert.equal(await guest.evaluate(()=>cueMatch.state().seq),beforeAim);
+  assert.equal(await guest.evaluate(()=>cueMatch.aim(cueTable.stroke())),false,'the waiting seat cannot send aim');
+  assert.deepEqual((await current(guest)).confirmed,previous.confirmed);
+  console.log('PASS: live aim, power and both spin axes with changed cue and object paths before the shot, including 3D.');
+
+  await host.waitForFunction(()=>window.cueMatch?.canShoot());
+  await host.locator('#animate').evaluate(el=>{if(el.disabled)throw Error('Shoot is disabled');el.click();});
+  await Promise.all([host,guest].map(p=>p.waitForFunction(()=>window.cueMatch.state()?.lastShot,null,{timeout:38000})));
+  const settled=(await current(guest)).confirmed;
+  const committed=await guest.evaluate(()=>cueMatch.state().seq);
+  assert.deepEqual((await current(host)).confirmed,settled);
+  assert.equal(Object.values(settled.stats)[0].shots,1);
+  const board=guest.getByRole('region',{name:'Cue Play scoreboard'});
+  await board.waitFor();
+  assert.match(await board.innerText(),/Recovering Host.*?1 shot\b/s);
+  assert.match(await board.innerText(),/BCA Pool League.*Practice points/s);
+
+  // Model a host losing the connection and restarting with only the earlier
+  // verified journal. The guest must keep its settled state and repair the host.
+  await host.evaluate(([k,value])=>{window.setCueTestOffline(true);localStorage.setItem(k,JSON.stringify(value));},[sessionKey,previous]);
+  await gBar.getByText('Reconnecting…',{exact:true}).waitFor({timeout:20000});
+  assert.match(await board.innerText(),/Reconnecting/);
+  await gBar.getByRole('button',{name:'Refresh',exact:true}).click();
+  assert.equal(await guest.evaluate(()=>cueMatch.state().seq),committed,'personal refresh must not add a shared table edit');
+  assert.deepEqual((await current(guest)).confirmed,settled);
+  await host.evaluate(()=>window.setCueTestOffline(false));
+  await host.reload({waitUntil:'domcontentloaded'});
+  await host.waitForFunction(seq=>window.cueMatch?.state()?.seq===seq&&window.cueMatch.quorum(),committed,{timeout:23000});
+  assert.deepEqual((await current(host)).confirmed,settled,'guest replayed the confirmed results into the returning host');
+  await guest.waitForFunction(()=>window.cueMatch.quorum());
+
+  // A guest that comes back without touching the UI also gets reconnected.
+  await guest.evaluate(()=>window.setCueTestOffline(true));
+  await hBar.getByText('Reconnecting…',{exact:true}).waitFor({timeout:20000});
+  await guest.evaluate(()=>window.setCueTestOffline(false));
+  await Promise.all([host,guest].map(p=>p.waitForFunction(()=>window.cueMatch.quorum(),null,{timeout:20000})));
+  assert.deepEqual((await current(host)).confirmed,(await current(guest)).confirmed);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: per-player refresh, inline chat clear of the table, league overlay, scoreboard stats, stale host catch-up and automatic guest recovery.');
  }finally{await browser?.close();lab.close();}
 });

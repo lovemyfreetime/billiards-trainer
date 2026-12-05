@@ -146,16 +146,21 @@ body[data-cue-apa-ruling] #animate{background:#4b3823!important;color:#ffe2b0!im
 .cue-play-chat input{min-width:0;flex:1;padding:6px;color:#fff;background:#0c1c24;border:1px solid #799cac;border-radius:5px}
 .cue-play-chat button{color:#fff;background:#214d46;border:1px solid #89c9b6;border-radius:5px}
 .cue-play-chat p{margin:4px 0 0}
-.cue-play-session>.cue-play-chat-preview{padding:3px 5px;box-shadow:none}
-.cue-play-session>.cue-play-chat{padding:1px 0 0;background:transparent;border:0;box-shadow:none;font-size:12px}
+.cue-play-session>.cue-play-chat,.cue-play-session>.cue-play-chat-preview{width:100%;box-shadow:none}
+.cue-play-session>.cue-play-chat-preview{padding:3px 5px}
+.cue-play-session>.cue-play-chat{max-height:none;padding:1px 0 0;background:transparent;border:0;font-size:12px}
 .cue-play-session>.cue-play-chat :is(ol,p):empty{display:none}
 .cue-play-session>.cue-play-chat ol{margin:2px 0 0;max-height:min(54px,13dvh);overscroll-behavior:contain}
 .cue-play-session>.cue-play-chat li{display:flex;align-items:baseline;gap:5px;padding:2px 1px}
 .cue-play-session>.cue-play-chat li strong{flex:none;max-width:36%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cue-play-session>.cue-play-chat li span{min-width:0}
-.cue-play-session>.cue-play-chat :is(input,button){font:inherit}
+.cue-play-session>.cue-play-chat :is(input,button){font:inherit;padding:4px 5px}
 .cue-play-session-control[hidden]{display:none!important}
-.cue-play-status-refresh{font-size:17px;padding:2px 5px}
+.cue-play-status-refresh{padding:2px 5px}
+.cue-play-session-next[hidden]{display:none}
+.cue-apa-tv-board[data-many] .cue-apa-tv-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cue-apa-tv-board[data-many] .cue-apa-tv-center{grid-column:1/-1;grid-row:auto;order:1;display:block;max-width:none}
+.cue-apa-tv-board[data-many] .cue-apa-tv-vs{display:none}
 .cue-play-chat.cue-play-chat-in-panel{position:static;width:100%;margin-top:6px}
 
 .cue-lobby-roster:empty,.cue-lobby-actions:empty{display:none}
@@ -228,8 +233,3 @@ body[data-cue-apa-ruling] #animate{background:#4b3823!important;color:#ffe2b0!im
 .cue-play-choice-actions button{min-width:0;min-height:34px;white-space:normal}
 .cue-play-choices [hidden],#trainerCuePlay [data-live-note]:empty,#trainerCuePlay [role=status]:empty{display:none}
 .cue-play-dock .live-session-body:has(>.cue-play-choices)>:not(.cue-play-choices){display:none}
-.cue-league-cloth-controls{margin-top:8px;border-top:1px solid #547684}
-.cue-league-cloth-controls label{display:grid;gap:3px;margin:7px 0}
-.cue-league-cloth-controls label:has(input[type=checkbox]){display:flex;align-items:center;justify-content:space-between}
-.cue-league-cloth-controls :is(input,select){max-width:100%}
-.cue-league-cloth-controls p{margin:5px 0}

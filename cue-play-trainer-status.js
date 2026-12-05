@@ -19,13 +19,22 @@ function decisionState(s,id){
  return {kind:'decide',mine,title:'Ruling on '+subject,turn:mine?'Your ruling to review':'Waiting for '+theirs+' to review the ruling',
   detail:sourceName+' proposed a '+subject+extra+'. '+(mine?'Accept or decline below.':theirs+' must respond before play resumes.')};
 }
-function scoreState(s,reconnecting=false){
- const a=s?.apa;
- if(!a||s.seats?.length!==2)return null;
- const units=a.game==='eight'?'games':'points',live=s.phase==='playing'&&!reconnecting&&!a.ruling&&!a.clock&&['break','play'].includes(a.stage);
- return {units,rack:a.rack,innings:a.innings,dead:a.game==='nine'?a.dead:null,winner:a.stage==='done'?a.winner:null,
-  players:s.seats.map((seat,i)=>({name:tidy(seat.name,'Player '+(i+1)),level:a.levels[i],score:s.score[i],target:a.targets[i],
-   defense:a.defenses[i],group:a.groups[i],active:live&&seat.id===s.turn,matchPoints:a.matchPoints?.[i]??null}))};
+const practiceLeagues=Object.freeze({bcapl:'BCA Pool League',usapl:'USAPL',ultimate:'Ultimate Pool'});
+function leagueState(s){
+ const apa=s?.apa?.game||(s?.lobbyQueue==='apa8'?'eight':s?.lobbyQueue==='apa9'?'nine':null);
+ if(apa)return {id:'apa',title:apa==='eight'?'APA 8-ball':'APA 9-ball',practice:false};
+ if(Object.hasOwn(practiceLeagues,s?.lobbyQueue))return {id:s.lobbyQueue,title:practiceLeagues[s.lobbyQueue],practice:true};
+ return null;
+}
+function scoreState(s,reconnecting=false,onlineSeats){
+ if(s?.mode!=='match'||!Array.isArray(s.seats)||s.seats.length<2||!Array.isArray(s.score))return null;
+ const a=s.apa,league=leagueState(s),online=seat=>!onlineSeats||onlineSeats.includes(seat.id);
+ const live=s.phase==='playing'&&!reconnecting&&(!a||!a.ruling&&!a.clock&&['break','play'].includes(a.stage));
+ const shared=(seat,i)=>({name:tidy(seat.name,'Player '+(i+1)),score:s.score[i]||0,online:online(seat),active:live&&seat.id===s.turn&&online(seat)});
+ if(!a)return {kind:'practice',title:league?.title||'Match',units:'points',winner:null,
+  players:s.seats.map((seat,i)=>({...shared(seat,i),stats:s.stats?.[seat.id]||{shots:0,potted:0,fouls:0}}))};
+ return {kind:'apa',title:league.title,units:a.game==='eight'?'games':'points',rack:a.rack,innings:a.innings,dead:a.game==='nine'?a.dead:null,winner:a.stage==='done'?a.winner:null,
+  players:s.seats.map((seat,i)=>({...shared(seat,i),level:a.levels[i],target:a.targets[i],defense:a.defenses[i],group:a.groups[i],matchPoints:a.matchPoints?.[i]??null}))};
 }
 function trainerState(data){
  const s=data?.state;
@@ -33,10 +42,10 @@ function trainerState(data){
  const player=s.seats.find(p=>p.id===s.turn),self=player?.id===data.id;
  const waiting=s.phase==='waiting',reconnecting=!waiting&&(!data.quorum||data.hostOnline===false);
  const tone=reconnecting?'lost':waiting||s.phase!=='playing'?'waiting':self?'mine':'other';
- const scoreboard=scoreState(s,reconnecting);
+ const scoreboard=scoreState(s,reconnecting,data.onlineSeats);
  const ready=s.lobbyQueue&&s.phase==='waiting';
- if(ready)return {kind:s.mode,title:s.mode==='lesson'?'Learning Lobby':'Cue Play',turn:'Connecting the other player…',room:data.room,tone:'waiting',control:{label:'Open connection',open:true}};
- const extras={scoreboard,tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:!s.apa&&s.roomUx===1&&data.canEdit,chat:s.roomUx===1?data.chat||[]:null};
+ if(ready)return {kind:s.mode,title:s.mode==='lesson'?'Learning Lobby':'Cue Play',turn:'Connecting the other player…',room:data.room,tone:'waiting',refresh:true,control:{label:'Open match',open:true}};
+ const extras={scoreboard,tone,turnKey:[s.phase,s.turn,s.lastShot||'',!!data.shot].join(':'),moving:!!data.shot,room:data.room,refresh:true,chatReady:!reconnecting,chat:s.roomUx===1?data.chat||[]:null};
  if(s.apa&&!waiting&&!reconnecting){
   const decision=decisionState(s,data.id),title=s.apa.game==='eight'?'APA 8-ball':'APA 9-ball';
   if(decision)return {...extras,tone:'decision',kind:'match',title,turn:decision.turn,decision:true,control:{label:decision.mine?'Make ruling':'View ruling',decision:true}};
@@ -50,7 +59,7 @@ function trainerState(data){
    ?{target:s.turn===s.chair?other.id:s.chair,label:s.turn===s.chair?'Pass Control':'Take Control',disabled:!!data.shot}:null;
   return {...extras,kind:'lesson',title:'Lesson · '+(coach?'Instructor':'Student'),turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'You have control':tidy(player?.name,'Instructor')+' has control',control};
  }
- return {...extras,kind:'match',title:'Match',turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'Your shot':tidy(player?.name,'Player')+' to shoot',control:reconnecting?{label:'Reconnect',retry:true}:null};
+ return {...extras,kind:'match',title:leagueState(s)?.title||'Match',turn:waiting?'Getting ready':reconnecting?'Reconnecting…':s.phase==='paused'?'Paused':self?'Your shot':tidy(player?.name,'Player')+' to shoot',control:reconnecting?{label:'Reconnect',retry:true}:null};
 }
 function playState(x){
  if(!x?.name||x.result)return null;
@@ -120,28 +129,40 @@ function mountScoreboard(d){
   card.dataset.side=i===0?'home':'away';who.append(name,rank);card.append(who,score,support,target);
   return {card,name,rank,score,target,support};
  };
- const slots=[makePlayer(0),makePlayer(1)],versus=make('span','cue-apa-tv-vs','VS');versus.setAttribute('aria-hidden','true');
- center.append(versus,meta);cards.append(slots[0].card,center,slots[1].card);board.append(cards,announcer);
+ let slots=[];
+ const versus=make('span','cue-apa-tv-vs','VS');versus.setAttribute('aria-hidden','true');
+ center.append(versus,meta);board.append(cards,announcer);
  let key='';
  return {board,paint(value){
   board.hidden=!value;const next=value?JSON.stringify(value):'';
   if(next===key)return;key=next;
   if(!value){announcer.textContent='';return;}
+  const apa=value.kind==='apa';
+  board.setAttribute('aria-label',apa?'APA match scoreboard':'Cue Play scoreboard');
+  if(slots.length!==value.players.length){
+   slots=value.players.map((_,i)=>makePlayer(i));
+   cards.replaceChildren(slots[0].card,center,...slots.slice(1).map(p=>p.card));
+  }
+  board.toggleAttribute('data-many',slots.length>2);
   const descriptions=value.players.map((p,i)=>{
    const slot=slots[i],won=value.winner===i,group=p.group?p.group[0].toUpperCase()+p.group.slice(1):'';
    slot.card.toggleAttribute('data-active',p.active);slot.card.toggleAttribute('data-winner',won);
    slot.name.textContent=p.name;slot.name.title=p.name;
-   slot.rank.textContent='SL '+p.level;
-   slot.rank.title='APA skill level '+p.level;
+   slot.rank.hidden=!apa;slot.target.hidden=!apa;
+   slot.rank.textContent=apa?'SL '+p.level:'';
+   slot.rank.title=apa?'APA skill level '+p.level:'';
    slot.score.textContent=String(p.score);
-   slot.target.textContent='Race to '+p.target;
-   slot.target.title='Race to '+p.target+' '+value.units;
-   const info=[won?'Winner':p.active?'At table':'',group,p.defense+' DS',p.matchPoints===null?'':p.matchPoints+' MP'].filter(Boolean);
-   slot.support.textContent=info.join(' · ');
-   slot.support.title=p.defense+' defensive shots'+(p.matchPoints===null?'':', '+p.matchPoints+' league match points');
-   return p.name+', skill level '+p.level+', '+p.score+' '+value.units+', race to '+p.target+(p.active?', at the table':'')+(won?', winner':'')+'.';
+   slot.target.textContent=apa?'Race to '+p.target:'';
+   slot.target.title=apa?'Race to '+p.target+' '+value.units:'';
+   const status=!p.online?'Reconnecting':won?'Winner':p.active?'At table':'';
+   const count=(n,unit)=>n+' '+unit+(n===1?'':'s');
+   const detail=apa?[group,p.defense+' DS',p.matchPoints===null?'':p.matchPoints+' MP']:
+    [count(p.stats.shots,'shot'),p.stats.potted+' potted',count(p.stats.fouls,'foul')];
+   slot.support.textContent=[status,...detail].filter(Boolean).join(' · ');
+   slot.support.title=apa?[status,p.defense+' defensive shots',p.matchPoints===null?'':p.matchPoints+' league match points'].filter(Boolean).join(', '):slot.support.textContent;
+   return [p.name,p.score+' '+value.units,apa?'skill level '+p.level+', race to '+p.target:'',status,...(!apa?detail:[])].filter(Boolean).join(', ')+'.';
   });
-  meta.textContent=['Rack '+value.rack,value.innings+' innings',value.units==='games'?'8-ball · games':'9-ball · points',value.dead===null?'':value.dead+' dead'].filter(Boolean).join(' · ');
+  meta.textContent=(apa?[value.title,'Rack '+value.rack,value.innings+' innings',value.dead===null?'':value.dead+' dead']:[value.title,'Practice points']).filter(Boolean).join(' · ');
   announcer.textContent=descriptions.join(' ');
  }};
 }
@@ -152,10 +173,11 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat,{inline:true});
  const preview=el('button','cue-play-chat-preview'),previewName=el('strong','cue-play-chat-preview-who'),previewText=el('span','cue-play-chat-preview-text');
  preview.type='button';preview.hidden=true;preview.append(previewName,previewText);
+ chatUI.container.classList.add('cue-play-chat-inline');
  const scoreboard=mountScoreboard(d);
  const refreshButton=el('button','cue-play-session-control cue-play-status-refresh');
- refreshButton.hidden=true;refreshButton.type='button';refreshButton.textContent='↻';
- refreshButton.setAttribute('aria-label','Refresh shared table');refreshButton.title='Refresh shared table';refreshButton.onclick=()=>refresh?.();
+ refreshButton.hidden=true;refreshButton.type='button';refreshButton.textContent='Refresh';
+ refreshButton.setAttribute('aria-label','Refresh');refreshButton.title='Reconnect and refresh your table';refreshButton.onclick=()=>refresh?.();
  chatUI.container.id='cue-play-full-chat';preview.setAttribute('aria-controls',chatUI.container.id);
  chatButton.type='button';chatButton.setAttribute('aria-controls',chatUI.container.id);chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
@@ -234,7 +256,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
   box.toggleAttribute('data-idle',!projected.moving&&['mine','other'].includes(projected.tone)&&Date.now()-idleFrom>=12000);
   refreshButton.hidden=!projected.refresh;chatButton.hidden=!projected.chat;
   if(projected.chat){
-   chatUI.paint(projected.room,projected.chat,projected.tone!=='lost');
+   chatUI.paint(projected.room,projected.chat,projected.chatReady);
    const unread=chatUI.unread();chatButton.textContent=unread?'Chat ('+unread+')':'Chat';
    chatButton.setAttribute('aria-expanded',String(!chatUI.container.hidden));
   }else chatUI.paint(null,[],false);
@@ -252,7 +274,8 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
   if(details.textContent!==projected.turn)details.textContent=details.title=projected.turn||'';
   details.hidden=!projected.turn;
   box.dataset.kind=projected.kind;box.dataset.view=lens;
-  const action=projected.control;
+  const action=projected.control?.retry&&projected.refresh?null:projected.control;
+  context.hidden=!chatUI.container.hidden;next.hidden=context.hidden&&!action;
   control.hidden=!action;
   if(action){control.textContent=action.label;control.disabled=!!action.disabled;if(action.aria)control.setAttribute('aria-label',action.aria);else control.removeAttribute('aria-label');}
   soon();
@@ -277,5 +300,5 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  root.addEventListener('pagehide',()=>{root.clearInterval(clock);observer.disconnect();sizeObserver?.disconnect();markObserver?.disconnect();root.removeEventListener('storage',storage);root.removeEventListener('resize',soon);},{once:true});
  update();
 }
-return {trainerState,scoreState,decisionState,matchHost,playState,chatDrawer,mount,setPlay,setTrainer,setLobby,readPlay};
+return {trainerState,scoreState,leagueState,decisionState,matchHost,playState,chatDrawer,mount,setPlay,setTrainer,setLobby,readPlay};
 });

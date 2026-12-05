@@ -3,8 +3,10 @@ const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsT
 let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,layoutKey='',aimKey='',page='home',previewing=false,roomGeneration=0,playOnConnect=false;
 const leagueCloth=root.BilliardsLeagueCloth;
 let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0,renderedLagFaces=null;
+let pendingAim,drawnAim,aimFrame=0,aimSentAt=0;
 const Apa=root.BilliardsApa;
-const lobbyLabels={open:'Open Table',eight:'8-ball',nine:'9-ball',apa8:'APA 8-ball',apa9:'APA 9-ball',learning:'Lessons'};
+const lobbyLabels={open:'Open Table',eight:'8-ball',nine:'9-ball',apa8:'APA 8-ball',apa9:'APA 9-ball',bcapl:'BCA Pool League',usapl:'USAPL',ultimate:'Ultimate Pool',learning:'Lessons'};
+const setRules=(queue,state={lobbyQueue:queue})=>leagueCloth?.setMatch(S?.leagueState(state)?.id||queue||null);
 const PROFILE='cue-play-player-name-v1';
 const playerName=()=>C.cleanName(C.load('localStorage',PROFILE),'');
 function saveName(value){C.store('localStorage',PROFILE,C.cleanName(value,''));}
@@ -59,8 +61,28 @@ const layoutID=cp=>JSON.stringify([cp?.layout?.balls,cp?.layout?.annotations,cp?
 function table(cp,{preview=false}={}){
  if(!cp||previewing&&!preview)return;
  if(replaying||bridge.frame().moving){deferred=cp;return;}
+ drawnAim=null;
  renderedLagFaces=Apa?.lagFaces(active?.state()||view?.state)||null;
  layoutKey=layoutID(cp);bridge.restore(cp);
+}
+function watchingAim(){
+ const s=view?.state;
+ return !!drawnAim&&!replaying&&!previewing&&!view?.shot&&view?.quorum&&view.hostOnline&&s?.phase==='playing'&&s.seq===drawnAim.seq&&s.turn===drawnAim.player;
+}
+function showAim(stroke,{seq,player}){
+ if(previewing||replaying||deferred)return;
+ pendingAim={stroke,seq,player,key:JSON.stringify(stroke)};
+ if(aimFrame)return;
+ aimFrame=root.requestAnimationFrame(()=>{
+  aimFrame=0;
+  const sample=pendingAim,s=active?.state();
+  pendingAim=null;
+  if(!sample||previewing||replaying||!view?.mine||view.shot||!view.quorum||!view.hostOnline||s?.phase!=='playing'||
+    s.seq!==sample.seq||s.turn!==sample.player||s.turn===active.id)return;
+  if(drawnAim?.seq===sample.seq&&drawnAim.key===sample.key)return;
+  drawnAim=sample;
+  if(!bridge.aim(sample.stroke))drawnAim=null;
+ });
 }
 function room(){
  page='room';delete dialog.body.dataset.livePaint;
@@ -82,6 +104,7 @@ const pickBreaker=()=>focusRoomChoice('.cue-apa-first-breaker');
 const openRuling=()=>focusRoomChoice('.cue-apa-ruling');
 function stopLobby(){
  loadGeneration++;clearTimeout(lobbyLaunchTimeout);lobby?.close();lobby=null;S?.setLobby(null);
+ if(!active&&!preparing)setRules(null);
 }
 function populateLevels(select,game,value){
  select.replaceChildren();
@@ -109,8 +132,11 @@ async function showLobby(intent,name,{queue='open',fromPlay=false}={}){
  const rows=U.node('div','','cue-lobby-roster'),buttons=U.node('div','','cue-lobby-actions');
  const game=Apa?.queues[queue],skill=type=>Number(C.load('localStorage','cue-apa-level-'+type)||3);
  levelLabel.hidden=!hosting||!game;if(hosting&&game)populateLevels(levelField,game,skill(game));
- body.replaceChildren(U.node('h3',title),label,levelLabel,notice,rows,buttons);
+ const formatNote=hosting&&['bcapl','usapl','ultimate'].includes(queue)?U.node('p','Practice scoring'):null;
+ body.replaceChildren(U.node('h3',title),label,levelLabel,...(formatNote?[formatNote]:[]),notice,rows,buttons);
  let latest,selecting=null,key='';
+ const showRules=()=>setRules(hosting?queue:latest?.pending?.queue||selecting?.queue||pick.value);
+ showRules();
  const current=()=>version===loadGeneration&&page==='lobby';
  function draw(data){
   if(!current())return;
@@ -118,6 +144,7 @@ async function showLobby(intent,name,{queue='open',fromPlay=false}={}){
   const visible=data.matches.filter(p=>pick.value==='all'||p.queue===pick.value);
   if(selecting&&!visible.some(p=>p.id===selecting.id))selecting=null;
   const pending=data.pending;
+  showRules();
   const nextKey=JSON.stringify([data.online,data.expired,data.note,pending?.id,pending?.starting,visible.map(p=>[p.id,p.name,p.queue,p.ticket]),selecting?.id]);
   if(nextKey===key)return;key=nextKey;
   const line=data.note||(data.expired?'':pending?'Joining '+pending.name+'…':!data.online?'Opening Cue Play…':hosting?'Waiting for a player…':visible.length?'':'No matches available yet.');
@@ -151,7 +178,7 @@ async function showLobby(intent,name,{queue='open',fromPlay=false}={}){
  }
  pick.onchange=()=>{
   if(hosting)void showLobby(intent,name,{queue:pick.value,fromPlay});
-  else{selecting=null;key='';if(latest)draw(latest);}
+  else{selecting=null;key='';showRules();if(latest)draw(latest);}
  };
  levelField.onchange=()=>{if(hosting&&game){C.store('localStorage','cue-apa-level-'+game,Number(levelField.value));void showLobby(intent,name,{queue,fromPlay});}};
  try{
@@ -193,6 +220,10 @@ function preview(value){
  previewing=value;
  if(!value)table(active.state().snapshot,{preview:true});
  if(view)paint(view);
+}
+function refreshMine(){
+ if(!active)return;
+ previewing=false;active.resync();
 }
 function refresh(){
  const cp=bridge.checkpoint();
@@ -329,9 +360,10 @@ function paint(data){
  if(faces!==renderedLagFaces&&!replaying&&!deferred&&!bridge.frame().moving){
   renderedLagFaces=faces;root.billiardsTourBridge?.redrawLessonAids();
  }
- const matchRules=data.mine&&s?.mode==='match'&&['playing','paused'].includes(s.phase)
-  ?s.apa?'apa':['eight','nine'].includes(s.lobbyQueue)?s.lobbyQueue:null:null;
- leagueCloth?.setMatch(matchRules,matchRules==='apa'?Apa.names[s.apa.game]:lobbyLabels[matchRules]);
+ if(data.mine&&s){
+  if(s.mode==='match'&&s.phase!=='ended')setRules(s.lobbyQueue,s);
+  else setRules(null);
+ }
  if(!s||!data.mine||!active||s.phase==='ended')return;
  retain(active.token,active.nearby);
  root.BilliardsCueGroup?.navigate(active,s);
@@ -365,7 +397,7 @@ function paint(data){
   if(modern&&!s.apa&&s.scene?.kind!=='play'){
    const can=active.canEdit()&&!previewing;
    const row=U.node('div','','cue-play-room-actions');
-   const share=U.button('Refresh for everyone',refresh),undo=U.button('Undo shared change',()=>historyAction('undo')),redo=U.button('Redo shared change',()=>historyAction('redo'));
+   const share=U.button('Share table changes',refresh),undo=U.button('Undo shared change',()=>historyAction('undo')),redo=U.button('Redo shared change',()=>historyAction('redo'));
    share.disabled=!can;undo.disabled=!can||!s.undo.length;redo.disabled=!can||!s.redo.length;
    row.append(share,undo,redo);items.push(row);
   }
@@ -394,7 +426,7 @@ function paint(data){
   try{await session.leave();}finally{if(active===session)resetRoom(solo);}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
- if(!data.quorum||!data.hostOnline)options.append(U.button('Reconnect',()=>reconnect(true)));
+ options.append(U.button('Refresh',refreshMine));
  if(data.leader){
   const end=U.button('End Match',()=>{end.disabled=true;void active.control({type:'end'}).then(ok=>{if(!ok)end.disabled=false;},()=>{end.disabled=false;});});
   end.disabled=!data.can||!!data.shot;options.append(end);
@@ -406,8 +438,9 @@ function paint(data){
 }
 function resetRoom(snapshot){
  roomGeneration++;clearTimeout(waitForInvite);forget();
+ drawnAim=pendingAim=null;aimKey='';aimSentAt=0;
  active=null;view=null;solo=null;preparing=busy=replaying=previewing=playOnConnect=false;deferred=null;renderedLagFaces=null;
- S?.setTrainer(null);leagueCloth?.setMatch(null);
+ S?.setTrainer(null);setRules(null);
  const undo=document.getElementById('undoShot'),redo=document.getElementById('redoShot');
  if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';
  if(snapshot)bridge.restore(snapshot);
@@ -418,6 +451,7 @@ async function open(args){
  if(args.host&&!args.snapshot){setStatus('Wait for the shot to finish before hosting.');return;}
  const generation=++roomGeneration,valid=()=>generation===roomGeneration;
  page='room';previewing=false;playOnConnect=!!args.playOnConnect;S?.setLobby(null);
+ setRules(args.lobby?.queue);
  if(dialog.back)dialog.back.hidden=false;
  preparing=true;dialog.actions.replaceChildren();solo=bridge.checkpoint();view=null;delete dialog.body.dataset.livePaint;
  const cancel=()=>{active?.close();resetRoom(solo);};
@@ -428,7 +462,7 @@ async function open(args){
   const session=await M.open({...args,guest:args.guest||playerName()||undefined,autoJoin:true,
    change:data=>{if(valid())paint(data);},status:value=>{if(valid())setStatus(value);},
    table(cp,options){if(valid())table(cp,options);},
-   aim:stroke=>{if(valid())bridge.aim(stroke);},
+   aim: (stroke,context)=>{if(valid())showAim(stroke,context);},
    animate(stroke,{before}){
     if(!valid()||previewing)return;
     if(before)table(before);
@@ -445,7 +479,7 @@ async function open(args){
   if(!active.mine()&&!active.meta())waitForInvite=setTimeout(()=>{if(valid()&&active&&!active.mine())setStatus('Waiting for the other player…');},12000);
   if(view)paint(view);
   return session;
- }catch{if(valid()){forget();setStatus('Could not open the match. Try again.');}}
+ }catch{if(valid()){forget();setRules(null);setStatus('Could not open the match. Try again.');}}
  finally{if(valid())preparing=false;}
 }
 function addLaunch(target,open){
@@ -468,7 +502,7 @@ function mount(adapter,target){
  S?.mount({takeControl(turn){const s=active?.state(),cp=s?.roomUx?s.snapshot:bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},
   reconnect:()=>reconnect(true),openRoom:room,openBreaker:pickBreaker,openRuling,openLobby:()=>dialog.open(),
   lobbyAction:()=>dialog.open(),
-  refresh,chat:text=>active?.chat(text)});
+  refresh:refreshMine,chat:text=>active?.chat(text)});
  addLaunch(target,()=>{if(page==='lobby'||preparing)dialog.open();else if(active)room();else home();});
  const blocked='#canvas,#table3DCanvas,#markerRailControls,#scoreBoard,#pocketTray,#bottomSpeedControls,#bottomSpin1,#bottomSpin2,#cuePopup,#layoutQuickLoad,#rackSection,#workspaceBalls,#workspaceClearBalls,#table3DRackToggle,#table3DShotOrder,#table3DLock,#phoneAimRail,#aimControls,#aimControls2,#phoneSpeedRail,#phoneTip1,#phoneTip2,#workspaceAimTools';
  const blockedControl='input,select,button,textarea,canvas,label,[role=slider],[role=button]';
@@ -495,9 +529,14 @@ function mount(adapter,target){
   const cp=bridge.checkpoint();if(!cp)return;
   const next=layoutID(cp);
   if(next!==layoutKey){layoutKey=next;void active.lessonLayout(cp);return;}
-  const a=bridge.frame().aim,stroke={...a,speed:cp.state.speed,follow:cp.state.follow,spin:cp.state.sideSpin},key=JSON.stringify(stroke);
-  if(key!==aimKey){aimKey=key;active.aim(stroke);}
  },690);
+ const aimTimer=setInterval(()=>{
+  if(!active||replaying||previewing||deferred||document.hidden||!active.canShoot())return;
+  const stroke=bridge.stroke?.();if(!stroke)return;
+  const key=JSON.stringify([active.state()?.seq,stroke]),now=Date.now();
+  if(key===aimKey&&now-aimSentAt<2800)return;
+  if(active.aim(stroke)){aimKey=key;aimSentAt=now;}
+ },60);
  addEventListener('billiards:shot-start',e=>{if(active&&!replaying&&active.canShoot())void active.shotStart(e.detail,bridge.checkpoint());});
  addEventListener('billiards:shot-complete',e=>{
   if(!active)return;
@@ -506,7 +545,7 @@ function mount(adapter,target){
   if(deferred){const cp=deferred;deferred=null;table(cp);}
   if(view?.state?.apa)paint(view);
  });
- addEventListener('pagehide',e=>{stopLobby();if(!e.persisted){clearInterval(shareTimer);active?.close();}});
+ addEventListener('pagehide',e=>{stopLobby();if(!e.persisted){clearInterval(shareTimer);clearInterval(aimTimer);active?.close();}});
  addEventListener('pageshow',e=>{if(e.persisted){if(page==='lobby')home(false);reconnect(false,true);}});
  addEventListener('online',()=>{if(page==='lobby')lobby?.reconnect();else reconnect(false,true);});
  let hiddenAt=0;
@@ -548,6 +587,7 @@ function shotNotice(){
 }
 const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,shotNotice,leagueActive:()=>!!active?.state()?.apa,
  lagFaces:()=>renderedLagFaces,
+ watchingAim,
  lagActive:()=>{const a=active?.state()?.apa;return a?.stage==='lag'&&!!a.lagPlay;},
  playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()&&!shotNotice()),
  historyButtons:()=>{const s=active?.state();if(s?.apa)return {undo:false,redo:false};return s?.roomUx===1&&!previewing?{undo:!!s.undo.length&&active.canEdit(),redo:!!s.redo.length&&active.canEdit()}:null;}

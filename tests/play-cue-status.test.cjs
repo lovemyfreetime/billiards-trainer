@@ -62,3 +62,16 @@ test('an unmarked 8-ball pauses both turn indicators and directs the call to the
  assert.equal(S.trainerState(data('instructor','match','instructor',proposed)).control.label,'Make ruling');
  assert.deepEqual(S.trainerState(data('student','match','instructor',proposed)).scoreboard.players.map(p=>p.active),[false,false]);
 });
+
+test('each match player gets a refresh and the scorecard shows confirmed stats while reconnecting',()=>{
+ const view={...data('student','match','student',{score:[2,1],lobbyQueue:'bcapl',
+  stats:{instructor:{shots:3,potted:2,fouls:1},student:{shots:1,potted:1,fouls:0}}}),quorum:false,hostOnline:false,onlineSeats:['student']};
+ const projected=S.trainerState(view);
+ assert.equal(projected.refresh,true);
+ assert.equal(projected.turn,'Reconnecting…');
+ assert.equal(projected.scoreboard.title,'BCA Pool League');
+ assert.deepEqual(projected.scoreboard.players.map(x=>[x.name,x.score,x.stats.shots,x.online]),[['Coach',2,3,false],['Learner',1,1,true]]);
+ assert.equal(S.trainerState({...view,id:'instructor'}).refresh,true);
+ assert.deepEqual(['bcapl','usapl','ultimate'].map(lobbyQueue=>S.leagueState({lobbyQueue}).practice),[true,true,true]);
+ assert.equal(S.leagueState({apa:{game:'nine'}}).practice,false);
+});

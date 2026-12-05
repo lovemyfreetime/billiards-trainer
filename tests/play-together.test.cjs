@@ -37,6 +37,7 @@ test('a new Trainer match keeps the turn for a legal pot, passes on miss or foul
   snapshot:cp(balls.filter(b=>!removed.includes(b.id))),removed,report},host.id);
  const pot=shot([1],{first:1,scratch:false,railAfter:false});
  assert.equal(pot.turn,host.id);assert.equal(pot.lastOutcome,'made');assert.equal(pot.score[0],1);
+ assert.deepEqual(pot.stats[host.id],{shots:1,potted:1,fouls:0});
  for(const [removed,report,result] of [
   [[],{first:1,scratch:false,railAfter:true},'miss'],
   [[1],{first:1,scratch:true,railAfter:true},'foul'],
@@ -44,6 +45,7 @@ test('a new Trainer match keeps the turn for a legal pot, passes on miss or foul
   [[1],{first:null,scratch:false,railAfter:true},'foul']
  ]){
   const state=shot(removed,report);assert.equal(state.turn,guest);assert.equal(state.score[0],0);assert.equal(state.lastOutcome,result);
+  assert.deepEqual(state.stats[host.id],{shots:1,potted:removed.length,fouls:Number(result==='foul')});
  }
  assert.throws(()=>shot([1],{first:1,scratch:'no',railAfter:false}),/Invalid shot report/);
 });
@@ -125,9 +127,11 @@ test('shared refresh and shot history preserve the confirmed table, score and tu
  apply({type:'history',player:host,direction:'undo'});
  assert.equal(s.snapshot,setup,'undo restores the actual pre-shot layout');
  assert.equal(s.score[0],0);
+ assert.equal(s.stats[host],undefined);
  assert.equal(s.lastOutcome,undefined);
  apply({type:'history',player:host,direction:'redo'});
  assert.equal(s.snapshot,settled);
  assert.equal(s.score[0],1);
+ assert.deepEqual(s.stats[host],{shots:1,potted:1,fouls:0});
  assert.equal(s.lastOutcome,'made');
 });

@@ -50,7 +50,7 @@ async function verify(packet){
  if(data?.from!==entry[0])throw Error('Player does not match.');
  return data;
 }
-const lobbyModes=Object.freeze({eight:'match',nine:'match',open:'match',learning:'lesson',apa8:'match',apa9:'match'});
+const lobbyModes=Object.freeze({eight:'match',nine:'match',open:'match',learning:'lesson',apa8:'match',apa9:'match',bcapl:'match',usapl:'match',ultimate:'match'});
 const lobbyMode=queue=>Object.hasOwn(lobbyModes,queue)?lobbyModes[queue]:null;
 async function makeInvite(mode,name,capacity,continued=false,game=null,nearby=false,lobby=null,league=null){
  if(!validCapacity(mode,capacity))throw Error('Invalid player count.');
@@ -123,7 +123,11 @@ function inviteLink(token,origin,grant=''){
  link.hash=route.hash;return link.href;
 }
 function readInvite(hashString){const token=hashString.replace(/^#?(?:invite=|together=)?/,'').split('.')[0];return fmt(token)?token:null;}
-const validStroke=x=>x&&['x','y','speed','follow','spin'].every(k=>Number.isFinite(x[k]))&&x.x>=0&&x.x<=1&&x.y>=0&&x.y<=1&&x.speed>0&&x.speed<=12&&Math.abs(x.follow)<=1&&Math.abs(x.spin)<=1;
+const validAim=x=>x&&['x','y','speed','follow','spin'].every(k=>Number.isFinite(x[k]))&&x.x>=0&&x.x<=1&&x.y>=0&&x.y<=1&&x.speed>=0&&x.speed<=12&&Math.abs(x.follow)<=1&&Math.abs(x.spin)<=1&&
+ (x.angle===undefined||Number.isFinite(x.angle)&&Math.abs(x.angle)<=Math.PI)&&
+ (x.elevation===undefined||Number.isFinite(x.elevation)&&x.elevation>=0&&x.elevation<=70)&&
+ (x.airborne===undefined||typeof x.airborne==='boolean');
+const validStroke=x=>validAim(x)&&x.speed>0;
 function validTable(x){
  if(x?.format!=='billiards-trainer'||x.kind!=='session'||!x.layout||!Array.isArray(x.layout.balls)||x.layout.balls.length>128)return false;
  return Number.isFinite(x.layout.tableL)&&x.layout.tableL>0&&Number.isFinite(x.layout.tableW)&&x.layout.tableW>0&&x.layout.balls.every(b=>Number.isSafeInteger(b.id)&&Number.isFinite(b.x)&&Number.isFinite(b.y))&&head(x).length<=180000;
@@ -140,9 +144,9 @@ function initial(meta,snapshot=null,scores=[],carry=[]){
  return {seq:0,term:0,leader:meta.from,phase:'waiting',mode:meta.mode,capacity:meta.capacity,chair:meta.from,turnRules:meta.turnRules===1?1:0,
   ...(meta.mode==='match'&&meta.groupVersion===1?{scene:{kind:'trainer',key:null}}:{}),
   ...(meta.roomUx===1?{roomUx:1,undo:[],redo:[]}:{}),...(meta.lobbyQueue?{lobbyQueue:meta.lobbyQueue,reserved:meta.reserved}:{}),...(meta.league?{apa:Apa.init(meta.league)}:{}),
-  seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),former,snapshot:meta.league?.version===2&&snapshot?Apa.buildLag(snapshot):snapshot};
+  seats:[{id:meta.from,name:meta.name}],turn:meta.from,score:values.slice(0,meta.capacity),stats:{},former,snapshot:meta.league?.version===2&&snapshot?Apa.buildLag(snapshot):snapshot};
 }
-const tableFrame=s=>({snapshot:s.snapshot,turn:s.turn,score:s.score,seatsSeen:s.seats.length,lastShot:s.lastShot,lastOutcome:s.lastOutcome});
+const tableFrame=s=>({snapshot:s.snapshot,turn:s.turn,score:s.score,stats:s.stats||{},seatsSeen:s.seats.length,lastShot:s.lastShot,lastOutcome:s.lastOutcome});
 const keepHistory=(frames,frame)=>[...frames.slice(-15),frame];
 function remember(s,next,snapshot=s.snapshot){
  if(s.roomUx!==1)return;
@@ -207,6 +211,8 @@ function reduce(s,op,actor,election=false){
    if(s.mode==='match'){
     const foul=ruled&&(r.scratch||r.first===null||!allowed.has(r.first)||(!pts&&!r.railAfter));
     next.score=[...s.score];next.score[seats(s).indexOf(s.turn)]+=foul?0:pts;
+   const old=s.stats?.[op.player]||{shots:0,potted:0,fouls:0};
+   next.stats={...s.stats,[op.player]:{shots:old.shots+1,potted:old.potted+pts,fouls:old.fouls+(foul?1:0)}};
     if(!ruled||foul||!pts)next.turn=nextTurn(s,s.turn);
     if(ruled)next.lastOutcome=foul?'foul':pts?'made':'miss';
    }
@@ -279,5 +285,5 @@ class Journal{
  }
 }
 return {fmt,wide,tokenFor,lobbyMode,apaAvailable:!!Apa,validMode,validCapacity,maxMatchSeats,cleanName,random,hash,identity,verify,makeInvite,validateInvite,names,encrypt,decrypt,inviteURL,inviteLink,
- readInvite,uiText,relayTag,nearbyRelay,validRelay,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
+ readInvite,uiText,relayTag,nearbyRelay,validRelay,validAim,validStroke,validTable,initial,reduce,Journal,majority,seat,seats,frameLimit,retain,store,load};
 });
