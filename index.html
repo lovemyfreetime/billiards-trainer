@@ -7750,7 +7750,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         if(window.Billiards3D?.active&&!b.marker)return;
         if (!b.active)
             return;
-        if (b.id === 0 && !cueVisualsVisible(cueNumber))
+        const lagFace=!b.marker&&window.BilliardsTogetherUI?.lagFaces?.()?.[b.id];
+        if (b.id === 0 && !lagFace && !cueVisualsVisible(cueNumber))
             return;
         const R = S.ballR;
 
@@ -7809,6 +7810,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             return;
         }
 
+        if(lagFace)b={...b,id:lagFace,n:String(lagFace)};
         if(S.ballSet==='classic'&&document.body.classList.contains('zen-mode')){drawZenBall(b,map,label);return;}
         if(S.ballSet!=='classic'||(document.body.classList.contains('trainer-workspace') && (b.id !== 0 || S.trainingBallStyle === 'current'))) {
             const image=window.BilliardsBallArt.image(b.id < 0 ? 0 : b.id,S.ballSet), q=map(b), e=map({x:b.x+R,y:b.y}), v=map({x:b.x,y:b.y+R}), r=image.width*.46;
@@ -9220,6 +9222,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function draw(videoFrame = false, recordingGuides = false, still = null) {
         cameraLabels = [];
         const clean = videoFrame === true||!!still;
+        const lagFaces=window.BilliardsTogetherUI?.lagFaces?.();
         const shotMap=still?still.map:!clean&&!isZenPage&&!isProjector&&S.showTable&&window.BilliardsShotMap?.overlay({
             L:S.tableL,W:S.tableW,R:S.ballR,type:S.tableType
         });
@@ -9284,7 +9287,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             for (const b of S.balls) {
                 if (b.marker)
                     continue;
-                if (b.id === 0 && !still && !cueVisualsVisible(1))
+                if (b.id === 0 && !lagFaces && !still && !cueVisualsVisible(1))
                     continue;
                 drawBall(b, map, !(b.id === 0 && S.shot2Enabled));
             }
@@ -9295,13 +9298,13 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 const b = S.balls.find(x => x.id === ab.id);
                 if (!b || b.marker || !ab.active)
                     continue;
-                if (b.id === 0 && !cueVisualsVisible(1))
+                if (b.id === 0 && !lagFaces && !cueVisualsVisible(1))
                     continue;
                 drawBall(Object.assign(Object.assign({}, b), { x: ab.x, y: ab.y, orientation:ab.orientation, active: true }), map, clean);
             }
         }
         const showGuideLayer=guides&&(!clean||recordingGuides),zen=document.body.classList.contains('zen-mode');
-        if (showGuideLayer&&cueVisualsVisible(1)&&!runoutView&&!zen) drawImpactOverlay(map);
+        if (!lagFaces&&showGuideLayer&&cueVisualsVisible(1)&&!runoutView&&!zen) drawImpactOverlay(map);
         if (!zen&&(showGuideLayer||(!clean&&document.body.classList.contains('trainer-workspace')))) drawTipBadge(map,showGuideLayer);
         if (showGuideLayer) {
             if (!document.body.classList.contains('zen-mode') && !(S.shot2Enabled && S.activeShot === 2 && S.shot2CueBallOnly)) drawBankKickGuide(map);
@@ -9324,7 +9327,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             window.BilliardsSpinLabUI?.sync(true);
         }
         if(window.Billiards3D){
-            const live=(animation?.current||S.balls).map(b=>({...S.balls.find(x=>x.id===b.id),...b})).filter(b=>b.id!==0||still||cueVisualsVisible(1));
+            const live=(animation?.current||S.balls).map(b=>({...S.balls.find(x=>x.id===b.id),...b})).filter(b=>b.id!==0||lagFaces||still||cueVisualsVisible(1));
             if((guides&&(!clean||(recordingGuides&&S.shot2CueBallOnly))||!guides&&!reviewingMap&&!animation&&S.activeShot===2)&&S.shot2Enabled&&cueVisualsVisible(2))live.push({id:'CB2',x:S.shot2.x,y:S.shot2.y,orientation:S.shot2.orientation,active:true});
             const second=S.activeShot===2&&S.shot2Enabled,cb=second?S.shot2:cueBall(),nextPose=guides&&runoutView&&!animation?nextShotPose():null;
             if(nextPose&&(!S.shot2Enabled||S.shot2.predictedTable)&&S.preview?.settled){

@@ -354,6 +354,18 @@ async function main(){
    await g.getByRole('heading',{name:'Waiting for Player 1 to lag'}).waitFor();
    assert.equal((await session(h)).confirmed.snapshot.layout.balls.length,2);
    assert.equal(await btn(g,'Choose first breaker').count(),0);
+   async function faces(p,numbers){
+    await p.waitForFunction(expected=>JSON.stringify(window.BilliardsTogetherUI.lagFaces())===JSON.stringify(expected),numbers);
+    return p.evaluate(()=>{
+     const ctx=document.getElementById('canvas').getContext('2d'),paint=ctx.drawImage,found=[];
+     const set=billiardsTourBridge.capture().state.ballSet,art=[0,1,2].map(n=>BilliardsBallArt.image(n,set));
+     ctx.drawImage=function(image,...args){const id=art.indexOf(image);if(id>=0)found.push(id);return paint.call(this,image,...args);};
+     try{billiardsTourBridge.redrawLessonAids();}finally{ctx.drawImage=paint;}
+     return found;
+    });
+   }
+   await h.getByText(/Lag the 1-ball/).waitFor();
+   for(const p of [h,g])assert.deepEqual(await faces(p,[1,2]),[1,2],'2D lag shows both assigned numbers, with no white cue ball');
    if(process.env.CUE_LEAGUE_CLOTH_ONLY==='1'){
     const controls=g.locator('.cue-league-cloth-controls'),storage='billiards-league-cloth-v1';
     const rulesPaint=()=>g.evaluate(()=>{
@@ -447,11 +459,17 @@ async function main(){
    await h.locator('#animate').evaluate(el=>el.click());
    await Promise.all([shootCount(h,1),shootCount(g,1)]);
    await g.getByText('Your lag for the break',{exact:true}).waitFor();
+   for(const p of [h,g])assert.deepEqual(await faces(p,[2,1]),[2,1],'the second shooter uses the 2, and the first player’s 1 remains at rest');
+   await g.locator('#table3DToggle').evaluate(el=>el.click());
+   await g.waitForFunction(()=>Billiards3D.active&&JSON.stringify(Billiards3D.renderedBalls().map(b=>b.face).sort())==='[1,2]',null,{timeout:16000});
+   await g.locator('#table3DToggle').evaluate(el=>el.click());
+   await g.waitForFunction(()=>!Billiards3D.active);
    const closer=await prepareLag(g,true);
    assert(closer+.001<farther,'the guest rolls closer in the physical simulation');
    await g.locator('#animate').evaluate(el=>el.click());
    await Promise.all([shootCount(g,2),shootCount(h,2)]);
    assert.equal((await session(g)).confirmed.snapshot.layout.balls.length,10,'automatic opening rack');
+   for(const p of [h,g])assert((await faces(p,null)).includes(0),'white cue ball returns for the break');
    await g.getByText('Your shot',{exact:true}).waitFor();
    await g.locator('#tableSpeed1').evaluate(el=>{el.value='5.5';el.dispatchEvent(new Event('input',{bubbles:true}));});
    await g.locator('#animate').evaluate(el=>el.click());

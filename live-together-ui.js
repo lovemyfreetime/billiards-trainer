@@ -2,7 +2,7 @@
 const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsTogetherMatch,U=root.BilliardsLiveUI,S=root.BilliardsCuePlayStatus;
 let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,editingInvite=false,layoutKey='',aimKey='',page='home',previewing=false;
 const leagueCloth=root.BilliardsLeagueCloth;
-let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0;
+let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0,renderedLagFaces=null;
 const Apa=root.BilliardsApa;
 const lobbyLabels={apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'};
 const PROFILE='cue-play-player-name-v1';
@@ -61,6 +61,7 @@ const layoutID=cp=>JSON.stringify([cp?.layout?.balls,cp?.layout?.annotations,cp?
 function table(cp,{preview=false}={}){
  if(!cp||previewing&&!preview)return;
  if(replaying||bridge.frame().moving){deferred=cp;return;}
+ renderedLagFaces=Apa?.lagFaces(active?.state()||view?.state)||null;
  layoutKey=layoutID(cp);bridge.restore(cp);
 }
 function prepare(mode,saved,replace=null,nearby=false){
@@ -292,8 +293,9 @@ function apaPanel(s,data){
   setup.tabIndex=-1;
   const shooter=s.seats.find(seat=>seat.id===s.turn)?.name;
   if(a.lagPlay){
+   const n=s.seats.findIndex(seat=>seat.id===s.turn)+1;
    setup.append(U.node('h4',mine?'Your lag':'Waiting for '+shooter+' to lag'),U.node('p',a.message),
-    U.node('p','Each player shoots once, in turn. Send your ball to the far cushion and back. The closest legal ball to the head cushion gets the break.'));
+    U.node('p',(mine?'Lag the '+n+'-ball. ':shooter+' lags the '+n+'-ball. ')+'Send it to the far cushion and back. The legal ball closest to the head cushion gets the break.'));
    for(const [n,result] of a.lagPlay.results.entries())if(result)setup.append(U.node('p',s.seats[n].name+' · '+(result.reason||Math.round(result.distance*1000)+' mm from the head rail')));
   }else setup.append(U.node('h4',data.leader?'Choose the first breaker':'Waiting for '+S.matchHost(s)+' to choose the breaker'),
     U.node('p',data.leader?'Tap the player who won the lag. The match starts on both devices.':'Only the host can choose. Your table will start automatically once they do.'));
@@ -399,6 +401,10 @@ function paint(data){
   if(button){button.disabled=!available;button.textContent=id==='undoShot'?'Undo Shared Change':'Redo Shared Change';}
  }}
  const s=data.state,meta=data.meta;
+ const faces=data.mine?(Apa?.lagFaces(s)||null):null;
+ if(faces!==renderedLagFaces&&!replaying&&!deferred&&!bridge.frame().moving){
+  renderedLagFaces=faces;root.billiardsTourBridge?.redrawLessonAids();
+ }
  leagueCloth?.setMatch(data.mine&&s?.apa&&s.phase==='playing'?'apa':null,s?.apa?Apa.names[s.apa.game]:'');
  if(!s||!data.mine||!active)return;
  root.BilliardsCueGroup?.navigate(active,s);
@@ -472,7 +478,7 @@ function paint(data){
   busy=true;leave.disabled=true;forget();
   try{await active.leave();}finally{active=null;paintShare=null;replaying=false;previewing=false;
   const undo=document.getElementById('undoShot'),redo=document.getElementById('redoShot');
-  if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';deferred=null;busy=false;S?.setTrainer(null);leagueCloth?.setMatch(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
+  if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';deferred=null;renderedLagFaces=null;busy=false;S?.setTrainer(null);leagueCloth?.setMatch(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
  if(!s.lobbyQueue&&data.leader&&!s.apa&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s,active.nearby);}));
@@ -612,6 +618,7 @@ function shotNotice(){
  return Apa.setupProblem(s,bridge.checkpoint())||'';
 }
 const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,shotNotice,leagueActive:()=>!!active?.state()?.apa,
+ lagFaces:()=>renderedLagFaces,
  lagActive:()=>{const a=active?.state()?.apa;return a?.stage==='lag'&&!!a.lagPlay;},
  playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()&&!shotNotice()),
  historyButtons:()=>{const s=active?.state();if(s?.apa)return {undo:false,redo:false};return s?.roomUx===1&&!previewing?{undo:!!s.undo.length&&active.canEdit(),redo:!!s.redo.length&&active.canEdit()}:null;}

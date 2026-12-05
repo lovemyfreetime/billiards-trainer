@@ -31,12 +31,15 @@ test('playable APA lag places two balls behind the head string, then automatical
  const s=lagTable();
  assert(s.snapshot.layout.balls.every(b=>b.x<s.snapshot.layout.tableL*.25));
  assert.equal(s.snapshot.layout.balls.length,2);
+ assert.deepEqual(A.lagFaces(s),[1,2]);
  const second=roll(s,.44);
  assert.equal(second.snapshot.layout.balls.find(b=>b.id===1).x,.44);
  assert.equal(second.turn,g);
+ assert.deepEqual(A.lagFaces(second),[2,1]);
  assert.deepEqual(second.score,[0,0]);
  const won=roll(second,.21);
  assert.equal(won.apa.stage,'break');assert.equal(won.apa.lag,1);assert.equal(won.turn,g);
+ assert.equal(A.lagFaces(won),null);
  assert.equal(won.snapshot.layout.balls.length,16);
  assert.deepEqual(won.score,[0,0]);assert.equal(won.apa.innings,0);
  const lost=roll(roll(lagTable('nine'),.09,{rail:'top rail'}),.55);

@@ -18,6 +18,10 @@ function matchPoints(game,score,levels,winner){
 }
 const pockets=['Head left','Head right','Side left','Side right','Foot left','Foot right'];
 const railNames=['left rail','right rail','top rail','bottom rail'];
+const lagFacesBySeat=[Object.freeze([1,2]),Object.freeze([2,1])];
+// The shot engine uses ids 0 and 1 for the active and inactive lag balls.
+// The faces follow the assigned seat, not the simulation slot or ball position.
+function lagFaces(s){return s?.apa?.stage==='lag'&&s.apa.lagPlay&&s.phase!=='ended'?lagFacesBySeat[s.seats[1]?.id===s.turn?1:0]:null;}
 const group=id=>id>0&&id<8?'solids':id>8&&id<=15?'stripes':null;
 const other=i=>1-i;
 const flip=g=>g==='solids'?'stripes':'solids';
@@ -315,5 +319,5 @@ function action(s,next,op){
  }
  throw Error('Unknown APA action.');
 }
-return {queues,names,pockets,railNames,levelValid,configure,targets,matchPoints,init,buildRack,buildLag,setupProblem,shot,action};
+return {queues,names,pockets,railNames,levelValid,configure,targets,matchPoints,init,buildRack,buildLag,lagFaces,setupProblem,shot,action};
 });
