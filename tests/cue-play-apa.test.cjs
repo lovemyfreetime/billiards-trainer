@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),A=require('../cue-play-apa'),C=require('../live-together-core');
+const {test}=require('node:test'),assert=require('node:assert/strict'),A=require('../cue-play-apa'),C=require('../live-together-core'),Layouts=require('../trainer-layout-files');
 const h='h'.repeat(22),g='g'.repeat(22),meta={from:h,name:'Host',capacity:2,mode:'match',turnRules:1,roomUx:1,groupVersion:1};
 const ball=(id,x=1.5,y=.3)=>({id,n:String(id),x,y,active:true});
 const table=(others=[])=>({format:'billiards-trainer',kind:'session',layout:{tableType:'pool',ballSet:'classic',tableL:2.54,tableW:1.27,ballR:.028575,balls:[ball(0,.35,.635),...others]},state:{pocketedLog:[]}});
@@ -27,6 +27,22 @@ function roll(s,x,{rail='right rail',first=null,jawRest=false,drop=false}={}){
  return op(s,{type:'trainer-shot',player:s.turn,shot:C.random(),before,snapshot:after,removed:[],
   report:{first,scratch:drop,apa:{pots:drop?[[0,0]]:[],off:[],rails:rail?[[0,rail]]:[],preRail:!!rail,jawRest}}});
 }
+test('a signed APA rest position survives loading without granting ball in hand',()=>{
+ const s=layout(match('nine'),[1,2]);
+ const l=s.snapshot.layout,[cue,one]=l.balls;
+ Object.assign(cue,{x:l.tableL/2+.04,y:l.ballR*.75});
+ Object.assign(one,{x:l.tableL/2-.04,y:l.tableW-l.ballR*.78});
+ const file=JSON.stringify(s.snapshot),settled=Layouts.parse(file,{preserveSettledBalls:true});
+ assert.deepEqual(settled.layout.balls,l.balls);
+ assert.equal(A.setupProblem(s,settled),null);
+ assert.match(A.setupProblem(s,Layouts.parse(file)),/Restore the APA layout/);
+ const moved=Layouts.parse(file,{preserveSettledBalls:true});moved.layout.balls[0].x+=.01;
+ assert.match(A.setupProblem(s,moved),/Restore the APA layout/);
+ const hand={...s,apa:{...s.apa,hand:'table'}};
+ assert.match(A.setupProblem(hand,settled),/fully on the cloth/);
+ moved.layout.balls[0].y=.2;
+ assert.equal(A.setupProblem(hand,moved),null);
+});
 test('playable APA lag places two balls behind the head string, then automatically racks for the winner',()=>{
  const s=lagTable();
  assert(s.snapshot.layout.balls.every(b=>b.x<s.snapshot.layout.tableL*.25));

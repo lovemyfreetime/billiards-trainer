@@ -144,6 +144,7 @@ async function pairedRoom(host,guest,base,queue){
  if(queue)await h.locator('select:has(option[value="'+queue+'"])').selectOption(queue);
  await button(guest,'Join a Match').click();
  await g.getByRole('button',{name:'Join First Seat',exact:true}).click();
+ if(queue?.startsWith('apa'))await button(guest,'Join Match').click();
  await Promise.all([host,guest].map(p=>phase(p,'playing')));
  return {h,g};
 }
@@ -642,5 +643,59 @@ test('Learning Lab records self notes, dictates text, and delivers a private aud
   assert.equal(await g.getByText('Keep the cue level.',{exact:true}).count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS: dictation fills editable text, an on-device note stays off the other device, and an audio/text note arrives in the private lesson.');
+ }finally{await browser?.close();lab.close();}
+});
+
+test('settled APA pocket jaw positions do not block the next player from shooting',{timeout:65000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+  const host=await device(browser,false,{width:1260,height:740},errors),guest=await device(browser,false,{width:1060,height:632},errors);
+  await pairedRoom(host,guest,base,'apa9');
+  await host.getByText('Record a lag played in person',{exact:true}).click();
+  await button(host,'First Seat won the lag').click();
+  await Promise.all([host,guest].map(p=>p.waitForFunction(()=>cueMatch.state()?.apa?.stage==='break')));
+  await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
+  // Deterministic fixture for a legal, dry break. The last frame has a
+  // resting ball at each side pocket. The room, signatures and turn/vote
+  // logic are real and the next player shoots through the actual UI.
+  await host.waitForFunction(()=>cueMatch.canShoot());
+  await host.evaluate(async()=>{
+   const before=cueTable.checkpoint(),after=structuredClone(before),l=after.layout;
+   Object.assign(l.balls.find(b=>b.id===0),{x:l.tableL*.5+.04,y:l.ballR*.75});
+   Object.assign(l.balls.find(b=>b.id===2),{x:l.tableL*.5-.04,y:l.tableW-l.ballR*.78});
+   await cueMatch.shotStart(cueTable.stroke(),before);
+   await cueMatch.shotEnd(after,[],{first:1,scratch:false,railAfter:true,apa:{preRail:false,pots:[],off:[],rails:[1,2,3,4].map(id=>[id,'right rail'])}});
+  });
+  await guest.waitForFunction(()=>cueMatch.state()?.apa?.stage==='play'&&cueMatch.state()?.turn===cueMatch.id&&!cueTable.frame().moving);
+  await guest.getByText('Your shot',{exact:true}).waitFor();
+  await guest.getByRole('button',{name:'Chat',exact:true}).click();
+  await host.getByRole('button',{name:'Chat',exact:true}).click();
+  await guest.getByRole('textbox',{name:'Group message'}).fill('Chat works between shots.');
+  await guest.locator('.cue-play-chat').getByRole('button',{name:'Send',exact:true}).click();
+  await host.getByRole('log',{name:'Group messages'}).getByText('Chat works between shots.').waitFor();
+  const check=p=>p.evaluate(()=>{
+   const s=cueMatch.state(),local=cueTable.checkpoint();
+   const two=l=>l.balls.filter(b=>b.id===0||b.id===2).map(b=>[b.id,b.x,b.y]);
+   return {local:two(local.layout),signed:two(s.snapshot.layout),allowed:BilliardsTogetherUI.allowHostShot(),notice:BilliardsTogetherUI.shotNotice(),seq:s.seq};
+  });
+  const next=await check(guest),other=await check(host);
+  console.log('APA jaw position check:',JSON.stringify(next));
+  assert.deepEqual(next.local,next.signed);
+  assert.deepEqual(other.local,next.signed);
+  assert.equal(next.notice,'');assert.equal(next.allowed,true);assert.equal(other.allowed,false);
+  const token=(await current(guest)).token;
+  await guest.reload({waitUntil:'domcontentloaded'});
+  await guest.waitForFunction(()=>window.cueMatch?.canShoot());
+  assert.equal((await current(guest)).token,token,'resume the same match, not a new rack');
+  assert.deepEqual(await check(guest),next);
+  await guest.evaluate(()=>{
+   const s=cueTable.stroke(),angle=Math.PI/2;cueTable.aim({...s,angle,speed:1.25,follow:0,spin:0});
+   document.getElementById('animate').click();
+  });
+  await Promise.all([host,guest].map(p=>p.waitForFunction(n=>cueMatch.state()?.seq===n+1,next.seq,{timeout:27000})));
+  assert.deepEqual((await current(host)).confirmed,(await current(guest)).confirmed);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: exact resting positions survived resume, only the correct shooter could shoot, and both devices confirmed the next shot.');
  }finally{await browser?.close();lab.close();}
 });

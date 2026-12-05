@@ -33,6 +33,7 @@ async function match(args={}){
    hostOnline:!!active()&&peers.has(active().leader),chat:[...chats.values()]};
   media?.update(data);args.change?.(data);
  }
+ function table(s,options){args.table?.(s.snapshot,{...options,preserveSettledBalls:!!s.apa});}
  function store(){
   // Only the accepted seat is kept. A link viewed but not accepted is not
   // mistaken for a saved game or sent a reservation automatically.
@@ -54,7 +55,7 @@ async function match(args={}){
   const x=await C.verify(packet);
   if(x.type!=='genesis'||x.room!==net.room||x.from!==meta.from||!C.validTable(x.snapshot))return;
   genesis=packet;journal=new C.Journal(C.initial(meta,x.snapshot,Array.isArray(x.score)?x.score:[],x.carry),await C.hash(packet.m),net.room);
-  if(!hydrating){store();args.table?.(journal.state.snapshot,{restore:true});report();}
+  if(!hydrating){store();table(journal.state,{restore:true});report();}
  }
  function send(type,data,mode={}){return net.send(type,data,mode).catch(()=>{});}
  function ask(force=false){
@@ -104,7 +105,7 @@ async function match(args={}){
   if(next.leader!==old.leader||next.phase==='ended'||['shot','trainer-shot'].includes(p.op.type))shot=null;
   if(next.scene?.key!==old.scene?.key)gameKeys.clear();
   store();
-  if(next.snapshot!==old.snapshot)args.table?.(next.snapshot,{shot:p.op.shot,restore:!had});
+  if(next.snapshot!==old.snapshot)table(next,{shot:p.op.shot,restore:!had});
   if(!had&&mine())args.joined?.(next);
   if(next.leader!==old.leader)tell(next.leader===device.id?'You’re hosting now.':'The session is continuing.');
   report();
@@ -334,7 +335,7 @@ async function match(args={}){
   // Treat the checkpoint as prior knowledge of that host; a new handoff still
   // needs live quorum and the next signed commit from the remaining seats.
   if(active()?.phase==='playing'&&mine())noticedLeader=true;
-  if(active()&&mine()){args.table?.(active().snapshot,{restore:true});args.joined?.(active());report();}
+  if(active()&&mine()){table(active(),{restore:true});args.joined?.(active());report();}
  }
  net.start();
  timer=setInterval(()=>set(async()=>{
@@ -351,7 +352,7 @@ async function match(args={}){
   if(s.scene?.kind!=='play'&&!isAlive&&noticedLeader&&!leader()&&!pending&&!shot&&quorum()&&eligibleSuccessor()===device.id&&tnow()-lastElection>4000){
    lastElection=tnow();await propose({type:'elect',to:device.id},null,true);
   }
-  if(shot&&tnow()-shot.at>55000){shot=null;args.table?.(active().snapshot,{restore:true});tell('The shot wasn’t confirmed. The last settled table is still saved.');report();}
+  if(shot&&tnow()-shot.at>55000){shot=null;table(active(),{restore:true});tell('The shot wasn’t confirmed. The last settled table is still saved.');report();}
   if(shot?.result&&shot.player===device.id&&tnow()-(shot.sent||0)>4500)await sendResult();
   if(leader()){
    await admissions();
@@ -418,7 +419,7 @@ async function match(args={}){
   reconnect(){if(!closed&&active()?.phase!=='ended'){repair(true);void set(sendResult).catch(()=>{});}},
   resync(){
    const s=active();if(closed||s?.phase==='ended')return;
-   if(s?.snapshot&&mine()&&!shot)args.table?.(s.snapshot,{restore:true});
+   if(s?.snapshot&&mine()&&!shot)table(s,{restore:true});
    api.reconnect();
   },
   canEdit,apa(type,data={}){return leagueReady()&&action({...data,type:'apa-'+type,player:device.id});},

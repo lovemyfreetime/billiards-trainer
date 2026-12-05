@@ -3190,7 +3190,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function shareLayout(selected=false,quick=false){
         try{const saved=selected?readSavedLayouts().find(d=>String(d.id)===String($(quick?'layoutQuickSelect':'layoutSelect').value)):null;if(selected&&!saved){toast('Choose a saved layout first');return;}const file=selected?window.BilliardsLayoutFiles.create(saved):portableTableFile();window.BilliardsLayoutSharing.share(file).catch(e=>toast('Could not share layout: '+e.message));}catch(e){toast(e.message);}
     }
-    function applyTableFile(file,saveAfter=false,detections=null,preserveControls=false,lessonNumber=null){
+    function applyTableFile(file,saveAfter=false,detections=null,preserveControls=false,lessonNumber=null,preserveSettledBalls=false){
         const d=file.layout,defaults=defaultState(),state=preserveControls?window.BilliardsLayoutFiles.settings(cleanSnapshot(),defaults):{...defaults};
         if(preserveControls){state.shot2Enabled=false;state.shot2Initialized=false;state.activeShot=1;state.pocketedLog=[];state.bankKick=JSON.parse(JSON.stringify(defaults.bankKick));}
         if(file.kind==='session'&&file.state)Object.assign(state,window.BilliardsLayoutFiles.settings(file.state,preserveControls?state:defaults));
@@ -3208,7 +3208,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         state.pocketedLog=(Array.isArray(state.pocketedLog)?state.pocketedLog:[]).filter(id=>id>=1&&id<=window.BilliardsInternational.maxId(state.ballSet)&&!state.balls.some(b=>b.id===id));
         if(file.kind!=='session'&&!preserveControls)Object.assign(state,window.BilliardsGuidance.preferences(S));
         state.showPocketChances=S.showPocketChances===true;
-        animation=null;S=state;normalizeBallSet();resetRunHistory();
+        animation=null;S=state;normalizeBallSet(!preserveSettledBalls);resetRunHistory();
         if(file.kind==='session'&&file.history.length){runHistory=file.history.filter(h=>h&&Array.isArray(h.balls)&&h.tableL===S.tableL&&h.tableW===S.tableW).slice(-30).map(h=>{try{const v=window.BilliardsLayoutFiles.parse(JSON.stringify({layout:h})).layout;return {...window.BilliardsLayoutFiles.settings(h,defaults),tableL:v.tableL,tableW:v.tableW,ballR:v.ballR,balls:v.balls,allowMissingCueBall:v.allowMissingCueBall,preview:null};}catch(e){return null;}}).filter(Boolean);if(!runHistory.length)runHistory=[cleanSnapshot()];}
         undoStack=runHistory.slice(0,-1).map(h=>JSON.parse(JSON.stringify(h)));
         $('layoutNameInput').value=d.name;$('layoutQuickName').value=d.name;
@@ -3613,7 +3613,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
         }
         catch (e) { }
     }
-    function normalizeBallSet() {
+    function normalizeBallSet(repairOverlaps=true) {
         const international=window.BilliardsInternational;
         S.tableType=international.tableType(S.tableType);
         S.ballSet=international.ballSet(S.ballSet);
@@ -3677,7 +3677,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 missing.push(i);
         S.nextId = missing.length ? missing[0] : lastId+1;
         S.markerSeq = S.balls.some(b=>b.marker) ? Math.max(Number(S.markerSeq) || 1000, maxMarkerId + 1, 1000) : 1000;
-        repairBallOverlaps(S.balls);
+        if(repairOverlaps)repairBallOverlaps(S.balls);
     }
     function legalBallPosition(q, ball, balls = S.balls) {
         const R=S.ballR,D=2*R,epsilon=1e-10,target=keepCueOnTable(q);
@@ -11354,7 +11354,10 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 for(const k of ['speed','follow','sideSpin','cueElevationDeg','airbornePhysics','muBall','ballRest','railRest','railTang','cueEndmassRatio','tableRest','bedImpactMu','pocketedLog','activePlayer','practiceCounter','playerNames','scores'])if(S[k]!==undefined)state[k]=S[k];
                 return {format:'billiards-trainer',version:1,kind:'session',name:'Live session',layout,state,history:[]};
             },
-            restore(file){cuePlayPreview=null;applyTableFile(window.BilliardsLayoutFiles.parse(JSON.stringify(file)),false,null,true);},
+            restore(file,{preserveSettledBalls=false}={}){
+                cuePlayPreview=null;
+                applyTableFile(window.BilliardsLayoutFiles.parse(JSON.stringify(file),{preserveSettledBalls}),false,null,true,null,preserveSettledBalls);
+            },
             stroke:()=>liveStroke(true),
             aim:stroke=>aimFromLive(stroke,true),
             shoot(stroke){return aimFromLive(stroke)&&!!animateShot({liveRemote:true});}

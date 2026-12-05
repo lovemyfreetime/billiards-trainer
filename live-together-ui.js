@@ -58,12 +58,12 @@ function trainerPanel(host){
 function setStatus(value){status=value;const e=dialog?.body.querySelector('[data-live-note]');if(e)e.textContent=value;}
 function note(){const e=U.node('p',status);e.dataset.liveNote='';e.setAttribute('aria-live','polite');return e;}
 const layoutID=cp=>JSON.stringify([cp?.layout?.balls,cp?.layout?.annotations,cp?.layout?.tableType,cp?.layout?.tableL,cp?.layout?.tableW]);
-function table(cp,{preview=false}={}){
+function table(cp,{preview=false,preserveSettledBalls=!!(active?.state()||view?.state)?.apa}={}){
  if(!cp||previewing&&!preview)return;
  if(replaying||bridge.frame().moving){deferred=cp;return;}
  drawnAim=null;
  renderedLagFaces=Apa?.lagFaces(active?.state()||view?.state)||null;
- layoutKey=layoutID(cp);bridge.restore(cp);
+ layoutKey=layoutID(cp);bridge.restore(cp,{preserveSettledBalls});
  paintAimSoon();
 }
 function watchingAim(){

@@ -122,7 +122,9 @@ function setupProblem(s,before){
   if(Math.hypot(x.x-y.x,x.y-y.y)>0.00001)return 'Restore the APA layout. Only move the cue ball when you have ball in hand.';
  }
  const cue=onTable(c,0),r=l.ballR;
- if(!cue||cue.x<r-1e-6||cue.x>l.tableL-r+1e-6||cue.y<r-1e-6||cue.y>l.tableW-r+1e-6)return 'Place the cue ball fully on the cloth.';
+ // Without ball in hand the shooter must play the cue where the last shot
+ // left it, including a pocket shelf. Placement bounds apply only in hand.
+ if(!cue||a.hand&&(cue.x<r-1e-6||cue.x>l.tableL-r+1e-6||cue.y<r-1e-6||cue.y>l.tableW-r+1e-6))return 'Place the cue ball fully on the cloth.';
  if(a.hand==='kitchen'&&cue.x>=l.tableL*.25)return 'Place the center of the cue ball behind the head string.';
  if(a.hand&&c.balls.some(o=>o.id!==0&&!o.marker&&o.active!==false&&Math.hypot(cue.x-o.x,cue.y-o.y)<r*2-1e-5))return 'Keep the cue ball clear of the other balls.';
  return null;

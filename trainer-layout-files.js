@@ -9,7 +9,7 @@ function clean(value,depth=0){
  throw Error('Invalid file content.');
 }
 const equipment=typeof module!=='undefined'&&module.exports?require('./trainer-international.js'):root.BilliardsInternational;
-function parse(text){
+function parse(text,{preserveSettledBalls=false}={}){
  if(text.length>2000000)throw Error('Layout file is too large.');
  const p=clean(JSON.parse(text));if(p.format&&p.format!=='billiards-trainer')throw Error('This is not a Billiards Trainer file.');
  if(p.version&&p.version!==1)throw Error('Unsupported layout file version.');
@@ -29,7 +29,12 @@ function parse(text){
  if(layout.muRoll!==undefined)layout.muRoll=Math.min(.1,Math.max(0,Number(layout.muRoll)||0));
  const seen=new Set();layout.balls=layout.balls.map(b=>{
   if(!b||!Number.isInteger(b.id)||seen.has(b.id)||!(b.marker?b.id>=1000:b.id>=0&&b.id<=lastId)||!Number.isFinite(b.x)||!Number.isFinite(b.y))throw Error('Invalid or duplicate ball.');
-  seen.add(b.id);return {...b,x:Math.max(R,Math.min(L-R,b.x)),y:Math.max(R,Math.min(W-R,b.y)),active:true};
+  seen.add(b.id);
+  const settled=preserveSettledBalls&&p.kind==='session'&&!b.marker&&b.x>=-R&&b.x<=L+R&&b.y>=-R&&b.y<=W+R;
+  // Signed live positions can be on the shelf of a pocket, inside the
+  // pocket opening but beyond the continuous cushion's placement bounds.
+  if(settled)return {...b,active:b.active!==false};
+  return {...b,x:Math.max(R,Math.min(L-R,b.x)),y:Math.max(R,Math.min(W-R,b.y)),active:true};
  });
  layout.name=String(p.name||layout.name||'Shared table').slice(0,60);layout.allowMissingCueBall=!seen.has(0);
  return {kind:p.kind==='session'?'session':'layout',layout,state,history:Array.isArray(p.history)?p.history:[]};
