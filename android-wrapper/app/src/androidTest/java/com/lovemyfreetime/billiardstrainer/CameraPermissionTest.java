@@ -1,6 +1,7 @@
 package com.lovemyfreetime.billiardstrainer;
 
 import android.Manifest;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.webkit.PermissionRequest;
 import androidx.test.core.app.ActivityScenario;
@@ -26,6 +27,47 @@ public class CameraPermissionTest {
         CountDownLatch done=new CountDownLatch(1);AtomicReference<String> value=new AtomicReference<>();
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->a.webView.evaluateJavascript(source,s->{value.set(s);done.countDown();}));
         assertTrue(done.await(20,TimeUnit.SECONDS));return value.get();
+    }
+    private void assertWebViewInputStarts(MainActivity activity,String kind)throws Exception {
+        String probe="window.webViewInputTest='pending';navigator.mediaDevices.getUserMedia({"+kind+":true}).then(s=>{"
+            +"window.webViewInputTest=s.getTracks().some(t=>t.kind==='"+kind+"'&&t.readyState==='live')?'ready':'no live "+kind+"';"
+            +"s.getTracks().forEach(t=>t.stop());}).catch(e=>window.webViewInputTest=e.name+': '+e.message);";
+        // Retry only if cold offline startup navigated away and cleared the probe.
+        String observed=null;
+        for(int attempt=0;attempt<3;attempt++){
+            long readyUntil=System.currentTimeMillis()+45000;
+            boolean pageReady=false;
+            while(System.currentTimeMillis()<readyUntil){
+                if("true".equals(js(activity,"document.readyState==='complete'&&location.hostname==='lovemyfreetime.github.io'&&!location.pathname.endsWith('/__android_start__.html')"))){
+                    pageReady=true;break;
+                }
+                Thread.sleep(200);
+            }
+            assertTrue("Bundled Trainer page did not become ready",pageReady);
+            js(activity,probe);
+            long captureUntil=System.currentTimeMillis()+20000;
+            while(System.currentTimeMillis()<captureUntil){
+                observed=js(activity,"window.webViewInputTest");
+                if("\"ready\"".equals(observed))return;
+                if(observed==null||"null".equals(observed))break;
+                assertEquals("WebView "+kind+" capture failed","\"pending\"",observed);
+                Thread.sleep(100);
+            }
+            if("\"pending\"".equals(observed))break;
+        }
+        assertEquals("WebView "+kind+" capture never completed","\"ready\"",observed);
+    }
+    @Test public void trainerWebViewMicrophoneOpensLiveAudioTrack()throws Exception {
+        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        assertEquals("APK must allow Chromium's Android audio routing",PackageManager.PERMISSION_GRANTED,
+            instrumentation.getTargetContext().checkSelfPermission(Manifest.permission.MODIFY_AUDIO_SETTINGS));
+        instrumentation.getUiAutomation().grantRuntimePermission(
+            instrumentation.getTargetContext().getPackageName(),Manifest.permission.RECORD_AUDIO);
+        AtomicReference<MainActivity> current=new AtomicReference<>();
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(current::set);
+            assertWebViewInputStarts(current.get(),"audio");
+        }
     }
     @Test public void nativeMicrophoneProducesAnAudioFile()throws Exception {
         android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
@@ -77,30 +119,7 @@ public class CameraPermissionTest {
                 Request camera=new Request(BundledApp.ORIGIN,PermissionRequest.RESOURCE_VIDEO_CAPTURE);
                 activity.webView.getWebChromeClient().onPermissionRequest(camera);assertArrayEquals(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE},camera.granted);
             });
-            // The cold offline WebView may navigate again while starting. Retry only
-            // when that reload destroys the temporary JS value, not on media denial.
-            String observed=null;
-            for(int attempt=0;attempt<3;attempt++){
-                long readyUntil=System.currentTimeMillis()+45000;
-                boolean pageReady=false;
-                while(System.currentTimeMillis()<readyUntil){
-                    if("true".equals(js(a,"document.readyState==='complete'&&location.hostname==='lovemyfreetime.github.io'&&!location.pathname.endsWith('/__android_start__.html')"))){
-                        pageReady=true;break;
-                    }
-                    Thread.sleep(200);
-                }
-                assertTrue("Bundled Trainer page did not become ready",pageReady);
-                js(a,"window.cameraTest='pending';navigator.mediaDevices.getUserMedia({video:true,audio:false}).then(s=>{window.cameraTest=s.getVideoTracks().length===1?'ready':'no video';s.getTracks().forEach(t=>t.stop());}).catch(e=>window.cameraTest=e.name)");
-                long captureUntil=System.currentTimeMillis()+20000;
-                while(System.currentTimeMillis()<captureUntil){
-                    observed=js(a,"window.cameraTest");
-                    if("\"ready\"".equals(observed))return;
-                    if(observed==null||"null".equals(observed))break;
-                    if(!"\"pending\"".equals(observed))assertEquals("\"ready\"",observed);
-                    Thread.sleep(100);
-                }
-            }
-            assertEquals("Camera capture never completed after WebView startup","\"ready\"",observed);
+            assertWebViewInputStarts(a,"video");
         }
     }
 }
