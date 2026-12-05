@@ -1,0 +1,85 @@
+name: Build Trainer Android mic sideload APK
+
+on:
+  push:
+    branches:
+      - test/android-mic-sideload-20261205
+    paths:
+      - .github/workflows/android-mic-sideload.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/test/android-mic-sideload-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ANDROID_VERSION_CODE: '1351'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact source and prepare offline content
+        run: |
+          test "$(git rev-parse HEAD^)" = 'd77ec2113a138f2ca292ccbd533e64bbcc7b9b9d'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/android-mic-sideload.yml'
+          python3 scripts/build-native-updates.py
+          python3 scripts/build-offline-assets.py
+          python3 scripts/build-offline-assets.py --check
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          cache-read-only: true
+      - name: Build app with the existing release signing identity
+        working-directory: android-wrapper
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          umask 077
+          export ANDROID_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/trainer-mic-signing.XXXXXX")"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          unset ANDROID_KEYSTORE_BASE64
+          gradle --no-daemon :app:assembleTrainerRelease
+      - name: Verify manifest, complete offline payload and pinned certificate
+        run: |
+          src=android-wrapper/app/build/outputs/apk/trainer/release/app-trainer-release.apk
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          python3 scripts/verify-android-app.py "$src"
+          "$sdk/apksigner" verify --print-certs "$src" > "$RUNNER_TEMP/trainer-mic-cert.txt"
+          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/trainer-mic-cert.txt")
+          test "$cert" = 'a7e01270b7c40cb939d745d391fd8ae34e89c7051c363c11e125ca1616b4d9c7'
+          "$sdk/aapt" dump badging "$src" | sed -n '1p' | grep -F "name='com.lovemyfreetime.billiardstrainer' versionCode='1351' versionName='4.12.1351'"
+          "$sdk/aapt" dump permissions "$src" > "$RUNNER_TEMP/trainer-mic-permissions.txt"
+          grep -F "uses-permission: name='android.permission.RECORD_AUDIO'" "$RUNNER_TEMP/trainer-mic-permissions.txt"
+          grep -F "uses-permission: name='android.permission.MODIFY_AUDIO_SETTINGS'" "$RUNNER_TEMP/trainer-mic-permissions.txt"
+          printf 'Verified signer SHA256 %s\n' "$cert"
+          mkdir "$RUNNER_TEMP/trainer-mic-sideload"
+          cp "$src" "$RUNNER_TEMP/trainer-mic-sideload/Billiards-Trainer-Android-4.12.1351-Mic-Test.apk"
+          cd "$RUNNER_TEMP/trainer-mic-sideload"
+          sha256sum 'Billiards-Trainer-Android-4.12.1351-Mic-Test.apk' | tee SHA256SUMS
+      - name: Save sideload APK, without publishing a release
+        uses: actions/upload-artifact@v4
+        with:
+          name: trainer-android-4.12.1351-mic-sideload
+          path: ${{ runner.temp }}/trainer-mic-sideload/*
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
