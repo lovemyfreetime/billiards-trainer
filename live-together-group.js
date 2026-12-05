@@ -82,7 +82,6 @@ function drawPanel(){
  if(view?.leader&&s?.scene?.kind==='play'){
   const back=U.button('Return group to Trainer',()=>void room.go('trainer').catch(e=>note(e.message)));
   back.disabled=!view.can;actions.append(back);
-  if(s.seats.length<s.capacity)body.append(root.BilliardsTogetherUI.shareBox(room.token,'match',false,'',true,room.nearby).box);
  }
 }
 function openPanel(opts){
@@ -98,7 +97,7 @@ function hello(){
 async function connect(){
  if(!flag||room)return;
  const pending=load();
- if(!C.fmt(pending?.token)||Date.now()-pending.at>C.retain){note('Reopen the Cue Play invitation to rejoin the group.');return;}
+ if(!C.fmt(pending?.token)||Date.now()-pending.at>C.retain){note('Open Cue Play to join a match.');return;}
  try{
   room=await M.open({token:pending.token,nearby:pending.nearby,status:note,change(value){
    const old=view;view=value;

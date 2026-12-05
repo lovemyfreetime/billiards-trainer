@@ -208,6 +208,12 @@ body[data-cue-apa-ruling] #animate{background:#4b3823!important;color:#ffe2b0!im
 .cue-lobby-setup p{margin:0}
 .cue-lobby-player .cue-lobby-primary,.cue-lobby-next .cue-lobby-primary{color:#eefaff;background:#225b70;border-color:#80cbeb;font-weight:700}
 .cue-lobby-setup>label{display:grid;gap:4px}
+.cue-play-choices,.cue-play-choices>label{display:grid;gap:6px;min-width:0;margin:0}
+.cue-play-choices input{box-sizing:border-box;width:100%;min-width:0;min-height:32px;font:inherit}
+.cue-play-choice-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cue-play-choice-actions button{min-width:0;min-height:34px;white-space:normal}
+.cue-play-choices [hidden],#trainerCuePlay [data-live-note]:empty,#trainerCuePlay [role=status]:empty{display:none}
+.cue-play-dock .live-session-body:has(>.cue-play-choices)>:not(.cue-play-choices){display:none}
 .cue-league-cloth-controls{margin-top:8px;border-top:1px solid #547684}
 .cue-league-cloth-controls label{display:grid;gap:3px;margin:7px 0}
 .cue-league-cloth-controls label:has(input[type=checkbox]){display:flex;align-items:center;justify-content:space-between}

@@ -1,10 +1,10 @@
 (function(root){'use strict';
 const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsTogetherMatch,U=root.BilliardsLiveUI,S=root.BilliardsCuePlayStatus;
-let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,editingInvite=false,layoutKey='',aimKey='',page='home',previewing=false;
+let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,layoutKey='',aimKey='',page='home',previewing=false,roomGeneration=0,playOnConnect=false;
 const leagueCloth=root.BilliardsLeagueCloth;
 let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0,renderedLagFaces=null;
 const Apa=root.BilliardsApa;
-const lobbyLabels={apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'};
+const lobbyLabels={open:'Open Table',eight:'8-ball',nine:'9-ball',apa8:'APA 8-ball',apa9:'APA 9-ball',learning:'Lessons'};
 const PROFILE='cue-play-player-name-v1';
 const playerName=()=>C.cleanName(C.load('localStorage',PROFILE),'');
 function saveName(value){C.store('localStorage',PROFILE,C.cleanName(value,''));}
@@ -19,7 +19,6 @@ function reconnect(show=false,force=false){
 }
 const enabled=()=>!!N?.enabled();
 const label=k=>k==='lesson'?'Lesson':'Match';
-const input=(text,value)=>{const group=U.node('label',text),field=U.node('input');field.maxLength=28;field.value=value;group.append(field);return {group,field};};
 function url(token,nearby){return C.inviteLink(token,new URL('./',location.href),nearby?C.nearbyRelay:C.relayTag());}
 function shareBox(token,mode,continued=false,game='',showLink=false,nearby=false){
  const href=url(token,nearby),words=C.uiText(mode,continued,game),box=U.node('section','','live-share-box'),actions=U.node('div','','live-share-actions');
@@ -45,15 +44,14 @@ function trainerPanel(host){
  let region=document.getElementById('trainerCuePlay');
  if(!region){region=U.node('div');region.id='trainerCuePlay';region.dataset.btgAllow='1';target.prepend(region);}
  const body=U.node('div','','live-session-body'),actions=U.node('div','','live-footer-actions');
- const close=()=>{root.BilliardsTrainerMenu?.close();if(host&&!preparing&&page!=='lobby')home(false);};
+ const close=()=>root.BilliardsTrainerMenu?.close();
  const back=U.button('← Back',()=>home(false));back.className='cue-play-back';back.setAttribute('aria-label','Back to Cue Play choices');
- const join=U.cuePlayInviteEntry(false,{hostHint:!host,compact:true,canJoin:()=>!preparing&&(!active||active.state()?.phase==='ended')});
- region.replaceChildren(...(host?[back]:[]),body,actions,join,U.button('Back to table',close));
+ region.replaceChildren(...(host?[back]:[]),body,actions,U.button('Back to table',close));
  function open(){
   if(root.BilliardsTrainerMenu)root.BilliardsTrainerMenu.reveal('menuCuePlay');
   else root.addEventListener('billiards:trainer-menu-ready',open,{once:true});
  }
- return {body,actions,open,close,inline:true,join,back};
+ return {body,actions,open,close,back};
 }
 function setStatus(value){status=value;const e=dialog?.body.querySelector('[data-live-note]');if(e)e.textContent=value;}
 function note(){const e=U.node('p',status);e.dataset.liveNote='';e.setAttribute('aria-live','polite');return e;}
@@ -64,39 +62,11 @@ function table(cp,{preview=false}={}){
  renderedLagFaces=Apa?.lagFaces(active?.state()||view?.state)||null;
  layoutKey=layoutID(cp);bridge.restore(cp);
 }
-function prepare(mode,saved,replace=null,nearby=false){
- page='settings';editingInvite=!!replace;if(dialog.back)dialog.back.hidden=false;if(dialog.join)dialog.join.hidden=true;
- dialog.actions.replaceChildren();
- const body=dialog.body,name=input('Your name ',replace?.seats[0]?.name||playerName()||saved?.name||(mode==='lesson'?'Instructor':'Player 1'));body.replaceChildren(U.node('h3',replace?'Invite Settings':nearby?'Nearby · Wi-Fi / Bluetooth':mode==='lesson'?'Share an Invite':'Match Settings'),name.group);
- const field=U.node('select'),counter=U.node('label','Players ');
- for(let n=2;n<=C.maxMatchSeats;n++){const x=U.node('option',String(n));x.value=n;field.append(x);}
- field.value=String(replace?.capacity??(saved?.manifest?JSON.parse(saved.manifest.m).capacity||2:2));counter.append(field);
- if(mode==='match')body.append(counter);
- function submit(){
-  editingInvite=false;saveName(name.field.value);
-  const args={host:true,mode,nearby,name:name.field.value,capacity:mode==='lesson'?2:+field.value,snapshot:saved?.snapshot||bridge.checkpoint(),score:saved?.score,carry:saved?.seats?.map((p,i)=>({id:p.id,score:saved.score?.[i]})),snapshotFromSave:!!saved};
-  if(!replace){void open(args);return;}
-  page='room';
-  if(active?.state()?.phase!=='waiting'||active.state().seats.length!==1){if(view)paint(view);setStatus('Your friends have started joining this invite.');return;}
-  const previous=active;active=null;void previous.leave().then(()=>open(args));
- }
- body.append(U.button(replace?'Update Invite':saved?'Create continuation':'Create Invite',submit),note());
- if(replace)dialog.actions.append(U.button('Keep current invite',()=>{page='room';editingInvite=false;delete body.dataset.livePaint;if(view)paint(view);}));
-}
-function saved(){
- const s=M.recent();
- if(!s?.genesis||!s.manifest)return null;
- try{
-  const last=s.list?.at(-1)?.proposal,op=last?JSON.parse(last.m).op:null,meta=JSON.parse(s.manifest.m);
-  return {...s,...(s.confirmed||{snapshot:op?.snapshot||JSON.parse(s.genesis.m).snapshot,score:[],phase:op?.type==='end'?'ended':'waiting'}),mode:meta.mode};
- }catch{return null;}
-}
 function room(){
- page='room';editingInvite=false;delete dialog.body.dataset.livePaint;
- if(dialog.join)dialog.join.hidden=true;
+ page='room';delete dialog.body.dataset.livePaint;
  if(dialog.back)dialog.back.hidden=false;
  if(view?.mine)paint(view);
- else if(active)dialog.body.replaceChildren(U.node('h3','Connecting to the group'),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',()=>{active.close();active=null;forget();clearTimeout(waitForInvite);home(false);}));
+ else if(active)dialog.body.replaceChildren(U.node('h3','Connecting to the group'),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',()=>{active.close();active=null;roomGeneration++;forget();clearTimeout(waitForInvite);home(false);}));
  dialog.open();
 }
 function focusRoomChoice(selector){
@@ -120,147 +90,103 @@ function populateLevels(select,game,value){
  }
  select.value=String(Apa.levelValid(game,value)?value:3);
 }
-function privateApa(){
- stopLobby();page='settings';dialog.actions.replaceChildren();dialog.join.hidden=true;dialog.back.hidden=false;
- const name=input('Your name ',playerName()),type=U.node('select'),a=U.node('select'),b=U.node('select');
- const field=(label,el)=>{const n=U.node('label',label);el.setAttribute('aria-label',label.trim());n.append(el);return n;};
- for(const id of ['eight','nine']){const x=U.node('option',Apa.names[id]);x.value=id;type.append(x);}
- const update=()=>{populateLevels(a,type.value,C.load('localStorage','cue-apa-level-'+type.value)||3);populateLevels(b,type.value,3);};type.onchange=update;update();
- dialog.body.replaceChildren(U.node('h3','Private APA match'),name.group,field('Format ',type),field('Your skill level ',a),field('Guest skill level ',b),
-  U.node('p','Enter the players’ APA skill levels. Once both join, the Trainer sets up the lag and gives the winner the break.'),
-  U.button('Create APA invite',()=>{
-   const snapshot=bridge.checkpoint();if(!snapshot){setStatus('Finish the current shot first.');return;}
-   const league=Apa.configure(type.value,[Number(a.value),Number(b.value)],2);
-   C.store('localStorage','cue-apa-level-'+type.value,league.levels[0]);saveName(name.field.value);
-   void open({host:true,mode:'match',name:name.field.value||'Player 1',capacity:2,snapshot,league});
-  }),note());
-}
-async function showLobby(kind=Apa?'apa8':'eight'){
- if(active||preparing||!N.lobbyEnabled())return;
- stopLobby();page='lobby';
- if(dialog.join)dialog.join.hidden=true;
+async function showLobby(intent,name,{queue='open',fromPlay=false}={}){
+ if(active||preparing)return;
+ if(!N.lobbyEnabled()){setStatus('Cue Play is unavailable right now.');dialog.open();return;}
+ stopLobby();page='lobby';status='';
  if(dialog.back)dialog.back.hidden=false;
  dialog.actions.replaceChildren();dialog.open();
- const body=dialog.body,version=loadGeneration,learning=kind==='learning';
- const profile=input('Display name ',playerName()),pick=U.node('select'),label=U.node('label',learning?'Join as ':'Choose a table ');
- const choices=learning?{student:'Student · looking for an instructor',instructor:'Instructor · looking for a student'}:{...(Apa?{apa8:lobbyLabels.apa8,apa9:lobbyLabels.apa9}:{}),eight:lobbyLabels.eight,nine:lobbyLabels.nine,open:lobbyLabels.open};
- for(const [id,title] of Object.entries(choices)){const option=U.node('option',title);option.value=id;pick.append(option);}
- label.append(pick);
- const levelField=U.node('select'),levelLabel=U.node('label','Your APA skill level ');levelLabel.append(levelField);levelField.setAttribute('aria-label','Your APA skill level');
- function updateLevels(){
-  const game=Apa?.queues[pick.value];levelLabel.hidden=!game;if(!game)return;
-  populateLevels(levelField,game,C.load('localStorage','cue-apa-level-'+game)||3);
- }
- updateLevels();pick.onchange=updateLevels;
- const hint=U.node('p',learning?'Choose the role you want for this session. Students and instructors are matched one-on-one.':'Choose APA for a handicapped league match, or pick a practice table for Trainer scoring.');
- const privacy=U.node('p','Your display name is visible while you’re waiting.');
- const setup=U.node('div','','cue-lobby-setup');
- setup.append(hint,profile.group,label,levelLabel,privacy);
- const nextStep=U.node('section','','cue-lobby-next');nextStep.hidden=true;
- const roster=U.node('section','','cue-lobby-roster');
- const status=U.node('p');status.setAttribute('role','status');
- const controls=U.node('div','','cue-lobby-actions');
- const join=U.button('Join waiting list',()=>void begin());
- const title=learning?'Learning Lobby':'Game Lobby';
- let state='',start=0,lib;
- body.replaceChildren(U.node('h3',title),setup,join,nextStep,status,roster,controls);
- const kindName=learning?'lesson':'match',requestLabel=learning?'Request lesson':'Request match',acceptLabel=learning?'Accept & start lesson':'Accept & start match';
- profile.field.addEventListener('change',()=>saveName(profile.field.value));
+ const body=dialog.body,version=loadGeneration,hosting=intent==='host',title=hosting?'Host a Match':'Join a Match';
+ const formats=Object.entries(lobbyLabels).filter(([id])=>Apa||!id.startsWith('apa'));
+ const pick=U.node('select'),label=U.node('label',hosting?'Game':'Game filter'),levelField=U.node('select');
+ const levelLabel=U.node('label','Your APA skill level');levelLabel.append(levelField);
+ levelField.setAttribute('aria-label','Your APA skill level');
+ const choice=(value,title)=>{const option=U.node('option',title);option.value=value;return option;};
+ if(!hosting)pick.append(choice('all','All Matches'));
+ for(const [id,text] of formats)pick.append(choice(id,text));
+ pick.value=hosting?queue:'all';label.append(pick);
+ const notice=U.node('p','Opening Cue Play…');notice.setAttribute('role','status');
+ const rows=U.node('div','','cue-lobby-roster'),buttons=U.node('div','','cue-lobby-actions');
+ const game=Apa?.queues[queue],skill=type=>Number(C.load('localStorage','cue-apa-level-'+type)||3);
+ levelLabel.hidden=!hosting||!game;if(hosting&&game)populateLevels(levelField,game,skill(game));
+ body.replaceChildren(U.node('h3',title),label,levelLabel,notice,rows,buttons);
+ let latest,selecting=null,key='';
+ const current=()=>version===loadGeneration&&page==='lobby';
  function draw(data){
-  if(version!==loadGeneration||page!=='lobby')return;
-  const pending=data.pending,expired=data.expired;
-  const ready=data.players.map(p=>[p.id,p.name,p.role,p.level]);
-  const key=JSON.stringify([data.online,data.note,pending?.id,pending?.stage,ready,expired]);
-  if(key===state)return;state=key;
-  const chosen=learning?(pick.value==='student'?'Looking for an instructor':'Looking for a student'):lobbyLabels[pick.value];
-  const line=pending?.stage==='received'?pending.peer+' wants to start a '+kindName+'.':pending?.stage==='sent'?'Request sent to '+pending.peer+'.':pending?'Connecting to '+pending.peer+'…':data.online?chosen+' · '+ready.length+' waiting':expired?'Waiting list timed out':'Connecting to the waiting list…';
-  let quick={label:'Open waiting list',open:true};
-  if(!data.online&&!expired)quick={label:'Reconnect lobby',retry:true};
-  else if(pending?.stage==='received')quick={label:acceptLabel,aria:'Accept incoming '+kindName,accept:true};
-  else if(!pending&&ready.length===1&&data.online)quick={label:requestLabel,target:ready[0][0],aria:'Request available '+kindName};
-  S?.setLobby({title,turn:line,tone:pending?.stage==='received'?'mine':data.online?'waiting':'lost',turnKey:pending?.id,control:quick});
-  nextStep.replaceChildren();roster.replaceChildren();controls.replaceChildren();
-  status.textContent=data.note||'';
-  nextStep.hidden=false;
-  nextStep.append(U.node('strong',line));
-  if(pending?.stage==='received'){
-   nextStep.append(U.node('p',learning?'Accept and the instructor’s table will open automatically.':'Accept to open a private table. APA matches start with a lag for the first break.'));
-   const ok=U.button(acceptLabel,()=>lobby?.accept());ok.className='cue-lobby-primary';nextStep.append(ok,U.button('Decline',()=>lobby?.decline()));
-  }else if(pending?.stage==='sent'){
-   nextStep.append(U.node('p','The other player should tap '+acceptLabel+' on their screen. You don’t need to start it again.'));
-   controls.append(U.button('Cancel request',()=>lobby?.decline()));
-  }else if(pending)nextStep.append(U.node('p','The private table will open when both devices connect.'));
-  else if(data.online){
-   nextStep.append(U.node('p',ready.length?'Tap '+requestLabel+' next to a name. The other player accepts on their device.':learning?'Leave this waiting list open, or tap Back to table. You’ll stay available for a '+(pick.value==='student'?'lesson with an instructor':'student')+'.':'Both players need to join the same queue. You can go back to the table while you wait.'));
-   for(const [id,name,role,level] of ready){
-    const row=U.node('div','','cue-lobby-player'),description=U.node('span',name+(learning?' · '+(role==='student'?'Student':'Instructor'):level?' · SL '+level:''));
-    const request=U.button(requestLabel,()=>lobby?.request(id));request.className='cue-lobby-primary';request.setAttribute('aria-label',requestLabel+' with '+name);
-    row.append(description,request);roster.append(row);
-   }
-  }else controls.append(U.button(expired?'Rejoin waiting list':'Reconnect lobby',()=>expired?void begin():lobby?.reconnect()));
-  if(!expired)controls.append(U.button('Leave waiting list',()=>void showLobby(kind)));
+  if(!current())return;
+  latest=data;
+  const visible=data.matches.filter(p=>pick.value==='all'||p.queue===pick.value);
+  if(selecting&&!visible.some(p=>p.id===selecting.id))selecting=null;
+  const pending=data.pending;
+  const nextKey=JSON.stringify([data.online,data.expired,data.note,pending?.id,pending?.starting,visible.map(p=>[p.id,p.name,p.queue,p.ticket]),selecting?.id]);
+  if(nextKey===key)return;key=nextKey;
+  const line=data.note||(data.expired?'':pending?'Joining '+pending.name+'…':!data.online?'Opening Cue Play…':hosting?'Waiting for a player…':visible.length?'':'No matches available yet.');
+  notice.textContent=line;
+  S?.setLobby({title,turn:line||(hosting?'Waiting for a player…':'Choose a match'),tone:data.online?'waiting':'lost',control:{label:'Open Lobby',open:true}});
+  pick.disabled=!!pending;rows.replaceChildren();buttons.replaceChildren();
+  levelLabel.hidden=hosting?!game:!selecting;
+  if(pending&&!pending.starting&&!hosting)buttons.append(U.button('Cancel',()=>lobby?.cancel()));
+  if(data.expired)buttons.append(U.button('Open Lobby',()=>void showLobby(intent,name,{queue,fromPlay})));
+  else if(!data.online&&data.note)buttons.append(U.button('Try Again',()=>lobby?.reconnect()));
+  if(hosting||pending||!data.online)return;
+  function join(p,level){
+   if(!lobby?.join(p.id,level)){selecting=null;key='';draw(data);notice.textContent='That match is no longer available.';}
+  }
+  if(selecting){
+   const peer=selecting,type=Apa.queues[peer.queue];
+   populateLevels(levelField,type,skill(type));levelLabel.hidden=false;
+   rows.append(U.node('p',peer.name+' · '+lobbyLabels[peer.queue]));
+   buttons.append(U.button('Join Match',()=>{const level=Number(levelField.value);C.store('localStorage','cue-apa-level-'+type,level);selecting=null;join(peer,level);}),
+    U.button('Cancel',()=>{selecting=null;key='';draw(data);}));
+   return;
+  }
+  for(const p of visible){
+   const row=U.node('div','','cue-lobby-player'),joinMatch=U.button('Join',()=>{
+    if(Apa?.queues[p.queue]){selecting=p;key='';draw(data);levelField.focus();}
+    else join(p);
+   });
+   joinMatch.setAttribute('aria-label','Join '+p.name);joinMatch.className='cue-lobby-primary';
+   row.append(U.node('span',p.name+' · '+lobbyLabels[p.queue]),joinMatch);rows.append(row);
+  }
  }
- async function begin(){
-  if(page!=='lobby'||version!==loadGeneration||start)return;
-  start=1;join.disabled=true;profile.field.disabled=true;pick.disabled=true;levelField.disabled=true;state='';status.textContent='Connecting to the lobby…';
-  saveName(profile.field.value);
-  if(!levelLabel.hidden)C.store('localStorage','cue-apa-level-'+Apa.queues[pick.value],Number(levelField.value));
-  try{
-   loadingLobby ||= import('./cue-play-lobby.mjs').catch(e=>{loadingLobby=null;throw e;});
-   lib=await loadingLobby;
-   if(version!==loadGeneration)return;
-   lobby?.close();
-   const session=await lib.open({queue:learning?'learning':pick.value,role:learning?pick.value:'player',level:levelLabel.hidden?undefined:Number(levelField.value),name:profile.field.value,change:draw,async match(found){
-    if(version!==loadGeneration||active||preparing)throw Error('Leave the current room before taking another match.');
-    const mode=learning?'lesson':'match';
-    let snapshot=found.host?bridge.checkpoint():null;
-    if(found.host&&!snapshot&&bridge.frame().moving){
-     const deadline=Date.now()+22000;
-     status.textContent='The match is accepted. Your table will open when this shot finishes.';
-     S?.setLobby({title,turn:'Accepted · waiting for this shot',tone:'waiting',control:{label:'Open waiting list',open:true}});
-     while(!snapshot&&bridge.frame().moving&&Date.now()<deadline&&version===loadGeneration){
-      await new Promise(resolve=>setTimeout(resolve,200));snapshot=bridge.checkpoint();
-     }
+ pick.onchange=()=>{
+  if(hosting)void showLobby(intent,name,{queue:pick.value,fromPlay});
+  else{selecting=null;key='';if(latest)draw(latest);}
+ };
+ levelField.onchange=()=>{if(hosting&&game){C.store('localStorage','cue-apa-level-'+game,Number(levelField.value));void showLobby(intent,name,{queue,fromPlay});}};
+ try{
+  loadingLobby ||= import('./cue-play-lobby.mjs').catch(e=>{loadingLobby=null;throw e;});
+  const lib=await loadingLobby;if(!current())return;
+  const session=await lib.open({intent,queue,name,level:hosting&&game?Number(levelField.value):undefined,change:draw,async match(found){
+   if(!current()||active||preparing)throw Error('Match unavailable.');
+   let snapshot=found.host?bridge.checkpoint():null;
+   if(found.host&&!snapshot&&bridge.frame().moving){
+    const deadline=Date.now()+22000;notice.textContent='Starting after this shot…';
+    while(!snapshot&&bridge.frame().moving&&Date.now()<deadline&&current()){
+     await new Promise(resolve=>setTimeout(resolve,200));snapshot=bridge.checkpoint();
     }
-    if(version!==loadGeneration)return;
-    if(found.host&&!snapshot)throw Error('Finish the current shot, then request the match again.');
-    if(snapshot)snapshot=lib.rack(snapshot,found.queue);
-    lobbyLaunchTimeout=setTimeout(()=>stopLobby(),20000);
-    const room=await open({...found,publicRoom:true,mode,capacity:2,snapshot,guest:found.name});
-    if(!room){stopLobby();home(false);setStatus('The lobby table could not open. Find a match again.');}
-   }});
-   if(version!==loadGeneration)session.close();else{lobby=session;join.hidden=true;setup.hidden=true;}
-  }catch(e){status.textContent=e.message||'Could not connect to Cue Play. Try again.';join.hidden=false;setup.hidden=false;join.disabled=profile.field.disabled=pick.disabled=levelField.disabled=false;}
-  finally{start=0;}
+   }
+   if(!current())return;
+   if(found.host&&!snapshot)throw Error('Finish the current shot.');
+   if(snapshot)snapshot=lib.rack(snapshot,found.queue);
+   lobbyLaunchTimeout=setTimeout(()=>stopLobby(),25000);
+   const room=await open({...found,publicRoom:true,mode:found.queue==='learning'?'lesson':'match',capacity:2,snapshot,guest:found.name,
+    playOnConnect:found.host&&fromPlay&&found.queue==='open'});
+   if(!room){stopLobby();home(false);setStatus('Could not open the match. Try again.');}
+  }});
+  if(!current())session.close();else lobby=session;
+ }catch{
+  if(current()){notice.textContent='Could not open Cue Play.';buttons.replaceChildren(U.button('Try Again',()=>void showLobby(intent,name,{queue,fromPlay})));}
  }
 }
 function home(show=true){
  if(preparing){if(show)dialog.open();return;}
- stopLobby();page='home';editingInvite=false;dialog.actions.replaceChildren();
- if(dialog.join)dialog.join.hidden=!!active;
+ stopLobby();page='home';status='';dialog.actions.replaceChildren();
  if(dialog.back)dialog.back.hidden=true;
  const body=dialog.body;delete body.dataset.livePaint;
- const profile=input('Player name ',playerName());profile.field.placeholder='Optional';
- profile.field.addEventListener('change',()=>saveName(profile.field.value));
- body.replaceChildren(U.node('h3','Cue Play'),profile.group,U.node('p','Your name is saved on this device for future invites.'));
- if(active){
-  body.append(U.button('Return to room',room),U.node('p','You stay in the group when you go back to the table.'));
- }else{
-  if(N.lobbyEnabled()){
-   const find=U.button('Find a match',()=>void showLobby());find.className='cue-lobby-primary';
-   body.append(find,U.button('Learning Lobby',()=>void showLobby('learning')),U.node('h4','Private invites'));
-  }
-  body.append(U.button('Play with Friends',()=>open({host:true,mode:'match',name:profile.field.value||'Player 1',capacity:2,snapshot:bridge.checkpoint()})),U.button('Start a Lesson',()=>prepare('lesson')));
-  if(Apa)body.append(U.button('Private APA match',privateApa));
-  if(N.nearby())body.append(U.button('Nearby · Wi-Fi / Bluetooth',()=>prepare('match',null,null,true)));
-  const data=saved();
-  if(data?.token){
-   if(data.phase!=='ended')body.append(U.button('Rejoin '+label(data.mode),()=>open({token:data.token})));
-   if(data.snapshot)body.append(U.button('Continue '+label(data.mode),()=>prepare(data.mode,data,null,!!data.nearby)));
-  }
-  if(!dialog.inline)body.append(U.cuePlayInviteEntry(false,{hostHint:false}));
- }
- body.append(note());if(show)dialog.open();
+ body.replaceChildren(U.node('h3','Cue Play'),
+  active?U.button('Return to Match',room):U.cuePlayChoices((intent,name)=>void showLobby(intent,name)),note());
+ if(show)dialog.open();
 }
 function preview(value){
  if(!active?.state()?.roomUx||previewing===value)return;
@@ -277,7 +203,6 @@ function historyAction(direction){
  if(previewing||!active?.canEdit()||bridge.frame().moving)return;
  void Promise.resolve(active.history(direction)).catch(e=>setStatus(e.message||'Could not restore table history.'));
 }
-let paintShare;
 function apaPanel(s,data){
  const a=s.apa,i=s.seats.findIndex(p=>p.id===data.id),mine=s.turn===data.id,ready=data.canLeague&&!bridge.frame().moving;
  const decision=S?.decisionState(s,data.id);
@@ -400,37 +325,26 @@ function paint(data){
   const button=document.getElementById(id);
   if(button){button.disabled=!available;button.textContent=id==='undoShot'?'Undo Shared Change':'Redo Shared Change';}
  }}
- const s=data.state,meta=data.meta;
- const faces=data.mine?(Apa?.lagFaces(s)||null):null;
+ const s=data.state,faces=data.mine?(Apa?.lagFaces(s)||null):null;
  if(faces!==renderedLagFaces&&!replaying&&!deferred&&!bridge.frame().moving){
   renderedLagFaces=faces;root.billiardsTourBridge?.redrawLessonAids();
  }
  leagueCloth?.setMatch(data.mine&&s?.apa&&s.phase==='playing'?'apa':null,s?.apa?Apa.names[s.apa.game]:'');
- if(!s||!data.mine||!active)return;
+ if(!s||!data.mine||!active||s.phase==='ended')return;
+ retain(active.token,active.nearby);
  root.BilliardsCueGroup?.navigate(active,s);
- if(s.phase==='ended')forget();else retain(active.token,active.nearby);
- if(page!=='room'||editingInvite)return;
- if(data.mine&&s.phase==='playing')S?.setLobby(null);
- const type=s.apa?Apa.names[s.apa.game]:label(s.mode),instructor=s.chair===data.id,mine=s.seats.find(p=>p.id===data.id),turn=s.seats.find(p=>p.id===s.turn);
- const decision=S?.decisionState(s,data.id);
- const line=s.phase==='ended'?type+' ended · table saved':s.phase==='waiting'?`${s.seats.length} of ${s.capacity} seats joined`:(!data.quorum||!data.hostOnline)?'Waiting for players to reconnect':decision?.turn|| (s.apa?.stage==='lag'?(s.apa.lagPlay?'Lag for the first break':'Match not started'):turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot'));
- const body=dialog.body,actions=[];
  if(s.lobbyQueue&&s.seats.length>=2&&lobby)stopLobby();
- const moreSeats=s.mode==='match'&&s.turnRules===1&&s.phase==='playing'&&s.seats.length<s.capacity;
- const showInvite=!s.lobbyQueue&&data.leader&&(s.phase==='waiting'||moreSeats);
- if(showInvite&&!paintShare)paintShare=shareBox(active.token,s.mode,meta.continued,'',true,active.nearby);
- if(showInvite)paintShare.paint(data.network?.primary||data.network?.backup||data.network?.direct?.length?'waiting':'connecting');
- const heading=U.node('div','','cue-play-room-heading');
- heading.append(U.node('h3',s.lobbyQueue?lobbyLabels[s.lobbyQueue]:s.phase==='waiting'&&data.leader?'Share an Invite':type),U.node('p',line,'live-roster-status'));
- const items=[heading,U.node('p','Your seat · '+mine?.name)];
- if(s.apa)items.push(apaPanel(s,data));
- if(s.phase==='waiting'&&data.leader&&s.mode==='match'&&s.seats.length<s.capacity){
-  const count=(s.turnRules===1?2:s.capacity)-s.seats.length;
-  if(modern)items.push(U.node('p',s.lobbyQueue?'Connecting the other player. The table starts automatically when both devices join.':'Play begins automatically when a friend joins.'));
-  else if(count>0)items.push(U.node('p','Start Playing becomes available when '+(count===1?'1 more player joins':count+' more players join')+'.'));
-  else items.push(U.node('p','You can start now. Open seats can join after a shot settles.'));
+ if(playOnConnect&&s.phase==='playing'&&data.can&&data.leader){
+  playOnConnect=false;void active.go('play',s.snapshot).catch(()=>{});
  }
- if(showInvite&&paintShare)items.push(paintShare.box);
+ if(page!=='room')return;
+ const type=s.lobbyQueue?lobbyLabels[s.lobbyQueue]:s.apa?Apa.names[s.apa.game]:label(s.mode);
+ const instructor=s.chair===data.id,turn=s.seats.find(p=>p.id===s.turn),decision=S?.decisionState(s,data.id);
+ const line=s.phase==='waiting'?'Waiting for players…':!data.quorum||!data.hostOnline?'Reconnecting…':decision?.turn|| (s.apa?.stage==='lag'?(s.apa.lagPlay?'Lag for the first break':'Match not started'):turn?.name+' has '+(s.mode==='lesson'?'table control':'the shot'));
+ const body=dialog.body,actions=[],heading=U.node('div','','cue-play-room-heading');
+ heading.append(U.node('h3',type),U.node('p',line,'live-roster-status'));
+ const items=[heading];
+ if(s.apa)items.push(apaPanel(s,data));
  if(!s.apa&&s.mode==='match'&&s.phase==='playing'){
   const scores=U.node('ul','','live-scores');
   s.seats.forEach((seat,i)=>scores.append(U.node('li',seat.name+' · '+s.score[i],seat.id===s.turn?'active':'')));
@@ -438,7 +352,6 @@ function paint(data){
   if(s.lastOutcome)items.push(U.node('p',s.lastOutcome==='made'?'Legal pot · same player continues.':s.lastOutcome==='foul'?'Foul · turn passed.':'Miss · turn passed.'));
  }
  if(s.phase==='waiting'){
-  if(s.lobbyQueue&&s.seats.length<2)actions.push(U.button('Reconnect table',()=>reconnect(true)));
   if(!modern&&s.mode==='match'&&data.leader){
    const start=U.button('Start Playing',()=>{const snapshot=bridge.checkpoint();if(snapshot)active.control({type:'start',snapshot});});
    const required=s.turnRules===1?2:s.capacity;
@@ -453,10 +366,9 @@ function paint(data){
    const share=U.button('Refresh for everyone',refresh),undo=U.button('Undo shared change',()=>historyAction('undo')),redo=U.button('Redo shared change',()=>historyAction('redo'));
    share.disabled=!can;undo.disabled=!can||!s.undo.length;redo.disabled=!can||!s.redo.length;
    row.append(share,undo,redo);items.push(row);
-   items.push(U.node('p',previewing?'Local preview · changes are not sent to the group.':s.turn===data.id?'Your edits stay on this device until you refresh or shoot.':'Table controls are locked while another player is up.'));
   }
   if(modern&&!s.apa&&s.scene?.kind!=='play'&&s.turn!==data.id){
-   const local=U.button(previewing?'Exit local preview':'Bypass controls · local only',()=>preview(!previewing));
+   const local=U.button(previewing?'Exit local preview':'Preview Table',()=>preview(!previewing));
    items.push(local);
   }
   if(!s.apa&&s.scene?.kind==='trainer'&&data.leader){
@@ -473,58 +385,66 @@ function paint(data){
    const b=U.button('Pass Turn',()=>active.pass());b.disabled=!active.canShoot();items.push(b);
   }
  }
- const leave=U.button(s.phase==='ended'?'Back to solo table':'Leave',async()=>{
+ const leave=U.button('Leave Match',async()=>{
   if(busy)return;
-  busy=true;leave.disabled=true;forget();
-  try{await active.leave();}finally{active=null;paintShare=null;replaying=false;previewing=false;
-  const undo=document.getElementById('undoShot'),redo=document.getElementById('redoShot');
-  if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';deferred=null;renderedLagFaces=null;busy=false;S?.setTrainer(null);leagueCloth?.setMatch(null);if(solo){bridge.restore(solo);solo=null;}home(false);dialog.close();}
+  busy=true;leave.disabled=true;
+  const session=active;
+  try{await session.leave();}finally{if(active===session)resetRoom(solo);}
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
- if(!s.lobbyQueue&&data.leader&&!s.apa&&s.mode==='match'&&s.phase==='waiting'&&s.seats.length===1)options.append(U.button('Invite Settings',()=>{delete body.dataset.livePaint;prepare('match',null,s,active.nearby);}));
- if((!data.quorum||!data.hostOnline)&&s.phase!=='ended')options.append(U.button('Reconnect',()=>reconnect(true)));
- if(data.leader&&s.phase!=='ended'){
-  const end=U.button('End for Everyone',()=>{if(!root.confirm('End this '+type.toLowerCase()+' for everyone? The current table will stay saved.'))return;active.control({type:'end'});});
+ if(!data.quorum||!data.hostOnline)options.append(U.button('Reconnect',()=>reconnect(true)));
+ if(data.leader){
+  const end=U.button('End Match',()=>{end.disabled=true;void active.control({type:'end'}).then(ok=>{if(!ok)end.disabled=false;},()=>{end.disabled=false;});});
   end.disabled=!data.can||!!data.shot;options.append(end);
  }
  items.push(note());
- // Keep the same QR and controls in place while the heartbeat runs.
  const key=[s.seq,s.phase,data.can,data.canLeague,data.quorum,data.hostOnline,data.peerCount,!!data.shot,previewing,!!s.apa&&bridge.frame().moving].join(':');
  if(body.dataset.livePaint===key)return;
  body.dataset.livePaint=key;body.replaceChildren(...items);dialog.actions.replaceChildren(...actions);
 }
+function resetRoom(snapshot){
+ roomGeneration++;clearTimeout(waitForInvite);forget();
+ active=null;view=null;solo=null;preparing=busy=replaying=previewing=playOnConnect=false;deferred=null;renderedLagFaces=null;
+ S?.setTrainer(null);leagueCloth?.setMatch(null);
+ const undo=document.getElementById('undoShot'),redo=document.getElementById('redoShot');
+ if(undo)undo.textContent='Undo Last Shot';if(redo)redo.textContent='Redo Last Shot';
+ if(snapshot)bridge.restore(snapshot);
+ home(false);dialog.close();
+}
 async function open(args){
  if(active||preparing)return;
  if(args.host&&!args.snapshot){setStatus('Wait for the shot to finish before hosting.');return;}
- if(args.host&&!args.lobby&&args.name!=='Player 1')saveName(args.name);
- page='room';previewing=false;S?.setLobby(null);
- if(dialog.join)dialog.join.hidden=true;
+ const generation=++roomGeneration,valid=()=>generation===roomGeneration;
+ page='room';previewing=false;playOnConnect=!!args.playOnConnect;S?.setLobby(null);
  if(dialog.back)dialog.back.hidden=false;
- preparing=true;editingInvite=false;dialog.actions.replaceChildren();solo=bridge.checkpoint();paintShare=null;view=null;delete dialog.body.dataset.livePaint;
- const cancel=()=>{forget();active?.close();active=null;preparing=false;clearTimeout(waitForInvite);home(false);dialog.close();};
- dialog.body.replaceChildren(...(args.host?[U.node('h3',args.lobby?lobbyLabels[args.lobby.queue]:'Share an Invite')]:[]),note(),U.button('Reconnect',()=>reconnect(true)),U.button('Cancel',cancel));setStatus(args.lobby?'Opening your private table…':args.host?'Preparing your invitation…':'Opening your invitation…');if(!args.quiet)dialog.open();
+ preparing=true;dialog.actions.replaceChildren();solo=bridge.checkpoint();view=null;delete dialog.body.dataset.livePaint;
+ const cancel=()=>{active?.close();resetRoom(solo);};
+ dialog.body.replaceChildren(U.node('h3',args.lobby?lobbyLabels[args.lobby.queue]:'Cue Play'),note(),U.button('Cancel',cancel));
+ setStatus('Opening match…');if(!args.quiet)dialog.open();
  if(args.token)retain(args.token,args.nearby||M.recent()?.token===args.token&&M.recent().nearby);
  try{
-  active=await M.open({...args,guest:args.guest||playerName()||undefined,autoJoin:true,change:paint,status:setStatus,table,aim:bridge.aim,animate(stroke,{before}){
-   if(previewing)return;
-   if(before)table(before);
-   replaying=!!bridge.shoot(stroke);
-  },
-   play(){forget();const to=new URL('live-join.html',location.href),tag=C.relayTag();to.hash='together='+args.token+(tag?'.'+tag:'');location.replace(to.href);},
-   preview(meta){
-    clearTimeout(waitForInvite);
-    if(args.host||args.quiet)return;
-    setStatus(args.lobby?'Connecting to your lobby match…':meta.name+' invited you. Connecting automatically…');
+  const session=await M.open({...args,guest:args.guest||playerName()||undefined,autoJoin:true,
+   change:data=>{if(valid())paint(data);},status:value=>{if(valid())setStatus(value);},
+   table(cp,options){if(valid())table(cp,options);},
+   aim:stroke=>{if(valid())bridge.aim(stroke);},
+   animate(stroke,{before}){
+    if(!valid()||previewing)return;
+    if(before)table(before);
+    replaying=!!bridge.shoot(stroke);
    },
-   joined(){clearTimeout(waitForInvite);setStatus('Connected.');}
+   play(){if(valid()){forget();const to=new URL('live-join.html',location.href),tag=C.relayTag();to.hash='together='+args.token+(tag?'.'+tag:'');location.replace(to.href);}},
+   preview(){if(valid())clearTimeout(waitForInvite);},
+   joined(){if(valid()){clearTimeout(waitForInvite);setStatus('');}},
+   ended(s){if(valid()){active?.close();resetRoom(s.snapshot);}}
   });
-  if(!preparing){active.close();active=null;return;}
-  if(args.host)setStatus('');
-  else if(!active.mine()&&!active.meta())waitForInvite=setTimeout(()=>{if(active&&!active.mine())setStatus('Waiting for the host. Cue Play will keep trying while this page is open.');},12000);
+  if(!valid()){session.close();return;}
+  active=session;
+  if(session.state()?.phase==='ended'){session.close();resetRoom(session.state().snapshot);return session;}
+  if(!active.mine()&&!active.meta())waitForInvite=setTimeout(()=>{if(valid()&&active&&!active.mine())setStatus('Waiting for the other player…');},12000);
   if(view)paint(view);
-  return active;
- }catch(e){forget();setStatus(e.message||'Could not open this session.');}
- finally{preparing=false;}
+  return session;
+ }catch{if(valid()){forget();setStatus('Could not open the match. Try again.');}}
+ finally{if(valid())preparing=false;}
 }
 function addLaunch(target,open){
  const launch=U.button('Cue Play',open);launch.id='trainerLiveTogether';
@@ -536,7 +456,7 @@ function addLaunch(target,open){
 function mountGuest(target){
  if(!target||enabled()||document.querySelector('.trainer-live-launch'))return;
  const guest=trainerPanel(false);
- if(!guest.inline)guest.body.append(U.cuePlayInviteEntry());
+ guest.body.append(U.node('p','Cue Play is unavailable right now.'));
  addLaunch(target,()=>guest.open());
 }
 function mount(adapter,target){
@@ -545,9 +465,9 @@ function mount(adapter,target){
  leagueCloth?.mount(()=>root.billiardsTourBridge?.redrawLessonAids());
  S?.mount({takeControl(turn){const s=active?.state(),cp=s?.roomUx?s.snapshot:bridge.checkpoint();if(active&&cp)void active.lessonControl(turn,cp);},
   reconnect:()=>reconnect(true),openRoom:room,openBreaker:pickBreaker,openRuling,openLobby:()=>dialog.open(),
-  lobbyAction(a){if(a.accept)lobby?.accept();else if(a.retry)lobby?.reconnect();else if(a.target)lobby?.request(a.target);else dialog.open();},
+  lobbyAction:()=>dialog.open(),
   refresh,chat:text=>active?.chat(text)});
- addLaunch(target,()=>page==='lobby'?dialog.open():home());
+ addLaunch(target,()=>{if(page==='lobby'||preparing)dialog.open();else if(active)room();else home();});
  const blocked='#canvas,#table3DCanvas,#markerRailControls,#scoreBoard,#pocketTray,#bottomSpeedControls,#bottomSpin1,#bottomSpin2,#cuePopup,#layoutQuickLoad,#rackSection,#workspaceBalls,#workspaceClearBalls,#table3DRackToggle,#table3DShotOrder,#table3DLock,#phoneAimRail,#aimControls,#aimControls2,#phoneSpeedRail,#phoneTip1,#phoneTip2,#workspaceAimTools';
  const blockedControl='input,select,button,textarea,canvas,label,[role=slider],[role=button]';
  for(const type of ['pointerdown','click','input','change','keydown','wheel']){
@@ -586,18 +506,25 @@ function mount(adapter,target){
  });
  addEventListener('pagehide',e=>{stopLobby();if(!e.persisted){clearInterval(shareTimer);active?.close();}});
  addEventListener('pageshow',e=>{if(e.persisted){if(page==='lobby')home(false);reconnect(false,true);}});
- addEventListener('online',()=>reconnect(false,true));
+ addEventListener('online',()=>{if(page==='lobby')lobby?.reconnect();else reconnect(false,true);});
  let hiddenAt=0;
  document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else{reconnect(false,hiddenAt>0&&Date.now()-hiddenAt>8000);hiddenAt=0;}});
  const token=location.hash.startsWith('#invite=')&&C.readInvite(location.hash);
- if(token){const field=dialog.join?.querySelector('[data-cue-play-invite-link]');if(field)field.value=new URL(location.href).href;const nearby=location.hash.split('.')[1]===C.nearbyRelay;retain(token,nearby);history.replaceState(history.state,'',location.pathname+location.search);void open({token,nearby});}
+ if(token){const nearby=location.hash.split('.')[1]===C.nearbyRelay;retain(token,nearby);history.replaceState(history.state,'',location.pathname+location.search);void open({token,nearby});}
  else if(root.BilliardsCuePlayEntry?.takeHostLaunch())home();
  else if(!location.hash){
   const pending=C.load(resumeArea(),RESUME),saved=M.recent();
   if(C.fmt(pending?.token)&&Date.now()-pending.at<C.retain){
    if(saved?.token!==pending.token||saved.confirmed?.phase!=='ended')void open({token:pending.token,nearby:pending.nearby,quiet:saved?.token===pending.token&&saved.accepted});
    else forget();
-  }else if(new URL(location.href).searchParams.has('cueLobby'))home();
+  }else{
+   const url=new URL(location.href),intent=url.searchParams.get('cueLobby'),fromPlay=url.searchParams.get('cueFrom')==='play';
+   if(intent){
+    url.searchParams.delete('cueLobby');url.searchParams.delete('cueFrom');history.replaceState(history.state,'',url.href);
+    const name=playerName();
+    if(name&&(intent==='host'||intent==='join'))void showLobby(intent,name,{fromPlay});else home();
+   }
+  }
  }
 }
 function allowTableEdit(){

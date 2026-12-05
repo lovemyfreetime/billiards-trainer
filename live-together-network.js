@@ -94,12 +94,19 @@ async function open(token,events={},options={}){
  }
  async function offer(id,other){
   if(local.id>=id||!wantDirect())return;
-  const p=getPeer(id,other);if(!p||p.offer)return;
-  p.offer=true;
+  const p=getPeer(id,other);if(!p)return;
   try{
-   attach(p,p.pc.createDataChannel('btg-data'));
-   await p.pc.setLocalDescription(await p.pc.createOffer());
-   await send('rtc',{to:id,remoteInstance:other,desc:p.pc.localDescription.toJSON()},{cloud:true,both:true});
+   if(!p.offer){
+    p.offer=true;
+    attach(p,p.pc.createDataChannel('btg-data'));
+    await p.pc.setLocalDescription(await p.pc.createOffer());
+   }
+   // A beacon can reach us before the other player has opened the match.
+   // Re-send an unanswered offer on the existing throttled beacon retry.
+   const desc=p.pc.localDescription;
+   if(pipes.get(id)===p&&!p.pc.remoteDescription&&!isDirect(p)&&desc?.type==='offer'){
+    await send('rtc',{to:id,remoteInstance:other,desc:desc.toJSON()},{cloud:true,both:true});
+   }
   }catch{p.failedAt=now();}
  }
  async function signal(m){

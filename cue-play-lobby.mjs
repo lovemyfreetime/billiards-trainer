@@ -1,15 +1,15 @@
-/* Public waiting lists use rotating rendezvous channels. The accepted pair
+/* Public match lists use rotating rendezvous channels. The accepted pair
    derives the private Cue Play invitation locally. No invite is broadcast. */
 export const queues=Object.freeze({
- apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball practice',nine:'9-ball practice',open:'Open table',learning:'Learning Lobby'
+ apa8:'APA 8-ball',apa9:'APA 9-ball',eight:'8-ball',nine:'9-ball',open:'Open Table',learning:'Lessons'
 });
 const PERIOD=30*60*1000,PRESENCE=8500,FRESH=28000,REQUEST=45000,RETRY=3200,MAX_WAIT=20*60*1000;
-const roles=['player','student','instructor'];
 const apaGame=q=>q==='apa8'?'eight':q==='apa9'?'nine':null;
 const levelValid=(q,n)=>!apaGame(q)||Number.isInteger(n)&&(q==='apa8'?n>=2&&n<=7:n>=1&&n<=9);
 const hex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
 export function compatible(a,b){
  if(!a||!b||!Object.hasOwn(queues,a.queue)||a.queue!==b.queue||!levelValid(a.queue,a.level)||!levelValid(b.queue,b.level))return false;
+ if((a.intent||b.intent)&&!(['host','join'].includes(a.intent)&&['host','join'].includes(b.intent)&&a.intent!==b.intent))return false;
  return a.queue==='learning'?(a.role==='student'&&b.role==='instructor'||a.role==='instructor'&&b.role==='student'):a.role==='player'&&b.role==='player';
 }
 export function rack(snapshot,queue){
@@ -27,7 +27,7 @@ export async function deriveMatch(C,subtle,privateKey,self,peer,request,requeste
  if(!compatible(self,peer))throw Error('Choose a compatible lobby player.');
  const ids=[self.id,peer.id].sort();
  if(!ids.includes(requester))throw Error('Invalid lobby requester.');
- const host=self.queue==='learning'?(self.role==='instructor'?self.id:peer.id):requester;
+ const host=self.intent?(self.intent==='host'?self.id:peer.id):self.queue==='learning'?(self.role==='instructor'?self.id:peer.id):requester;
  const point=await subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:peer.pub.x,y:peer.pub.y},{name:'ECDH',namedCurve:'P-256'},false,[]);
  const secret=await subtle.deriveBits({name:'ECDH',public:point},privateKey,256);
  const tickets=self.id===ids[0]?[self.ticket,peer.ticket]:[peer.ticket,self.ticket];
@@ -35,141 +35,131 @@ export async function deriveMatch(C,subtle,privateKey,self,peer,request,requeste
  const nonce=(await C.hash(JSON.stringify(['cue-lobby-private-v1',hex(secret),self.queue,ids,tickets,request,...(league?[league.levels]:[])]))).slice(0,22);
  return {host:host===self.id,expectedHost:host,token:await C.tokenFor(host,nonce),lobby:{peer:peer.id,nonce,queue:self.queue},...(league?{league}:{})};
 }
-export async function open({queue,role,name,level,change,match},env=globalThis){
+export async function open({intent,queue='open',name,level,change,match},env=globalThis){
  const C=env.BilliardsTogether,N=env.BilliardsTogetherNetwork,subtle=env.crypto.subtle;
- if(!Object.hasOwn(queues,queue)||!roles.includes(role)||(queue==='learning'?role==='player':role!=='player')||!levelValid(queue,level))throw Error('Choose a lobby, role and valid skill level.');
- const who=await C.identity(),keys=await subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+ const hosting=intent==='host';
+ if(!['host','join'].includes(intent)||hosting&&(!Object.hasOwn(queues,queue)||!levelValid(queue,level)))throw Error('Choose a match.');
+ const who=await C.identity(),keys=await subtle.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);
  const {x,y}=await subtle.exportKey('jwk',keys.publicKey);
- const self={id:who.id,name:C.cleanName(name,role==='player'?'Player':role==='student'?'Student':'Instructor'),queue,role,...(apaGame(queue)?{level}:{}),ticket:C.random(),pub:{x,y}};
- const roster=new Map(),cooldown=new Map(),dismissed=new Set(),entered=Date.now();
- let net,epoch=-1,connecting=false,online=false,ended=false,expired=false,last=0,pending=null,note='',clock;
- function view(){
-  if(ended)return;
-  const now=Date.now();
-  change({self,online,note,expired,pending:pending?{...pending,peer:pending.peer.name}:null,players:[...roster.values()].filter(p=>now-p.seen<FRESH&&compatible(self,p)&&!p.busy).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))});
+ const self={id:who.id,name:C.cleanName(name),intent,ticket:C.random(),pub:{x,y}};
+ const card=(kind,skill)=>({...self,queue:kind,role:kind==='learning'?(hosting?'instructor':'student'):'player',...(apaGame(kind)?{level:skill}:{})});
+ const host=hosting?card(queue,level):null,roster=new Map(),dismissed=new Set(),entered=Date.now();
+ let net=null,epoch=-1,connecting=false,online=false,ended=false,expired=false,last=0,lastFind=0,pending=null,note='',clock;
+ function draw(){
+  if(!ended)change({online,note,expired,pending:pending?{id:pending.id,name:pending.peer.name,starting:pending.starting}:null,
+   matches:hosting?[]:[...roster.values()].filter(p=>Date.now()-p.seen<FRESH&&!p.busy).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))});
  }
  const send=(type,data)=>net?net.send(type,data,{cloud:true}).then(()=>true,()=>false):Promise.resolve(false);
- const presence=()=>({name:self.name,queue,role,...(self.level?{level:self.level}:{}),ticket:self.ticket,pub:self.pub,busy:!!pending});
  function announce(force=false){
   const now=Date.now();
-  if(!online||ended||!force&&now-last<PRESENCE)return;
-  last=now;void send('lobby-presence',{presence:presence()});
+  if(!host||!online||ended||!force&&now-last<PRESENCE)return;
+  last=now;void send('lobby-presence',{presence:{...host,busy:!!pending}});
  }
- const requestKey=(id,request)=>id+':'+request;
- function clear(message){
-  if(pending){dismissed.add(requestKey(pending.peer.id,pending.id));if(dismissed.size>60)dismissed.delete(dismissed.values().next().value);}
-  pending=null;note=message;announce(true);view();
+ function readCard(m,value,intent){
+  if(!value||value.intent!==intent||value.id!==m.from||!Object.hasOwn(queues,value.queue)||!levelValid(value.queue,value.level)||
+     value.role!==(value.queue==='learning'?(intent==='host'?'instructor':'student'):'player')||
+     !C.fmt(value.ticket)||!C.wide(value.pub?.x)||!C.wide(value.pub?.y))return null;
+  return {id:m.from,name:C.cleanName(value.name),intent,queue:value.queue,role:value.role,level:value.level,ticket:value.ticket,
+   pub:{x:value.pub.x,y:value.pub.y},busy:value.busy===true,seen:Math.min(Date.now(),m.at)};
  }
- function offer(type,p){
-  return send(type,{to:p.peer.id,request:p.id,ticket:self.ticket,forTicket:p.peer.ticket,...(type==='lobby-request'?{presence:presence()}:{})});
+ const offer=(type,p)=>send(type,{to:p.peer.id,request:p.id,ticket:self.ticket,forTicket:p.peer.ticket,
+  ...(type==='lobby-request'?{presence:p.me}:{})});
+ const matchesPending=m=>pending&&pending.id===m.request&&pending.peer.id===m.from&&pending.peer.ticket===m.ticket&&m.forTicket===self.ticket;
+ function clear(message=''){
+  if(pending){dismissed.add(pending.peer.id+':'+pending.id);if(dismissed.size>60)dismissed.delete(dismissed.values().next().value);}
+  pending=null;note=message;announce(true);draw();
  }
- function readPeer(m,p){
-  if(!p||!Object.hasOwn(queues,p.queue)||!roles.includes(p.role)||!C.fmt(p.ticket)||!C.wide(p.pub?.x)||!C.wide(p.pub?.y)||!compatible(self,p))return null;
-  return {id:m.from,name:C.cleanName(p.name),queue:p.queue,role:p.role,level:p.level,ticket:p.ticket,pub:{x:p.pub.x,y:p.pub.y},busy:!!p.busy,seen:Math.min(Date.now(),m.at)};
- }
- function retryOffer(){
-  const p=pending,now=Date.now();
-  if(!p||ended||!online||p.sending||now-(p.sentAt||0)<RETRY||now>p.until)return;
-  if(p.stage==='sent'){
-   p.sentAt=now;p.sending=true;
-   void offer('lobby-request',p).finally(()=>{p.sending=false;});
-  }else if(p.stage==='accepting'||p.stage==='starting'&&p.requester!==self.id){
-   p.sentAt=now;p.sending=true;
-   void offer('lobby-accept',p).then(ok=>{if(ok&&p===pending&&p.stage==='accepting')void launch(p);}).finally(()=>{p.sending=false;});
-  }
- }
- function isPending(m){return pending&&m.request===pending.id&&m.from===pending.peer.id&&m.ticket===pending.peer.ticket&&m.forTicket===self.ticket;}
  async function launch(p){
-  if(ended||pending!==p||p.stage==='starting')return;
-  p.stage='starting';p.until=Date.now()+REQUEST;note='Opening your private table…';view();
+  if(ended||p!==pending||p.starting)return;
+  p.starting=true;draw();
   try{
-   const args=await deriveMatch(C,subtle,keys.privateKey,self,p.peer,p.id,p.requester);
-   if(ended||pending!==p)return;
-   await match({...args,name:self.name,peerName:p.peer.name,queue});
-  }catch(e){if(!ended&&pending===p){await offer('lobby-decline',p);clear(e.message||'Could not open the private table.');}}
- }
- async function message(m){
-  if(ended||Math.abs(Date.now()-m.at)>FRESH)return;
-  if(m.type==='lobby-presence'){
-   const p=readPeer(m,m.presence);
-   if(!p)return;
-   const known=roster.has(m.from);
-   roster.set(m.from,p);
-   if(roster.size>60)roster.delete(roster.keys().next().value);
-   if(!known&&Date.now()-last>2400)announce(true);
-   view();return;
+   const args=await deriveMatch(C,subtle,keys.privateKey,p.me,p.peer,p.id,hosting?self.id:p.peer.id);
+   if(ended||p!==pending)return;
+   await match({...args,name:self.name,peerName:p.peer.name,queue:p.me.queue});
+  }catch{
+   if(!ended&&p===pending){void offer('lobby-decline',p);clear('Could not open the match. Try again.');}
   }
-  if(m.type==='lobby-left'){
-   if(roster.get(m.from)?.ticket===m.ticket){roster.delete(m.from);view();}
-   if(pending?.stage!=='starting'&&pending?.peer.id===m.from&&pending.peer.ticket===m.ticket)clear('That player left the waiting list.');
+ }
+ function retry(){
+  const p=pending,now=Date.now();
+  if(!p||ended||!online||p.sending||now>p.until||now-(p.sentAt||0)<RETRY||!hosting&&p.starting)return;
+  p.sentAt=now;p.sending=true;
+  void offer(hosting?'lobby-accept':'lobby-request',p).then(ok=>{if(hosting&&ok)void launch(p);}).finally(()=>{p.sending=false;});
+ }
+ function message(m){
+  if(ended||m.from===self.id||Math.abs(Date.now()-m.at)>FRESH)return;
+  if(m.type==='lobby-find'){
+   if(hosting&&Date.now()-lastFind>1600){lastFind=Date.now();announce(true);}
    return;
   }
-  if(m.to!==self.id||!C.fmt(m.request))return;
-  if(m.type==='lobby-request'){
-   if(m.forTicket!==self.ticket||dismissed.has(requestKey(m.from,m.request)))return;
-   if(isPending(m))return;
-   const cached=roster.get(m.from),advertised=readPeer(m,m.presence);
-   // The relayed request is signed by its sender and carries its player card,
-   // so it can arrive before the periodic roster announcement.
-   const peer=cached?.ticket===m.ticket&&Date.now()-cached.seen<FRESH?cached:advertised?.ticket===m.ticket?advertised:null;
-   if(!peer||Date.now()-(cooldown.get(peer.id)||0)<6000)return;
-   const mutual=pending?.stage==='sent'&&pending.peer.id===peer.id&&pending.peer.ticket===peer.ticket;
-   if(pending&&(!mutual||self.id<peer.id))return;
-   cooldown.set(peer.id,Date.now());if(cooldown.size>60)cooldown.delete(cooldown.keys().next().value);
-   pending={id:m.request,peer,requester:peer.id,stage:mutual?'accepting':'received',until:Date.now()+REQUEST};
-   note='';announce(true);view();if(mutual)retryOffer();
-  }else if(isPending(m)){
-   if(m.type==='lobby-accept'&&pending.stage==='sent')void launch(pending);
-   else if(m.type==='lobby-decline'&&pending.stage!=='starting')clear('That match request closed. You’re still in the lobby.');
+  if(m.type==='lobby-presence'){
+   if(hosting)return;
+   const p=readCard(m,m.presence,'host');if(!p)return;
+   roster.set(p.id,p);
+   if(roster.size>60)roster.delete(roster.keys().next().value);
+   draw();return;
+  }
+  if(m.type==='lobby-left'){
+   if(roster.get(m.from)?.ticket===m.ticket){roster.delete(m.from);draw();}
+   if(!pending?.starting&&pending?.peer.id===m.from&&pending.peer.ticket===m.ticket)clear('That match is no longer available.');
+   return;
+  }
+  if(m.to!==self.id||m.forTicket!==self.ticket||!C.fmt(m.request))return;
+  if(m.type==='lobby-request'&&hosting){
+   const peer=readCard(m,m.presence,'join');
+   if(!peer||peer.ticket!==m.ticket||!compatible(host,peer)||dismissed.has(peer.id+':'+m.request))return;
+   if(matchesPending(m)){retry();return;}
+   if(pending){void offer('lobby-decline',{id:m.request,peer});return;}
+   pending={id:m.request,peer,me:host,until:Date.now()+REQUEST};
+   note='';announce(true);draw();retry();
+  }else if(matchesPending(m)){
+   if(m.type==='lobby-accept'&&!hosting)void launch(pending);
+   if(m.type==='lobby-decline'&&!pending.starting){roster.delete(m.from);clear(hosting?'':'That match is no longer available.');}
   }
  }
  async function connect(){
   if(ended||connecting)return;
-  connecting=true;online=false;view();
+  connecting=true;
   try{
    const time=Math.floor(Date.now()/PERIOD);
    if(epoch===time&&net){net.reconnect();return;}
-   net?.close();net=null;roster.clear();epoch=time;
-   const channel=(await C.hash('Billiards Trainer Cue Play public lobby v1:'+time)).slice(0,22);
+   net?.close();net=null;online=false;roster.clear();epoch=time;draw();
+   const channel=(await C.hash('Billiards Trainer Cue Play match list v2:'+time)).slice(0,22);
    const n=await N.open(channel,{status(status){
     if(ended)return;
-    const up=!!status.primary;if(up!==online){online=up;note='';if(pending)pending.sentAt=0;announce(true);retryOffer();view();}
+    const up=!!status.primary;
+    if(up!==online){online=up;note='';if(pending)pending.sentAt=0;announce(true);if(up&&!hosting)void send('lobby-find',{});retry();draw();}
    },message},{host:true,lobby:true,publicRoom:true,direct:false});
    if(ended)n.close();else{net=n;n.start();}
-  }catch{note='The lobby could not connect. Try reconnecting.';view();}
+  }catch{note='Could not open Cue Play. Try again.';draw();}
   finally{connecting=false;}
  }
  const api={
-  request(id){
-   const peer=roster.get(id);
-   if(!peer||peer.busy||Date.now()-peer.seen>=FRESH||pending||!online||ended)return;
-   pending={id:C.random(),peer,requester:self.id,stage:'sent',until:Date.now()+REQUEST};
-   note='';announce(true);view();retryOffer();
+  join(id,skill){
+   const p=roster.get(id);
+   if(hosting||ended||!online||pending||!p||p.busy||Date.now()-p.seen>=FRESH||!levelValid(p.queue,skill))return false;
+   pending={id:C.random(),peer:p,me:card(p.queue,skill),until:Date.now()+REQUEST};note='';draw();retry();return true;
   },
-  accept(){
-   const p=pending;if(p?.stage!=='received'||!online||ended)return;
-   p.stage='accepting';p.sentAt=0;note='';view();retryOffer();
-  },
-  decline(){if(!pending||pending.stage==='starting')return;void offer('lobby-decline',pending);clear('Request closed. You’re still in the lobby.');},
+  cancel(){if(pending&&!pending.starting){void offer('lobby-decline',pending);clear();}},
   reconnect(){void connect();},
   close(){
    if(ended)return;
-   const previous=net;ended=true;clearInterval(clock);net=null;
+   const previous=net,request=pending&&!pending.starting?offer('lobby-decline',pending):Promise.resolve();
+   ended=true;clearInterval(clock);net=null;
    if(previous){
     const stop=setTimeout(()=>previous.close(),800);
-    void previous.send('lobby-left',{ticket:self.ticket},{cloud:true}).catch(()=>{}).finally(()=>{clearTimeout(stop);previous.close();});
+    const left=hosting?previous.send('lobby-left',{ticket:self.ticket},{cloud:true}):Promise.resolve();
+    void Promise.allSettled([request,left]).finally(()=>{clearTimeout(stop);previous.close();});
    }
   }
  };
  clock=setInterval(()=>{
   if(ended)return;
   const now=Date.now();
-  if(now-entered>MAX_WAIT&&!pending){
-   online=false;expired=true;note='Your waiting time ended. Rejoin if you’re still looking.';view();api.close();return;
-  }
-  if(pending&&pending.stage!=='starting'&&now>pending.until)clear('The request timed out. You’re still in the lobby.');
+  if(now-entered>MAX_WAIT&&!pending){online=false;expired=true;draw();api.close();return;}
+  if(pending&&!pending.starting&&now>pending.until)clear(hosting?'':'Could not join that match. Try again.');
   if(!pending&&Math.floor(now/PERIOD)!==epoch)void connect();
-  announce();retryOffer();view();
+  announce();retry();draw();
  },1700);
  void connect();return api;
 }

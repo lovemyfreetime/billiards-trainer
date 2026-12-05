@@ -38,3 +38,55 @@ test('a lobby manifest reserves the second seat and leaves the original practice
  assert.throws(()=>C.reduce(waiting,{type:'admit',id:C.random(),name:'Unmatched'},device.id),/no open seat/);
  assert.equal(C.reduce(waiting,{type:'admit',id:guest,name:'Guest'},device.id).seats.length,2);
 });
+
+test('the match list shows hosts across formats and derives one private match without user codes',{timeout:12_000},async t=>{
+ const {open}=await lobby,peers=new Set(),cards=[],outcomes=[];
+ const busy=ms=>new Promise(ok=>setTimeout(ok,ms));
+ async function until(fn){
+  for(let i=0;i<150;i++){const value=fn();if(value)return value;await busy(20);}
+  assert.fail('lobby condition was not reached');
+ }
+ function env(id){
+  return {crypto,BilliardsTogether:{...C,identity:async()=>({id})},BilliardsTogetherNetwork:{
+   async open(channel,events,options){
+    assert.equal(options.lobby,true);assert.equal(options.direct,false);
+    let closed=false;
+    const peer={channel,events};return {
+     start(){peers.add(peer);events.status({primary:true});},
+     reconnect(){events.status({primary:true});},
+     async send(type,data){
+      if(closed)throw Error('closed');if(type==='lobby-presence')cards.push(data.presence);
+      const packet={...data,type,from:id,at:Date.now()};
+      for(const other of peers)if(other!==peer&&other.channel===channel)queueMicrotask(()=>other.events.message(packet));
+     },
+     close(){closed=true;peers.delete(peer);}
+    };
+   }
+  }};
+ }
+ const ids=Array.from({length:4},()=>C.random()),list=new Map(),sessions=[];
+ t.after(()=>{for(const s of sessions)s.close();});
+ async function user(i,intent,queue,name){
+  const s=await open({intent,queue,name,change:v=>list.set(i,v),match:v=>outcomes.push({who:i,...v})},env(ids[i]));
+  sessions.push(s);return s;
+ }
+ await user(0,'host','eight','Table Eight');
+ await user(1,'host','learning','Lessons Host');
+ const guest=await user(2,'join','open','Visiting Player');
+ await user(3,'join','open','Other Visitor');
+ const found=await until(()=>list.get(2)?.matches.length===2&&list.get(2).matches);
+ assert.deepEqual(found.map(p=>[p.name,p.queue]),[['Lessons Host','learning'],['Table Eight','eight']]);
+ assert.ok(cards.every(c=>c.intent==='host'&&!('token' in c)));
+ assert.equal(guest.join(ids[3]),false,'browsing players should not be possible to join');
+ assert.equal(guest.join(ids[0]),true);
+ assert.equal(guest.join(ids[1]),false,'the same visitor must not open two matches');
+ await until(()=>outcomes.length===2);
+ const host=outcomes.find(p=>p.who===0),joined=outcomes.find(p=>p.who===2);
+ assert.equal(host.host,true);
+ assert.equal(joined.host,false);
+ assert.equal(host.token,joined.token);
+ assert.equal(joined.expectedHost,ids[0]);
+ assert.equal(host.lobby.peer,ids[2]);
+ assert.equal(joined.queue,'eight');
+ assert.notEqual(host.token,found[1].ticket);
+});

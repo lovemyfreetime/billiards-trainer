@@ -30,7 +30,7 @@ function action(s,seat,actual,available){
  if(actual.type==='vote'&&(!Number.isInteger(actual.index)||actual.index< -1||actual.index>=s.players.length))return null;
  return {type:actual.type,...(['choose','vote'].includes(actual.type)?{index:actual.index}:{})};
 }
-let bridge,ui,now=null,revision=0,setupShare=null,epoch=0;
+let bridge,ui,now=null,revision=0,epoch=0;
 const peers=new Map(),creating=new Set();
 const together=()=>root.BilliardsTogetherPlay?.enabled();
 const roomKey='cue-play-host-room-v1',roster=s=>s&&JSON.stringify([s.localHostSeat??-1,s.players.map(p=>p.name)]);
@@ -83,30 +83,10 @@ function publish(){
 }
 function refresh(){
  if(!ui)return;
- const {node,button}=root.BilliardsLiveUI,s=state();ui.body.replaceChildren();
- if(root.BilliardsTogetherNetwork?.lobbyEnabled())ui.body.append(root.BilliardsLiveUI.lobbyLink());
- if(!together()&&!root.BilliardsLive?.available()){ui.body.append(node('p','Online invites aren’t enabled in this build.'));return;}
- if(!s){
-  ui.body.append(node('p',root.BILLIARDS_TOGETHER_CONFIG?.firebase?.public
-   ?'Anyone can host. Choose a game, then send each player their own link or QR.'
-   :'Start a Billiards Play game first. Then open Cue Play to send each player their own link or QR.'));
-  if(bridge?.chooseGame)ui.body.append(button('Choose a game',()=>{ui.d.close();bridge.chooseGame();}));
-  if(together())ui.body.append(root.BilliardsLiveUI.cuePlayInviteEntry(true,{hostHint:false}));
-  return;
- }
- if(!together()&&!root.BilliardsLive.available()){root.BilliardsLiveUI.hostSetup(ui.body);return;}
- const seats=s.players.length-(Number.isInteger(s.localHostSeat)?1:0);
- ui.body.append(node('h3','Invite players'),node('p',seats?'Tap Invite next to a name, then share its link or QR with that player. They get their own view. You record the shots and score here.':'There are no guest seats in this game. Start a game with more players to send live invites.'));
- s.players.forEach((player,seat)=>{
-  if(seat===(s.localHostSeat??-1))return;
-  const entry=node('div','','live-seat');entry.append(node('strong',player.name));const item=peers.get(seat);
-  if(item)entry.append(item.share.box,button('Revoke invite',()=>{closeOne(seat);if(together())keepRoom();refresh();}));
-  else if(creating.has(seat))entry.append(node('span','Preparing invite…'));
-  else{entry.append(button('Invite',()=>void make(seat,player.name,false)));if(together()&&s.shots>0)entry.append(button('Invite to continue',()=>void make(seat,player.name,true)));}
-  ui.body.append(entry);
- });
- if(!setupShare||setupShare.game!==s.game)setupShare={game:s.game,box:root.BilliardsLiveUI.gameShare(s.game,E.games[s.game].name)};
- ui.body.append(setupShare.box);
+ const {node}=root.BilliardsLiveUI;ui.body.replaceChildren();
+ if(root.BilliardsTogetherNetwork?.lobbyEnabled())ui.body.append(root.BilliardsLiveUI.cuePlayChoices());
+ else ui.body.append(node('p','Cue Play is unavailable right now.'));
+
 }
 async function make(seat,name,continued,resumeToken){
  const U=root.BilliardsLiveUI,L=root.BilliardsLive;
@@ -132,7 +112,7 @@ async function make(seat,name,continued,resumeToken){
  finally{if(requested===epoch){creating.delete(seat);refresh();}}
 }
 function open(panelOptions){
- if(!ui)ui=root.BilliardsLiveUI.panel(together()?'Cue Play':'Invite to Billiards Play',{dock:'play'});
+ if(!ui)ui=root.BilliardsLiveUI.panel('Cue Play',{dock:'play'});
  refresh();ui.open(panelOptions);
 }
 return {view,actions,action,mount,publish,end,changingGame,suspend,resume,open};

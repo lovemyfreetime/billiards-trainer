@@ -73,7 +73,7 @@ async function match(args={}){
   // provider record or silently pushed to everyone on each reconnect.
   for(;i<timeline.length&&i<(seq>=0?seq:0)+36&&!closed;i++)await send('commit',{to,bundle:timeline[i]},{to,both:true});
  }
- async function applied(bundle){
+ async function applied(bundle,{sendingEnd=false}={}){
   if(!journal)return;
   const raw=JSON.parse(bundle.proposal.m);
   if(raw.room!==net.room||raw.type!=='propose')return;
@@ -89,8 +89,8 @@ async function match(args={}){
   if(next.snapshot!==old.snapshot)args.table?.(next.snapshot,{shot:p.op.shot,restore:!had});
   if(!had&&mine())args.joined?.(next);
   if(next.leader!==old.leader)tell(next.leader===device.id?'You’re hosting now.':'The session is continuing.');
-  if(next.phase==='ended')tell('The session ended. The table is saved.');
   report();
+  if(next.phase==='ended'&&!sendingEnd)args.ended?.(next);
   if(leader()&&p.op.type==='admit'){
    missing.delete(p.op.id);void sync(p.op.id,null,-1);
   }
@@ -115,10 +115,13 @@ async function match(args={}){
   const bundle={proposal:x.entry.packet,votes:[...x.votes.values()]};
   pending=null;
   dispatchingHandoff=x.entry.p.op.type==='handoff';
+  const ending=x.entry.p.op.type==='end';
   try{
-   await applied(bundle);
-   await send('commit',{bundle},{both:!!x.entry.p.op.to});
-  }finally{dispatchingHandoff=false;}
+   await applied(bundle,{sendingEnd:ending});
+   await send('commit',{bundle},{both:ending||!!x.entry.p.op.to});
+  }finally{
+   dispatchingHandoff=false;if(ending&&active()?.phase==='ended')args.ended?.(active());
+  }
   await admissions();
  }
  async function propose(op,author=null,election=false){
