@@ -369,15 +369,11 @@ async function main(){
    if(process.env.CUE_LEAGUE_CLOTH_ONLY==='1'){
     assert.equal(await g.locator('.cue-league-cloth-controls').count(),0);
     await g.waitForFunction(()=>{
-     const context=document.createElement('canvas').getContext('2d'),labels=[];
-     let logo,paint=context.drawImage;
-     context.drawImage=function(image,...rest){logo=new URL(image.src).pathname;return paint.call(this,image,...rest);};
-     context.fillText=text=>labels.push(text);
-     BilliardsLeagueCloth.paint(context,({x,y})=>({x:x*100,y:y*100}),2.54,1.27);
-     return logo?.endsWith('/icons/cue-play-apa.png')&&labels.join()==='Rules';
+     const logo=BilliardsLeagueCloth.mark(2.54,1.27);
+     return logo?.id==='apa'&&logo.opacity===.64&&logo.width>.45;
     });
     assert.deepEqual(errors,[]);
-    console.log('PASS: APA logo and white Rules badge are automatic without cloth controls.');
+    console.log('PASS: the larger white APA logo is automatic without cloth controls.');
     return;
    }
    if(narrow){

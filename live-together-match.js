@@ -16,7 +16,7 @@ async function match(args={}){
  const chats=new Map((storedChat?.at>tnow()-C.retain&&Array.isArray(storedChat.lines)?storedChat.lines:[]).slice(-80).filter(x=>C.fmt(x?.id)).map(x=>[x.id,x])),chatRates=new Map();
  const entrants=new Map(),missing=new Map(),buffered=new Map(),gameKeys=new Map();
  let gamePair,gamePublic,lastRepair=0,missingSince=null,lastHardRepair=0;
- let aimInFlight=false,lastAimSent=0,aimSample=0,receivedAim;
+ let aimInFlight=false,lastAimSent=0,aimSample=0,receivedAim,outgoingAim,lastAimKey='',lastAimDelivered=0;
  const set=(fn)=>{queue=queue.catch(()=>{}).then(()=>{if(!closed)return fn();});return queue;};
  const active=()=>journal?.state;
  const mine=()=>!!(active()&&C.seat(active(),device.id));
@@ -275,13 +275,14 @@ async function match(args={}){
   }
   if(m.type==='ack'){const v=await C.verify(m.vote);if(v.from===m.from&&v.room===net.room)await processVote(v,m.vote);return;}
   if(m.type==='shot-start'||m.type==='shot-result')await remoteShot(m,packet);
-  if(m.type==='aim'){
+  if(m.type==='aim'||m.type==='beacon'&&m.aim){
    const s=active();
-   if(s.phase!=='playing'||s.scene?.kind==='play'||!leagueCanShoot(s.apa)||m.base!==journal.tip||m.from!==s.turn||shot||pending||!C.validAim(m.stroke))return;
-   const sample=Number.isSafeInteger(m.sample)&&m.sample>0?m.sample:0,old=receivedAim;
-   if(old?.base===m.base&&(old.instance===m.instance&&old.sample&&sample?sample<=old.sample:m.at<=old.at))return;
-   receivedAim={base:m.base,instance:m.instance,sample,at:m.at};
-   args.aim?.(m.stroke,{seq:s.seq,player:m.from});
+   const aim=m.type==='beacon'?m.aim:m;
+   if(s.phase!=='playing'||s.scene?.kind==='play'||!leagueCanShoot(s.apa)||aim.base!==journal.tip||m.from!==s.turn||shot||pending||!C.validAim(aim.stroke))return;
+   const sample=Number.isSafeInteger(aim.sample)&&aim.sample>0?aim.sample:0,old=receivedAim;
+   if(old?.base===aim.base&&(old.instance===m.instance&&old.sample&&sample?sample<=old.sample:m.at<=old.at))return;
+   receivedAim={base:aim.base,instance:m.instance,sample,at:m.at};
+   args.aim?.(aim.stroke,{seq:s.seq,player:m.from});
   }
  }
  function receiveChat(m){
@@ -296,11 +297,14 @@ async function match(args={}){
   report();return true;
  }
  function cleanGuest(name){return typeof name==='string'&&name!=='Guest'&&name!=='Player'?C.cleanName(name):'Player '+(active().seats.length+1);}
+ const currentAim=()=>outgoingAim&&outgoingAim.base===journal?.tip&&canShoot()?outgoingAim:null;
  const restoringHost=!!restore?.manifest&&await C.validateInvite(token,restore.manifest).then(x=>x.from===device.id,()=>false);
  net=await N.open(token,{error:tell,status(s){networkState=s;report();},peer(id){
   report();if(!mine())ask();else if(C.seat(active(),id)){send('tip',{to:id,tip:journal.tip,seq:active().seq},{to:id,both:true});ask();}
  },
-  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p))},{host:starting||restoringHost,nearby,publicRoom,direct:()=>!!meta&&meta.capacity<=4});
+  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p)),
+  hasAim:()=>!!currentAim(),aimBeacon(){const aim=currentAim();return aim?{base:aim.base,stroke:aim.stroke,sample:++aimSample}:null;}
+ },{host:starting||restoringHost,nearby,publicRoom,direct:()=>!!meta&&meta.capacity<=4});
  if(manifest)await takeManifest(manifest);
  if(starting){
   genesis=await device.sign('genesis',{room:net.room,snapshot:args.snapshot,score:args.score||[],carry:args.carry||[]});
@@ -418,16 +422,20 @@ async function match(args={}){
    });
   },
   aim(stroke){
-   if(aimInFlight||!canShoot()||!C.validAim(stroke))return false;
+   if(closed||!canShoot()||!C.validAim(stroke))return false;
    const peers=active().seats.filter(seat=>seat.id!==device.id),now=tnow();
    if(!peers.length)return false;
+   const base=journal.tip,key=JSON.stringify([base,stroke]);
+   outgoingAim={base,stroke};
    const direct=peers.every(seat=>networkState.direct?.includes(seat.id));
-   const interval=direct?50:networkState.primary?145:480;
-   if(now-lastAimSent<interval)return false;
+   const interval=direct?45:networkState.primary?130:420;
+   if(aimInFlight||now-lastAimSent<interval||key===lastAimKey&&now-lastAimDelivered<2400)return false;
    lastAimSent=now;aimInFlight=true;
    // Aim samples are replaceable, unlike the signed shot and table commits.
-   // Never build a queue of old adjustments on a slow connection.
-   return send('aim',{base:journal.tip,sample:++aimSample,stroke}).finally(()=>{aimInFlight=false;});
+   // A slow relay copy must not hold up a working direct path.
+   return net.send('aim',{base,sample:++aimSample,stroke},{directOnly:direct}).then(()=>{
+    lastAimKey=key;lastAimDelivered=tnow();return true;
+   },()=>false).finally(()=>{aimInFlight=false;});
   },
   canShoot,
   close(){closed=true;clearInterval(timer);net.close();}

@@ -96,7 +96,7 @@ async function device(browser,direct,viewport,errors,virtual){
    window.RTCPeerConnection=class{
     pipe(label){
      const channel={label,readyState:'connecting',bufferedAmount:0,
-      send:wire=>void window.cueCarry(this.id,this.side,'data',wire).catch(()=>{}),
+     send:wire=>{if(!window.cueMuteDirect)void window.cueCarry(this.id,this.side,'data',wire).catch(()=>{});},
       close:()=>{channel.readyState='closed';paths.delete(this.id);}};
      paths.set(this.id,channel);window.cueTrace.push(this.side+' channel');void window.cueCarry(this.id,this.side,'ready').catch(e=>window.cueTrace.push(e.message));return this.channel=channel;
     }
@@ -133,34 +133,49 @@ async function inlineHeader(page,open){
  },open,{timeout:7000});
 }
 function clothText(page){
- return page.evaluate(()=>{
-  const labels=[],ctx=document.createElement('canvas').getContext('2d');
-  ctx.fillText=text=>labels.push(text);
-  BilliardsLeagueCloth.paint(ctx,({x,y})=>({x:x*100,y:y*100}),2.54,1.27);
-  return labels;
- });
+ return page.evaluate(()=>BilliardsLeagueCloth.mark(2.54,1.27)?.id||null);
 }
-async function leagueOverlay(page,filename){
- const details=await page.waitForFunction(file=>{
+async function leagueOverlay(page,id){
+ const details=await page.waitForFunction(id=>{
+  const mark=BilliardsLeagueCloth.mark(600,300);if(mark?.id!==id)return false;
   const c=document.createElement('canvas');c.width=600;c.height=300;
   const ctx=c.getContext('2d'),labels=[];
-  let art,edge,badge;
-  const paint=ctx.drawImage,text=ctx.fillText;
-  ctx.drawImage=function(image,x,y,w,h){art=new URL(image.src).pathname.split('/').at(-1);edge=this.getTransform().e+w;paint.call(this,image,x,y,w,h);};
-  ctx.fillText=function(label,x,y){labels.push(label);badge={x:this.getTransform().e+x,color:this.fillStyle};text.call(this,label,x,y);};
+  ctx.fillText=label=>labels.push(label);
   BilliardsLeagueCloth.paint(ctx,p=>p,600,300);
-  if(art!==file)return false;
   const data=ctx.getImageData(0,0,600,300).data;let minX=600,minY=300,maxX=0,maxY=0;
-  for(let y=0;y<300;y++)for(let x=0;x<600;x++)if(data[(y*600+x)*4+3]>50){
-   minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+  let maxAlpha=0,tinted=0;
+  for(let y=0;y<300;y++)for(let x=0;x<600;x++){
+   const i=(y*600+x)*4,alpha=data[i+3];if(alpha<=25)continue;
+   minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);maxAlpha=Math.max(maxAlpha,alpha);
+   if(Math.abs(data[i]-data[i+1])>1||Math.abs(data[i+1]-data[i+2])>1||data[i]<249)tinted++;
   }
-  return {labels,badge,edge,center:[(minX+maxX)/2,(minY+maxY)/2]};
- },filename);
+  return {labels,tinted,maxAlpha,actualWidth:maxX-minX,center:[(minX+maxX)/2,(minY+maxY)/2]};
+ },id);
  const visible=await details.jsonValue();
- assert.deepEqual(visible.labels,['Rules']);
- assert.equal(visible.badge.color,'#ffffff');
- assert(visible.badge.x>visible.edge+10,'the white badge stays to the right of the original artwork');
- assert(Math.abs(visible.center[0]-300)<5&&Math.abs(visible.center[1]-150)<3,'the mark and badge are centered on the felt');
+ assert.deepEqual(visible.labels,[],'no separate brand badge');
+ assert.equal(visible.tinted,0,'only white pixels are visible in the mark');
+ assert(visible.maxAlpha>=160&&visible.maxAlpha<=165,'same opacity as the shot contact labels');
+ if(id==='apa')assert(visible.actualWidth>=110,'APA itself is larger, not just its surrounding art');
+ assert(Math.abs(visible.center[0]-300)<5&&Math.abs(visible.center[1]-150)<3,'the mark is centered on the felt');
+}
+async function verifyCameraMark(page,id){
+ await page.waitForFunction(id=>Billiards3D.leagueClothState()?.id===id,id);
+ const mark=await page.evaluate(()=>Billiards3D.leagueClothState());
+ const heading=await page.evaluate(()=>{const camera=Billiards3D.camera(),azimuth=camera.azimuth+Math.PI;Billiards3D.restoreCamera({...camera,azimuth});return azimuth;});
+ await page.waitForFunction(h=>Math.abs(Billiards3D.leagueClothState()?.heading-h)<.025,heading);
+ const rotated=await page.evaluate(()=>{
+  const m=Billiards3D.leagueClothState(),l=cueTable.checkpoint().layout;
+  const p=k=>Billiards3D.project({x:l.tableL/2+k*Math.cos(m.heading)*m.width/2,y:l.tableW/2-k*Math.sin(m.heading)*m.width/2},m.center[1]);
+  return {m,left:p(-1),right:p(1)};
+ });
+ assert.deepEqual(rotated.m.center,mark.center,'camera flip does not move the logo on the table');
+ assert(rotated.right.x>rotated.left.x,'the logo still reads left to right from the opposite rail');
+}
+async function changePower(shooter,watcher,value,timeout){
+ const start=Date.now();
+ await shooter.evaluate(value=>{const el=document.getElementById('speed');el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+ await watcher.waitForFunction(value=>BilliardsTogetherUI.watchingAim()&&Math.abs(billiardsTourBridge.snapshot().speed-value)<.001,value,{timeout});
+ return Date.now()-start;
 }
 function watchPaths(page){
  return page.evaluate(()=>{
@@ -235,8 +250,16 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
    if(direct){
     try{await Promise.all([host,guest].map(p=>p.waitForFunction(()=>window.cueNetwork?.direct?.length===1,null,{timeout:18000})));}
     catch(error){console.log('Peer path diagnostic',await Promise.all([host,guest].map(p=>p.evaluate(()=>({path:window.cueNetwork,trace:window.cueTrace})))));throw error;}
-    assert.deepEqual(await Promise.all([host,guest].map(clothText)),[['9-ball','Rules'],['9-ball','Rules']]);
+    assert.deepEqual(await Promise.all([host,guest].map(clothText)),['nine','nine']);
     await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
+    const fast=await changePower(host,guest,1.64,1400);
+    if(direct==='virtual'){
+     await host.evaluate(()=>{window.cueMuteDirect=true;});
+     const repaired=await changePower(host,guest,2.17,3400);
+     assert.equal(await host.evaluate(()=>cueNetwork.direct.length),1,'the peer channel still reports as open');
+     await host.evaluate(()=>{window.cueMuteDirect=false;});
+     console.log(`PASS: peer aim ${fast} ms, relay repair ${repaired} ms with an open but silent peer channel.`);
+    }
     await host.setViewportSize({width:2048,height:1280});
     await host.locator(hud).getByText('Your shot',{exact:true}).waitFor();
     await Promise.all([host,guest].map(p=>inlineHeader(p,false)));
@@ -256,7 +279,7 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
     await host.waitForFunction(()=>document.body.classList.contains('table-3d'));
     await host.locator(hud).getByText('Your shot',{exact:true}).waitFor();
     await inlineHeader(host,false);
-    assert.deepEqual(await clothText(host),['9-ball','Rules']);
+    assert.equal(await clothText(host),'nine');
     await host.locator(hud).getByRole('button',{name:'Chat',exact:true}).click();
     await inlineHeader(host,true);
     await host.locator(hud).getByRole('log',{name:'Group messages'}).getByText('Nice shot',{exact:true}).waitFor();
@@ -264,7 +287,7 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
     console.log('PASS: docked chat in 2D/3D and narrow landscape, with 9-ball rules on both players’ cloth.');
    }
    else{
-    assert.deepEqual(await clothText(host),[],'no rules decal on Open Table');
+    assert.equal(await clothText(host),null,'no rules decal on Open Table');
     assert.equal(await host.evaluate(()=>window.cueNetwork.direct.length),0);
     assert.ok(lab.traffic.primary>0);
     await button(host,'Back to table').click();
@@ -278,7 +301,7 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
    await button(host,'End Match').click();
    await Promise.all([host,guest].map(p=>phase(p,'ended')));
    await Promise.all([host,guest].map(p=>p.waitForFunction(()=>!window.BilliardsTogetherUI.playing())));
-   assert.deepEqual(await Promise.all([host,guest].map(clothText)),[[],[]]);
+   assert.deepEqual(await Promise.all([host,guest].map(clothText)),[null,null]);
    const ended=[await current(host),await current(guest)];
    assert.deepEqual(ended[0].confirmed.snapshot,ended[1].confirmed.snapshot);
    assert.equal(await host.locator('#trainerCuePlay').getByText(/session ended|table saved/i).count(),0);
@@ -319,16 +342,16 @@ test('every player can refresh and a stale returning host catches up from a gues
   await button(host,'Host a Match').click();
   const formats=h.locator('select').first();
   assert.match(await formats.textContent(),/APA 8-ball.*BCA Pool League.*USAPL.*Ultimate Pool/s);
-  for(const [queue,filename] of [['apa8','apa.png'],['apa9','apa.png'],['usapl','usapl.png'],['ultimate','ultimate.webp'],['bcapl','bcapl.png']]){
-   await formats.selectOption(queue);await leagueOverlay(host,'cue-play-'+filename);
+  for(const [queue,id] of [['apa8','apa'],['apa9','apa'],['usapl','usapl'],['ultimate','ultimate'],['bcapl','bcapl']]){
+   await formats.selectOption(queue);await leagueOverlay(host,id);
   }
   for(const p of [host,guest])assert.equal(await p.locator('.cue-league-cloth-controls').count(),0);
   await button(guest,'Join a Match').click();
   await g.locator('select').first().selectOption('bcapl');
-  await leagueOverlay(guest,'cue-play-bcapl.png');
+  await leagueOverlay(guest,'bcapl');
   await g.getByRole('button',{name:'Join Recovering Host',exact:true}).click();
   await Promise.all([host,guest].map(p=>phase(p,'playing')));
-  await Promise.all([host,guest].map(p=>leagueOverlay(p,'cue-play-bcapl.png')));
+  await Promise.all([host,guest].map(p=>leagueOverlay(p,'bcapl')));
   assert.equal((await current(host)).confirmed.seats.length,2);
   const previous=await current(host);
   await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
@@ -347,16 +370,18 @@ test('every player can refresh and a stale returning host catches up from a gues
 
   // Draw the shooter's cue-ball and object-ball predictions on the other
   // screen. The confirmed table and turn must not change as they aim.
+  await guest.evaluate(()=>billiardsTableGuides.set(false));
   await watchPaths(guest);
   const beforeAim=await guest.evaluate(()=>cueMatch.state().seq);
   const first=await changeAim(host,guest,{aim:{x:1.28,y:.565},speed:1.65,follow:-.24,spin:.20,elevation:0});
   await guest.locator('#table3DToggle').click();
   await guest.waitForFunction(()=>document.body.classList.contains('table-3d'));
+  await verifyCameraMark(guest,'bcapl');
   await changeAim(host,guest,{aim:{x:1.28,y:.582},speed:2.31,follow:.34,spin:-.18},first);
   assert.equal(await guest.evaluate(()=>cueMatch.state().seq),beforeAim);
   assert.equal(await guest.evaluate(()=>cueMatch.aim(cueTable.stroke())),false,'the waiting seat cannot send aim');
   assert.deepEqual((await current(guest)).confirmed,previous.confirmed);
-  console.log('PASS: live aim, power and both spin axes with changed cue and object paths before the shot, including 3D.');
+  console.log('PASS: white logos without a badge, camera-facing 3D logo, and live cue/object paths with guides off.');
 
   await host.waitForFunction(()=>window.cueMatch?.canShoot());
   await host.locator('#animate').evaluate(el=>{if(el.disabled)throw Error('Shoot is disabled');el.click();});

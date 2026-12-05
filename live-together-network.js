@@ -61,6 +61,7 @@ async function open(token,events={},options={}){
   const ids=mode.to?[mode.to]:live();
   let n=0;
   if(type!=='rtc')for(const [id,pipe] of pipes)if((!mode.to||id===mode.to)&&write(pipe,wire))n++;
+  if(mode.directOnly){if(!n)throw Error('Waiting for a direct connection.');return;}
   if(mode.cloud||!ids.length||n!==ids.length){
    try{await cloud(wire,!!mode.both);}catch(e){if(!n)throw e;}
   }
@@ -145,7 +146,11 @@ async function open(token,events={},options={}){
   }
   if(source==='direct')for(const [id,pipe] of pipes)if(id!==via&&id!==m.from)write(pipe,wire);
   if(m.to&&m.to!==local.id)return;
-  if(m.type==='beacon'){if(fresh){status();events.peer?.(m.from);}return;}
+  if(m.type==='beacon'){
+   if(fresh){status();events.peer?.(m.from);}
+   if(m.aim)await events.message?.(m,packet,source);
+   return;
+  }
   await events.message?.(m,packet,source);
  }
  function receive(wire,source,via){
@@ -153,7 +158,10 @@ async function open(token,events={},options={}){
  }
  function ping(){
   if(heartbeatPost)return heartbeatPost;
-  lastPing=now();heartbeatPost=send('beacon',{}, {both:!live().length}).finally(()=>{heartbeatPost=null;});
+  // A small copy over the relay keeps a viewer current if a direct channel
+  // still reports open but isn't delivering to the other player.
+  const aim=events.aimBeacon?.();
+  lastPing=now();heartbeatPost=send('beacon',aim?{aim}:{}, {both:!live().length,cloud:!!aim}).finally(()=>{heartbeatPost=null;});
   return heartbeatPost;
  }
  const params=source=>({room:ctx.room,cap:ctx.cap,device:local.id,host:options.host===true,lobby:options.lobby===true,publicRoom:options.publicRoom===true,receive:wire=>receive(wire,source),error:text=>events.error?.(text),
@@ -168,7 +176,7 @@ async function open(token,events={},options={}){
    if(closed||options.lobby)return;
    for(const [id,p] of pipes)if(now()-(note(id)?.at||p.opened)>16000)bye(id);
    for(const [id,lastSeen] of last)if(now()-lastSeen.at>120000){last.delete(id);signaled.delete(id);}
-   if(now()-lastPing>(preferStandby()?8000:1200))ping().catch(()=>{});
+   if(now()-lastPing>(preferStandby()&&!events.hasAim?.()?8000:1200))ping().catch(()=>{});
    status();
   },1650);
  }

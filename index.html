@@ -9247,7 +9247,8 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
             return;
         window.BilliardsTableZoom?.begin(ctx);
         drawTable(map, M);
-        if(S.showTable&&!isProjector&&!isZenPage)window.BilliardsLeagueCloth?.paint(ctx,map,S.tableL,S.tableW);
+        const leagueCloth=S.showTable&&!isProjector&&!isZenPage?window.BilliardsLeagueCloth:null;
+        if(!window.Billiards3D?.active)leagueCloth?.paint(ctx,map,S.tableL,S.tableW);
         if(shotMap&&!window.Billiards3D?.active){
             const a=map({x:0,y:0}),b=map({x:S.tableL,y:0});
             const scale=Math.max(.7,Math.min(1.5,Math.hypot(b.x-a.x,b.y-a.y)/900));
@@ -9340,7 +9341,7 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
                 }
                 live.splice(0,live.length,...leave);
             }
-            window.Billiards3D.update({shotMap,editRoundMarkers:guides&&!clean&&S.balls.some(canEditRoundMarker),cuePose:animation?.cuePose||nextPose||cuePoseFor3D(),showRealCue:!reviewingMap&&S.showCueStick!==false&&S.showTable&&shotGuidesVisible(animation?1:second?2:1),cueStrokeTime:animation?.visualTime,followPlan:animation?.followPlan,playbackTime:animation?.time,pocketFeedback:guides&&(!clean||recordingGuides)&&S.showPocketGlow!==false?currentPocketFeedback():[],cameraLabels,showBankKickNumbers:guides&&!!(S.showBankKickNumbers||S.bankKick?.mode)&&S.showTable&&!clean,trainingBallStyle:S.trainingBallStyle,ballSet:S.ballSet,L:S.tableL,W:S.tableW,R:S.ballR,G:pocketModel(),showDiamonds:S.showDiamonds&&['pool','carom'].includes(S.tableType),lessonSights:S.tableType==='pool'&&S.activeDrillNumber!=null,animating:!!animation,overlayEditing:guides&&!!compassState().enabled,railEditing:guides&&!!S.bankKick?.mode&&!!S.bankKick.phase,cueTips:(!guides||clean||S.showCueStick===false)?[]:(animation?.cueTips||cueTipsFor3D()).filter(tip=>tip.id!=='CB2'||!S.shot2CueBallOnly),balls:live,ghostBalls:!guides||clean&&!recordingGuides?[]:ghostBallsFor3D(),map,aim:!clean&&cb?{cue:{x:cb.x,y:cb.y},target:{...(second?S.shot2.freeAim:S.freeAim)}}:null});
+            window.Billiards3D.update({shotMap,leagueMark:leagueCloth?.mark(S.tableL,S.tableW),editRoundMarkers:guides&&!clean&&S.balls.some(canEditRoundMarker),cuePose:animation?.cuePose||nextPose||cuePoseFor3D(),showRealCue:!reviewingMap&&S.showCueStick!==false&&S.showTable&&shotGuidesVisible(animation?1:second?2:1),cueStrokeTime:animation?.visualTime,followPlan:animation?.followPlan,playbackTime:animation?.time,pocketFeedback:guides&&(!clean||recordingGuides)&&S.showPocketGlow!==false?currentPocketFeedback():[],cameraLabels,showBankKickNumbers:guides&&!!(S.showBankKickNumbers||S.bankKick?.mode)&&S.showTable&&!clean,trainingBallStyle:S.trainingBallStyle,ballSet:S.ballSet,L:S.tableL,W:S.tableW,R:S.ballR,G:pocketModel(),showDiamonds:S.showDiamonds&&['pool','carom'].includes(S.tableType),lessonSights:S.tableType==='pool'&&S.activeDrillNumber!=null,animating:!!animation,overlayEditing:guides&&!!compassState().enabled,railEditing:guides&&!!S.bankKick?.mode&&!!S.bankKick.phase,cueTips:(!guides||clean||S.showCueStick===false)?[]:(animation?.cueTips||cueTipsFor3D()).filter(tip=>tip.id!=='CB2'||!S.shot2CueBallOnly),balls:live,ghostBalls:!guides||clean&&!recordingGuides?[]:ghostBallsFor3D(),map,aim:!clean&&cb?{cue:{x:cb.x,y:cb.y},target:{...(second?S.shot2.freeAim:S.freeAim)}}:null});
         }
     }
     function tipDescription() { return tipDescriptionValues(S.sideSpin, S.follow); }

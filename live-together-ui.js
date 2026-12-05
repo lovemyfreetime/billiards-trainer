@@ -1,9 +1,9 @@
 (function(root){'use strict';
 const C=root.BilliardsTogether,N=root.BilliardsTogetherNetwork,M=root.BilliardsTogetherMatch,U=root.BilliardsLiveUI,S=root.BilliardsCuePlayStatus;
-let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,layoutKey='',aimKey='',page='home',previewing=false,roomGeneration=0,playOnConnect=false;
+let bridge,active,view,dialog,status='',waitForInvite,busy=false,replaying=false,deferred=null,solo=null,preparing=false,layoutKey='',page='home',previewing=false,roomGeneration=0,playOnConnect=false;
 const leagueCloth=root.BilliardsLeagueCloth;
 let lobby,loadingLobby,lobbyLaunchTimeout,loadGeneration=0,renderedLagFaces=null;
-let pendingAim,drawnAim,aimFrame=0,aimSentAt=0;
+let pendingAim,drawnAim,aimFrame=0;
 const Apa=root.BilliardsApa;
 const lobbyLabels={open:'Open Table',eight:'8-ball',nine:'9-ball',apa8:'APA 8-ball',apa9:'APA 9-ball',bcapl:'BCA Pool League',usapl:'USAPL',ultimate:'Ultimate Pool',learning:'Lessons'};
 const setRules=(queue,state={lobbyQueue:queue})=>leagueCloth?.setMatch(S?.leagueState(state)?.id||queue||null);
@@ -64,21 +64,29 @@ function table(cp,{preview=false}={}){
  drawnAim=null;
  renderedLagFaces=Apa?.lagFaces(active?.state()||view?.state)||null;
  layoutKey=layoutID(cp);bridge.restore(cp);
+ paintAimSoon();
 }
 function watchingAim(){
  const s=view?.state;
  return !!drawnAim&&!replaying&&!previewing&&!view?.shot&&view?.quorum&&view.hostOnline&&s?.phase==='playing'&&s.seq===drawnAim.seq&&s.turn===drawnAim.player;
 }
 function showAim(stroke,{seq,player}){
- if(previewing||replaying||deferred)return;
+ if(previewing)return;
  pendingAim={stroke,seq,player,key:JSON.stringify(stroke)};
- if(aimFrame)return;
+ paintAimSoon();
+}
+function paintAimSoon(){
+ if(aimFrame||!pendingAim)return;
  aimFrame=root.requestAnimationFrame(()=>{
   aimFrame=0;
   const sample=pendingAim,s=active?.state();
+  if(!sample)return;
+  if(!s||s.phase!=='playing'||s.seq!==sample.seq||s.turn!==sample.player||s.turn===active.id||previewing){
+   pendingAim=null;return;
+  }
+  // Keep the newest sample if a replay or layout restore briefly blocks drawing.
+  if(replaying||deferred||!view?.mine||view.shot||!view.quorum||!view.hostOnline)return;
   pendingAim=null;
-  if(!sample||previewing||replaying||!view?.mine||view.shot||!view.quorum||!view.hostOnline||s?.phase!=='playing'||
-    s.seq!==sample.seq||s.turn!==sample.player||s.turn===active.id)return;
   if(drawnAim?.seq===sample.seq&&drawnAim.key===sample.key)return;
   drawnAim=sample;
   if(!bridge.aim(sample.stroke))drawnAim=null;
@@ -344,6 +352,8 @@ function apaPanel(s,data){
 function paint(data){
  const old=view;
  view=data;
+ if(!data.quorum||!data.hostOnline||data.shot||data.state?.seq!==drawnAim?.seq)drawnAim=null;
+ paintAimSoon();
  const modern=data.state?.roomUx===1;
  if(previewing&&data.state?.turn===data.id&&old?.state?.turn!==data.id){
   previewing=false;table(data.state.snapshot,{preview:true});
@@ -438,7 +448,8 @@ function paint(data){
 }
 function resetRoom(snapshot){
  roomGeneration++;clearTimeout(waitForInvite);forget();
- drawnAim=pendingAim=null;aimKey='';aimSentAt=0;
+ drawnAim=pendingAim=null;
+ if(aimFrame){root.cancelAnimationFrame(aimFrame);aimFrame=0;}
  active=null;view=null;solo=null;preparing=busy=replaying=previewing=playOnConnect=false;deferred=null;renderedLagFaces=null;
  S?.setTrainer(null);setRules(null);
  const undo=document.getElementById('undoShot'),redo=document.getElementById('redoShot');
@@ -531,18 +542,16 @@ function mount(adapter,target){
   if(next!==layoutKey){layoutKey=next;void active.lessonLayout(cp);return;}
  },690);
  const aimTimer=setInterval(()=>{
-  if(!active||replaying||previewing||deferred||document.hidden||!active.canShoot())return;
-  const stroke=bridge.stroke?.();if(!stroke)return;
-  const key=JSON.stringify([active.state()?.seq,stroke]),now=Date.now();
-  if(key===aimKey&&now-aimSentAt<2800)return;
-  if(active.aim(stroke)){aimKey=key;aimSentAt=now;}
- },60);
+  if(!active||replaying||previewing||deferred||!active.canShoot())return;
+  const stroke=bridge.stroke?.();if(stroke)void active.aim(stroke);
+ },45);
  addEventListener('billiards:shot-start',e=>{if(active&&!replaying&&active.canShoot())void active.shotStart(e.detail,bridge.checkpoint());});
  addEventListener('billiards:shot-complete',e=>{
   if(!active)return;
   if(replaying)replaying=false;
   else if(active.state()?.turn===active.id){const cp=bridge.checkpoint();if(cp)void active.shotEnd(cp,e.detail?.removed,e.detail?.cuePlayReport);}
   if(deferred){const cp=deferred;deferred=null;table(cp);}
+  paintAimSoon();
   if(view?.state?.apa)paint(view);
  });
  addEventListener('pagehide',e=>{stopLobby();if(!e.persisted){clearInterval(shareTimer);clearInterval(aimTimer);active?.close();}});
