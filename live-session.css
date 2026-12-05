@@ -51,11 +51,14 @@ body:has(.cue-play-panel[open],.cue-play-session:not([hidden])) #appViewHint{dis
 .cue-play-session{position:fixed;z-index:68;display:grid;gap:2px;box-sizing:border-box;width:max-content;max-width:var(--cue-status-width,calc(100vw - 16px));border:1px solid #547684;border-radius:10px;padding:4px 7px;background:#172a34;color:#f4faff;font:600 clamp(11px,1.6vw,13px)/1.18 system-ui}
 .cue-play-session[hidden],.cue-play-session[data-panel-overlay],.cue-play-session-control[hidden]{display:none!important}
 .cue-play-session-header,.cue-play-session-tools,.cue-play-session-next{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;min-width:0}
-.cue-play-session-header{justify-content:space-between}
+.cue-play-session-header,.cue-play-session-tools{flex-wrap:nowrap}
+.cue-play-session-tools,.cue-play-session-brand{flex:none}
 .cue-play-session-brand{white-space:nowrap;color:#aef5cd}
 .cue-play-session-context{color:#c0dae9;font-size:.85em}
 .cue-play-session-details,.cue-play-session-context{min-width:0;overflow-wrap:anywhere}
+.cue-play-session-details:not([hidden]){flex:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cue-play-session-control{flex:0 1 auto;max-width:100%;min-height:25px;padding:3px 6px;border:1px solid #89c9b6;border-radius:7px;background:#214d46;color:#fff;font:600 11px/1.1 system-ui;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.cue-play-chat-toggle{white-space:nowrap}
 .cue-play-session-control:disabled{opacity:.55}
 #trainerLiveTogether{min-width:60px}
 
@@ -119,19 +122,22 @@ body.trainer-workspace[data-cue-apa-ruling] #phoneActions>[data-trainer-action=a
 body[data-cue-apa-ruling] #animate{background:#4b3823!important;color:#ffe2b0!important}
 .cue-play-session-brand{color:var(--cue-tone);font-size:clamp(12px,1.45vw,18px)}
 .cue-play-session-brand[role=button]{cursor:pointer}
-.cue-play-session[data-position=beside-title]{width:var(--cue-status-width);padding:4px 9px}
+.cue-play-session[data-position=beside-title],.cue-play-session:has(.cue-play-chat-toggle:not([hidden])){width:var(--cue-status-width,max-content)}
+.cue-play-session[data-position=beside-title]{padding:4px 9px}
 .cue-play-session[data-position=beside-title] .cue-play-session-brand{font-size:20px}
 .cue-play-session[data-position=beside-title] :is(.cue-play-session-context,.cue-play-session-control){font-size:12px}
+.cue-play-session[data-compact] .cue-play-session-brand{font-size:13px}
+.cue-play-session[data-compact] .cue-play-session-header{gap:4px;font-size:11px}
 .cue-play-session[data-idle]{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 40%,transparent)}
 @media(prefers-reduced-motion:no-preference){
  .cue-play-session[data-idle]{animation:cue-turn-ring 2.6s ease-out 3}
  @keyframes cue-turn-ring{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--cue-tone) 38%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--cue-tone) 20%,transparent)}}
 }
-.cue-play-chat-preview,.cue-play-chat{box-sizing:border-box;position:absolute;top:calc(100% + 5px);left:var(--cue-chat-left,0);width:var(--cue-chat-width,min(320px,calc(100vw - 16px)));background:#142832;border:1px solid #76a6b7;border-radius:9px;color:#f4faff;box-shadow:0 8px 24px #0008}
+.cue-play-chat-preview,.cue-play-chat{box-sizing:border-box;min-width:0;background:#142832;border:1px solid #76a6b7;border-radius:9px;color:#f4faff;box-shadow:0 8px 24px #0008}
 .cue-play-chat-preview{display:flex;align-items:baseline;gap:6px;padding:6px 8px;text-align:left;font:600 12px/1.2 system-ui;cursor:pointer}
 .cue-play-chat-preview-who,.cue-play-chat-preview-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cue-play-chat-preview-who{max-width:36%;color:#aef5cd;flex:none}
-.cue-play-chat{display:flex;flex-direction:column;max-height:min(370px,var(--cue-chat-height,60dvh));padding:9px;font:500 13px/1.4 system-ui}
+.cue-play-chat{display:flex;flex-direction:column;max-height:min(370px,60dvh);padding:9px;font:500 13px/1.4 system-ui}
 .cue-play-chat-preview[hidden],.cue-play-chat[hidden],.cue-play-back[hidden],.cue-play-join[hidden]{display:none!important}
 .cue-play-chat ol{list-style:none;max-height:min(270px,44dvh);min-height:0;overflow:auto;margin:0 0 8px;padding:0}
 .cue-play-chat li{display:grid;gap:1px;padding:4px 0;overflow-wrap:anywhere}
@@ -140,6 +146,14 @@ body[data-cue-apa-ruling] #animate{background:#4b3823!important;color:#ffe2b0!im
 .cue-play-chat input{min-width:0;flex:1;padding:6px;color:#fff;background:#0c1c24;border:1px solid #799cac;border-radius:5px}
 .cue-play-chat button{color:#fff;background:#214d46;border:1px solid #89c9b6;border-radius:5px}
 .cue-play-chat p{margin:4px 0 0}
+.cue-play-session>.cue-play-chat-preview{padding:3px 5px;box-shadow:none}
+.cue-play-session>.cue-play-chat{padding:1px 0 0;background:transparent;border:0;box-shadow:none;font-size:12px}
+.cue-play-session>.cue-play-chat :is(ol,p):empty{display:none}
+.cue-play-session>.cue-play-chat ol{margin:2px 0 0;max-height:min(54px,13dvh);overscroll-behavior:contain}
+.cue-play-session>.cue-play-chat li{display:flex;align-items:baseline;gap:5px;padding:2px 1px}
+.cue-play-session>.cue-play-chat li strong{flex:none;max-width:36%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cue-play-session>.cue-play-chat li span{min-width:0}
+.cue-play-session>.cue-play-chat :is(input,button){font:inherit}
 .cue-play-session-control[hidden]{display:none!important}
 .cue-play-status-refresh{font-size:17px;padding:2px 5px}
 .cue-play-chat.cue-play-chat-in-panel{position:static;width:100%;margin-top:6px}

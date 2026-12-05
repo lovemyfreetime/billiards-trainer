@@ -1,12 +1,12 @@
 /* Reserved workspace bands: tools, table with side rails, balls, then spin. */
 body.trainer-workspace:not(.zen-mode) { --workspace-top:54px; --workspace-bottom:122px; --workspace-edge:62px; }
 body.trainer-workspace.phone-focus:not(.zen-mode):not(.projector) #stageWrap {
-  inset:max(calc(var(--workspace-top) + var(--workspace-score-height,0px) + env(safe-area-inset-top)),var(--trainer-flight-bottom,0px)) calc(var(--workspace-edge) + env(safe-area-inset-right)) calc(var(--workspace-bottom) + var(--cue-apa-tv-space,0px) + env(safe-area-inset-bottom)) calc(var(--workspace-edge) + env(safe-area-inset-left))!important;
+  inset:max(calc(var(--workspace-top) + var(--workspace-score-height,0px) + env(safe-area-inset-top)),var(--trainer-flight-bottom,0px),var(--cue-play-header-bottom,0px)) calc(var(--workspace-edge) + env(safe-area-inset-right)) calc(var(--workspace-bottom) + var(--cue-apa-tv-space,0px) + env(safe-area-inset-bottom)) calc(var(--workspace-edge) + env(safe-area-inset-left))!important;
 }
 body.trainer-workspace.table-3d.phone-focus #stageWrap #table3DCanvas { inset:0!important; width:100%!important; height:100%!important; }
 body.trainer-workspace.phone-focus:not(.zen-mode) #phoneAimRail,
 body.trainer-workspace.phone-focus:not(.zen-mode) #phoneSpeedRail {
-  top:calc(var(--workspace-top) + var(--workspace-score-height,0px) + env(safe-area-inset-top)); bottom:calc(var(--workspace-bottom) + var(--cue-apa-tv-space,0px) + env(safe-area-inset-bottom)); height:auto; width:42px;
+  top:max(calc(var(--workspace-top) + var(--workspace-score-height,0px) + env(safe-area-inset-top)),var(--cue-play-header-bottom,0px)); bottom:calc(var(--workspace-bottom) + var(--cue-apa-tv-space,0px) + env(safe-area-inset-bottom)); height:auto; width:42px;
 }
 body.trainer-workspace.phone-focus #phoneAimRail { left:calc(10px + env(safe-area-inset-left)); }
 body.trainer-workspace.phone-focus #phoneSpeedRail { right:calc(10px + env(safe-area-inset-right)); }

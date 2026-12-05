@@ -1,7 +1,7 @@
 /* Optional, table-local rules artwork. Does not alter a shared layout or a shot. */
 (function(root){'use strict';
  const key='billiards-league-cloth-v1';
- const names={apa:'APA',bcapl:'BCA Pool League',usapl:'USA Pool League',ultimate:'Ultimate Pool'};
+ const names={apa:'APA',bcapl:'BCA Pool League',usapl:'USA Pool League',ultimate:'Ultimate Pool',eight:'8-ball',nine:'9-ball'};
  const defaults={on:true,opacity:18,size:40,x:50,y:59,locked:true,art:null};
  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
  const d=root.document;
@@ -19,7 +19,7 @@
   stored=next;render();return true;
  }
  function setMatch(id,title){
-  const next=Object.hasOwn(names,id)?{id,title}:null;
+  const next=Object.hasOwn(names,id)?{id,title:title||names[id]}:null;
   if(next?.id===match?.id&&next?.title===match?.title)return;
   match=next;
   if(match&&editor){editor.pick.value=match.id;editor.sync();}
@@ -70,7 +70,7 @@
    finally{root.URL.revokeObjectURL(url);}
   };
   group.append(element('summary','League cloth overlay'),element('p','The selected match shows its rules label by default. Authorized logos stay on this device.'),
-   field('League artwork slot',pick),field('Show during this league’s matches',on),field('Lock size and position',lock),
+   field('Rules artwork slot',pick),field('Show during these matches',on),field('Lock size and position',lock),
    size.label,opacity.label,across.label,down.label,field('Load authorized logo',file),clear,note);
   markers.append(group);editor={pick,sync};sync();
  }

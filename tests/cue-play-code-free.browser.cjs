@@ -111,6 +111,26 @@ const show=async p=>{
  return scope;
 };
 const wordsToHide=/hybrid|native|p2p|wi-fi|bluetooth|invite|link|code|name is saved/i;
+const hud='.cue-play-session';
+async function inlineHeader(page,open){
+ await page.waitForFunction(open=>{
+  const hud=document.querySelector('.cue-play-session'),stage=document.getElementById('stageWrap');
+  const rect=sel=>hud.querySelector(sel).getBoundingClientRect();
+  const outer=hud.getBoundingClientRect(),table=stage.getBoundingClientRect(),header=rect('.cue-play-session-header');
+  const brand=rect('.cue-play-session-brand'),turn=rect('.cue-play-session-details'),toggle=rect('.cue-play-chat-toggle');
+  const chat=rect('.cue-play-chat'),form=rect('.cue-play-chat form');
+  return outer.width>0&&outer.bottom+3<=table.top&&brand.right<=turn.left&&turn.right<=toggle.left&&turn.bottom<=header.bottom+1&&
+   (open?chat.height>0&&form.top>=header.bottom&&form.left>=outer.left&&form.right<=outer.right&&chat.bottom<=outer.bottom:chat.height===0);
+ },open,{timeout:7000});
+}
+function clothText(page){
+ return page.evaluate(()=>{
+  const labels=[],ctx=document.createElement('canvas').getContext('2d');
+  ctx.fillText=text=>labels.push(text);
+  BilliardsLeagueCloth.paint(ctx,({x,y})=>({x:x*100,y:y*100}),2.54,1.27);
+  return labels;
+ });
+}
 
 test('Cue Play matches without codes, uses direct or relayed traffic, and closes with the table saved',{timeout:130_000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[],virtual=new Map();
@@ -134,6 +154,7 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
    await h.getByRole('textbox',{name:'Player Name',exact:true}).fill('Open Table Host');
    await g.getByRole('textbox',{name:'Player Name',exact:true}).fill('Visiting Player');
    await button(host,'Host a Match').click();
+   if(direct)await h.locator('select:has(option[value="nine"])').selectOption('nine');
    await button(guest,'Join a Match').click();
    {
     const target=g.getByRole('button',{name:'Join Open Table Host',exact:true});
@@ -146,10 +167,36 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
    if(direct){
     try{await Promise.all([host,guest].map(p=>p.waitForFunction(()=>window.cueNetwork?.direct?.length===1,null,{timeout:18000})));}
     catch(error){console.log('Peer path diagnostic',await Promise.all([host,guest].map(p=>p.evaluate(()=>({path:window.cueNetwork,trace:window.cueTrace})))));throw error;}
-    assert.ok(await host.evaluate(()=>window.cueMatch.chat('Nice shot')));
-    await guest.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('cue-play-chat')&&localStorage.getItem(k)?.includes('Nice shot')));
+    assert.deepEqual(await Promise.all([host,guest].map(clothText)),[['9-BALL','MATCH RULES'],['9-BALL','MATCH RULES']]);
+    await Promise.all([host,guest].map(p=>button(p,'Back to table').click()));
+    await host.setViewportSize({width:2048,height:1280});
+    await host.locator(hud).getByText('Your shot',{exact:true}).waitFor();
+    await Promise.all([host,guest].map(p=>inlineHeader(p,false)));
+    await host.locator(hud).getByRole('button',{name:'Chat',exact:true}).click();
+    await inlineHeader(host,true);
+    await host.locator(hud).getByLabel('Group message',{exact:true}).fill('Nice shot');
+    await host.locator(hud).getByRole('button',{name:'Send',exact:true}).click();
+    const preview=guest.locator(hud).getByRole('button',{name:'Open chat. Latest message from Open Table Host: Nice shot'});
+    await preview.click();
+    await guest.locator(hud).getByRole('log',{name:'Group messages'}).getByText('Nice shot',{exact:true}).waitFor();
+    await inlineHeader(guest,true);
+    await guest.keyboard.press('Escape');
+    await inlineHeader(guest,false);
+    await preview.waitFor();
+    await host.locator('#table3DToggle').click();
+    await host.locator('#table3DCanvas').waitFor();
+    await host.waitForFunction(()=>document.body.classList.contains('table-3d'));
+    await host.locator(hud).getByText('Your shot',{exact:true}).waitFor();
+    await inlineHeader(host,false);
+    assert.deepEqual(await clothText(host),['9-BALL','MATCH RULES']);
+    await host.locator(hud).getByRole('button',{name:'Chat',exact:true}).click();
+    await inlineHeader(host,true);
+    await host.locator(hud).getByRole('log',{name:'Group messages'}).getByText('Nice shot',{exact:true}).waitFor();
+    await host.keyboard.press('Escape');
+    console.log('PASS: docked chat and previews in 2D/3D and narrow landscape, with 9-ball rules on both players’ cloth.');
    }
    else{
+    assert.deepEqual(await clothText(host),[],'no rules decal on Open Table');
     assert.equal(await host.evaluate(()=>window.cueNetwork.direct.length),0);
     assert.ok(lab.traffic.primary>0);
     await button(host,'Back to table').click();
@@ -163,6 +210,7 @@ test('Cue Play matches without codes, uses direct or relayed traffic, and closes
    await button(host,'End Match').click();
    await Promise.all([host,guest].map(p=>phase(p,'ended')));
    await Promise.all([host,guest].map(p=>p.waitForFunction(()=>!window.BilliardsTogetherUI.playing())));
+   assert.deepEqual(await Promise.all([host,guest].map(clothText)),[[],[]]);
    const ended=[await current(host),await current(guest)];
    assert.deepEqual(ended[0].confirmed.snapshot,ended[1].confirmed.snapshot);
    assert.equal(await host.locator('#trainerCuePlay').getByText(/session ended|table saved/i).count(),0);

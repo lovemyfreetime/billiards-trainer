@@ -329,7 +329,9 @@ function paint(data){
  if(faces!==renderedLagFaces&&!replaying&&!deferred&&!bridge.frame().moving){
   renderedLagFaces=faces;root.billiardsTourBridge?.redrawLessonAids();
  }
- leagueCloth?.setMatch(data.mine&&s?.apa&&s.phase==='playing'?'apa':null,s?.apa?Apa.names[s.apa.game]:'');
+ const matchRules=data.mine&&s?.mode==='match'&&['playing','paused'].includes(s.phase)
+  ?s.apa?'apa':['eight','nine'].includes(s.lobbyQueue)?s.lobbyQueue:null:null;
+ leagueCloth?.setMatch(matchRules,matchRules==='apa'?Apa.names[s.apa.game]:lobbyLabels[matchRules]);
  if(!s||!data.mine||!active||s.phase==='ended')return;
  retain(active.token,active.nearby);
  root.BilliardsCueGroup?.navigate(active,s);

@@ -76,13 +76,13 @@ function setPlay(view){
 }
 function setTrainer(view){trainer=trainerState(view);render?.();}
 function setLobby(next){lobby=next?{...next,kind:'lobby'}:null;render?.();}
-function chatDrawer(send){
+function chatDrawer(send,{inline=false}={}){
  const d=root.document,container=d.createElement('section'),messages=d.createElement('ol'),form=d.createElement('form'),input=d.createElement('input'),submit=d.createElement('button'),hint=d.createElement('p');
  container.className='cue-play-chat';container.hidden=true;container.setAttribute('aria-label','Cue Play group chat');
  messages.setAttribute('role','log');messages.setAttribute('aria-label','Group messages');
  input.type='text';input.placeholder='Message the group';input.setAttribute('aria-label','Group message');input.maxLength=300;input.required=true;
  submit.textContent='Send';submit.type='submit';hint.setAttribute('role','status');
- form.append(input,submit);container.append(messages,form,hint);
+ form.append(input,submit);container.append(...(inline?[form,messages,hint]:[messages,form,hint]));
  let room,seen='',unread=0,enabled=true;
  form.onsubmit=async e=>{
   e.preventDefault();
@@ -149,7 +149,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  if(render||!root.document?.body)return;
  const d=root.document,el=(tag,klass)=>{const n=d.createElement(tag);n.className=klass;return n;};
  const box=el('aside','cue-play-session'),header=el('div','cue-play-session-header'),tools=el('div','cue-play-session-tools'),next=el('div','cue-play-session-next'),brand=el('strong','cue-play-session-brand'),context=el('span','cue-play-session-context');
- const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat);
+ const details=el('span','cue-play-session-details'),control=el('button','cue-play-session-control'),chatButton=el('button','cue-play-session-control cue-play-chat-toggle'),chatUI=chatDrawer(chat,{inline:true});
  const preview=el('button','cue-play-chat-preview'),previewName=el('strong','cue-play-chat-preview-who'),previewText=el('span','cue-play-chat-preview-text');
  preview.type='button';preview.hidden=true;preview.append(previewName,previewText);
  const scoreboard=mountScoreboard(d);
@@ -159,8 +159,8 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  chatUI.container.id='cue-play-full-chat';preview.setAttribute('aria-controls',chatUI.container.id);
  chatButton.type='button';chatButton.setAttribute('aria-controls',chatUI.container.id);chatButton.setAttribute('aria-expanded','false');chatButton.textContent='Chat';
  brand.textContent='Cue Play';control.type='button';box.hidden=true;box.setAttribute('aria-label','Active Cue Play session');details.setAttribute('role','status');
- tools.append(refreshButton,chatButton);header.append(brand,tools);next.append(details,control);
- box.append(header,context,next,preview,chatUI.container);d.body.append(box,scoreboard.board);
+ tools.append(refreshButton,chatButton);header.append(brand,details,tools);next.append(context,control);
+ box.append(header,chatUI.container,preview,next);d.body.append(box,scoreboard.board);
  const openStatus=()=>projected?.kind==='lobby'?openLobby?.():openRoom?.();
  if(openRoom||openLobby){brand.tabIndex=0;brand.setAttribute('role','button');brand.onclick=openStatus;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openStatus();}};}
  chatButton.onclick=()=>{chatUI.toggle();update();};
@@ -170,6 +170,11 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  }},true);
  d.addEventListener('pointerdown',e=>{if(!chatUI.container.hidden&&!box.contains(e.target)){chatUI.toggle();update();}},true);
  let projected,raf=0,markObserver,turnKey='',idleFrom=0;
+ function reserveHeader(bottom=0){
+  const key='--cue-play-header-bottom',style=d.body.style,value=bottom?Math.ceil(bottom+5)+'px':'';
+  if(style.getPropertyValue(key)===value)return;
+  if(value)style.setProperty(key,value);else style.removeProperty(key);
+ }
  function resize(){
   if(box.hidden)return;
   const toolbar=d.getElementById('workspaceTools'),bar=toolbar?.getBoundingClientRect(),actions=d.getElementById('workspaceTopActions');
@@ -178,7 +183,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
   const panel=d.body.classList.contains('phone-controls-open')?rect(d.getElementById('panel')):null;
   const board=scoreboard.board,overlay=!!panel&&panel.left<164;
   box.toggleAttribute('data-panel-overlay',overlay);board.toggleAttribute('data-panel-overlay',overlay);
-  if(overlay){d.body.style.removeProperty('--cue-apa-tv-space');return;}
+  if(overlay){reserveHeader();d.body.style.removeProperty('--cue-apa-tv-space');return;}
   const safeRight=Math.min(innerWidth-8,panel?panel.left-8:innerWidth-8);
   const actionRect=rect(actions);
   const right=Math.min(safeRight,actionRect&&bar&&actionRect.top<bar.bottom?actionRect.left-8:innerWidth-8);
@@ -189,19 +194,18 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
   const start=beside?titleEdge:leftEdge,width=Math.floor(end-start),inRow=!!bar?.height&&width>=148;
   const limit=Math.min(beside?286:258,inRow?width:Math.max(1,safeRight-8));
   const max=limit+'px';if(box.style.getPropertyValue('--cue-status-width')!==max)box.style.setProperty('--cue-status-width',max);
+  box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
+  box.toggleAttribute('data-compact',limit<210);
   const x=inRow?(beside?start:start+(width-box.offsetWidth)/2):Math.max(8,(safeRight+8-box.offsetWidth)/2);
   const y=inRow?bar.top+Math.max(0,(bar.height-box.offsetHeight)/2):Math.max(bar?.bottom||0,8)+3;
   const left=Math.max(8,Math.min(safeRight-box.offsetWidth,x))+'px',top=Math.max(4,y)+'px';
   if(box.style.left!==left)box.style.left=left;
   if(box.style.top!==top)box.style.top=top;
-  const chatWidth=Math.max(1,Math.min(Math.max(236,box.offsetWidth),safeRight-8));
-  box.style.setProperty('--cue-chat-width',chatWidth+'px');
-  box.style.setProperty('--cue-chat-left',Math.max(8-parseFloat(left),Math.min(0,safeRight-chatWidth-parseFloat(left)))+'px');
-  box.style.setProperty('--cue-chat-height',Math.max(100,innerHeight-box.getBoundingClientRect().bottom-16)+'px');
-  box.dataset.position=inRow?(beside?'beside-title':'in-toolbar'):'below-toolbar';
-  const docked=!board.hidden&&!!stage&&d.body.classList.contains('trainer-workspace')&&d.body.classList.contains('phone-focus');
+  const bottom=box.getBoundingClientRect().bottom;
+  const workspace=!!stage&&d.body.classList.contains('trainer-workspace')&&d.body.classList.contains('phone-focus');
+  reserveHeader(workspace?bottom:0);
   if(board.hidden){d.body.style.removeProperty('--cue-apa-tv-space');return;}
-  if(docked){
+  if(workspace){
    const r=stage.getBoundingClientRect(),edge=Math.max(8,r.left),right=Math.max(edge+1,Math.min(safeRight,r.right));
    const strip=Math.min(740,right-edge),left=edge+(right-edge-strip)/2,w=strip+'px';
    if(board.style.width!==w)board.style.width=w;
@@ -212,7 +216,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
    d.body.style.removeProperty('--cue-apa-tv-space');
    board.style.width=Math.min(470,innerWidth-16)+'px';
    board.style.left=Math.max(8,(innerWidth-board.offsetWidth)/2)+'px';
-   board.style.top=(box.getBoundingClientRect().bottom+5)+'px';board.dataset.dock='below-status';
+   board.style.top=(bottom+5)+'px';board.dataset.dock='below-status';
   }
  }
  function soon(){if(!raf)raf=root.requestAnimationFrame(()=>{raf=0;resize();});}
@@ -222,7 +226,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
   const board=projected?.scoreboard;
   scoreboard.paint(board);box.toggleAttribute('data-scoreboard',!!board);
   d.body.toggleAttribute('data-cue-apa-ruling',!!projected?.decision);
-  if(!projected){chatUI.paint(null,[],false);preview.hidden=true;turnKey='';d.body.style.removeProperty('--cue-apa-tv-space');return;}
+  if(!projected){chatUI.paint(null,[],false);preview.hidden=true;turnKey='';reserveHeader();d.body.style.removeProperty('--cue-apa-tv-space');return;}
   const key=(projected.room||'')+'|'+(projected.turnKey||'');
   if(turnKey!==key){turnKey=key;idleFrom=Date.now();}
   brand.setAttribute('aria-label',projected.kind==='lobby'?'Open Cue Play waiting list':'Open active Cue Play room');
@@ -245,7 +249,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
   const lens=d.body.classList.contains('table-3d')?'3D':'2D';
   const ctx=[lens,projected.title].filter(Boolean).join(' · ');
   if(context.textContent!==ctx)context.textContent=ctx;
-  if(details.textContent!==projected.turn)details.textContent=projected.turn;
+  if(details.textContent!==projected.turn)details.textContent=details.title=projected.turn||'';
   details.hidden=!projected.turn;
   box.dataset.kind=projected.kind;box.dataset.view=lens;
   const action=projected.control;
@@ -258,6 +262,7 @@ function mount({takeControl,reconnect,chat,openRoom,openBreaker,openRuling,openL
  const observer=new MutationObserver(update);
  const sizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(soon):null;
  const stage=d.getElementById('stageWrap');if(stage)sizeObserver?.observe(stage);
+ sizeObserver?.observe(box);
  sizeObserver?.observe(scoreboard.board);
  observer.observe(d.body,{attributes:true,attributeFilter:['class']});
  const observeMark=()=>{

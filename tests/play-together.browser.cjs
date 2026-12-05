@@ -221,7 +221,7 @@ async function main(){
    await preview.waitFor();
    await guest.waitForFunction(()=>{
     const box=document.querySelector('.cue-play-session').getBoundingClientRect(),peek=document.querySelector('.cue-play-chat-preview').getBoundingClientRect(),panel=document.getElementById('panel').getBoundingClientRect();
-    return peek.top>=box.bottom+2&&peek.right<=panel.left-3;
+    return peek.top>=box.top&&peek.bottom<=box.bottom&&peek.right<=panel.left-3;
    });
    await preview.click();
    await guest.getByRole('log',{name:'Group messages'}).getByText('Which pocket was that?').waitFor();
@@ -417,7 +417,7 @@ async function main(){
      const board=rect(document.querySelector('.cue-apa-tv-board')),s=rect(hud);
      const top=rect(hud.querySelector('.cue-play-session-header')),context=rect(hud.querySelector('.cue-play-session-context')),next=rect(hud.querySelector('.cue-play-session-next')), chat=rect(hud.querySelector('.cue-play-chat-toggle'));
      return s.width<=287&&s.right<=panel.left-3&&s.bottom>=next.bottom&&
-      context.top>=top.bottom&&next.top>=context.bottom&&chat.left>=s.left&&chat.right<=s.right&&
+      next.top>=top.bottom&&context.top>=next.top&&context.bottom<=next.bottom&&chat.left>=s.left&&chat.right<=s.right&&
       board.height>=24&&board.height<=64&&board.top>=table.bottom+1&&board.width<=741&&
       board.left>=table.left-1&&board.right<=table.right+1&&Math.abs((board.left+board.right)-(table.left+table.right))<3;
     },null,{timeout:8000});
