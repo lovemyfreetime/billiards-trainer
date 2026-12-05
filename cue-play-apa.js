@@ -108,26 +108,47 @@ function ensureCue(snapshot,hand){
  const selected=picks.find(([x,y])=>allowed(x,y));if(!selected)throw Error('There is no legal cue-ball placement.');
  return {...snapshot,layout:{...l,allowMissingCueBall:false,balls:[{id:0,n:'CB',x:selected[0],y:selected[1],active:true},...b]}};
 }
-function setupProblem(s,before){
+function setupIssue(s,before){
+ const restore=message=>({restore:true,message}),notice=message=>({message});
  const a=s.apa;
- if(!a||!(a.stage==='lag'?a.lagPlay:['break','play'].includes(a.stage)))return 'Wait for the league match to be ready.';
+ if(!a||!(a.stage==='lag'?a.lagPlay:['break','play'].includes(a.stage)))return notice('Wait for the league match to be ready.');
  const l=s.snapshot.layout,c=before?.layout;
- if(!c||['tableType','tableL','tableW','ballR','ballSet','muRoll','muSlide','clothNap'].some(k=>c[k]!==l[k]))return 'Restore the APA table before shooting.';
- if(['muBall','ballRest','railRest','railTang','cueEndmassRatio','tableRest','bedImpactMu'].some(k=>before.state?.[k]!==s.snapshot.state?.[k]))return 'Restore the APA table settings before shooting.';
+ if(!c||['tableType','tableL','tableW','ballR','ballSet','muRoll','muSlide','clothNap'].some(k=>c[k]!==l[k]))return restore('This table differs from the saved APA match.');
+ if(['muBall','ballRest','railRest','railTang','cueEndmassRatio','tableRest','bedImpactMu'].some(k=>before.state?.[k]!==s.snapshot.state?.[k]))return restore('The table settings differ from the saved APA match.');
  const expected=ids(l).slice().sort((x,y)=>x-y),actual=ids(c).slice().sort((x,y)=>x-y);
- if(expected.join()!==actual.join())return 'Restore the APA layout. Only move the cue ball when you have ball in hand.';
+ if(expected.join()!==actual.join())return restore('The balls on this table differ from the saved APA match.');
  for(const id of expected){
   if(id===0&&a.hand)continue;
   const x=onTable(l,id),y=onTable(c,id);
-  if(Math.hypot(x.x-y.x,x.y-y.y)>0.00001)return 'Restore the APA layout. Only move the cue ball when you have ball in hand.';
+  if(Math.hypot(x.x-y.x,x.y-y.y)>0.00001)return restore((id===0?'The cue ball':'Ball '+id)+' differs from its position in the saved APA match.');
  }
  const cue=onTable(c,0),r=l.ballR;
  // Without ball in hand the shooter must play the cue where the last shot
  // left it, including a pocket shelf. Placement bounds apply only in hand.
- if(!cue||a.hand&&(cue.x<r-1e-6||cue.x>l.tableL-r+1e-6||cue.y<r-1e-6||cue.y>l.tableW-r+1e-6))return 'Place the cue ball fully on the cloth.';
- if(a.hand==='kitchen'&&cue.x>=l.tableL*.25)return 'Place the center of the cue ball behind the head string.';
- if(a.hand&&c.balls.some(o=>o.id!==0&&!o.marker&&o.active!==false&&Math.hypot(cue.x-o.x,cue.y-o.y)<r*2-1e-5))return 'Keep the cue ball clear of the other balls.';
+ if(!cue||a.hand&&(cue.x<r-1e-6||cue.x>l.tableL-r+1e-6||cue.y<r-1e-6||cue.y>l.tableW-r+1e-6))return notice('Place the cue ball fully on the cloth.');
+ if(a.hand==='kitchen'&&cue.x>=l.tableL*.25)return notice('Place the center of the cue ball behind the head string.');
+ if(a.hand&&c.balls.some(o=>o.id!==0&&!o.marker&&o.active!==false&&Math.hypot(cue.x-o.x,cue.y-o.y)<r*2-1e-5))return notice('Keep the cue ball clear of the other balls.');
  return null;
+}
+const setupProblem=(s,before)=>setupIssue(s,before)?.message||null;
+function recoverySnapshot(s,before){
+ if(!before||!setupIssue(s,before)?.restore)return null;
+ const saved=s.snapshot,local=before.layout,l=saved.layout,state={...saved.state};
+ let layout={...l},cue=onTable(l,0);
+ const sameCloth=local&&['tableType','tableL','tableW','ballR'].every(k=>local[k]===l[k]);
+ const localCue=sameCloth?onTable(local,0):null;
+ if(s.apa.hand&&cue&&localCue){
+  const placed={...cue,x:localCue.x,y:localCue.y};
+  const candidate={...layout,balls:l.balls.map(b=>b===cue?placed:b)};
+  if(!setupProblem(s,{...saved,layout:candidate})){layout=candidate;cue=placed;}
+ }
+ // Keep the player's stroke controls and aim direction, not any unconfirmed
+ // ball movement or table settings. The caller still requires a new Shoot tap.
+ const aim=local?.freeAim;
+ if(cue&&localCue&&Number.isFinite(aim?.x)&&Number.isFinite(aim?.y))layout.freeAim={x:cue.x+(aim.x-localCue.x),y:cue.y+(aim.y-localCue.y)};
+ for(const key of ['speed','follow','sideSpin','cueElevationDeg'])if(Number.isFinite(before.state?.[key]))state[key]=before.state[key];
+ if(typeof before.state?.airbornePhysics==='boolean')state.airbornePhysics=before.state.airbornePhysics;
+ return {...saved,layout,state};
 }
 function livePlayer(s,id){return s.seats.findIndex(p=>p.id===id);}
 function pass(a,next,i,miss=true){
@@ -321,5 +342,5 @@ function action(s,next,op){
  }
  throw Error('Unknown APA action.');
 }
-return {queues,names,pockets,railNames,levelValid,configure,targets,matchPoints,init,buildRack,buildLag,lagFaces,setupProblem,shot,action};
+return {queues,names,pockets,railNames,levelValid,configure,targets,matchPoints,init,buildRack,buildLag,lagFaces,setupProblem,recoverySnapshot,shot,action};
 });

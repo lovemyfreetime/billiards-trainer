@@ -35,13 +35,33 @@ test('a signed APA rest position survives loading without granting ball in hand'
  const file=JSON.stringify(s.snapshot),settled=Layouts.parse(file,{preserveSettledBalls:true});
  assert.deepEqual(settled.layout.balls,l.balls);
  assert.equal(A.setupProblem(s,settled),null);
- assert.match(A.setupProblem(s,Layouts.parse(file)),/Restore the APA layout/);
+ assert.match(A.setupProblem(s,Layouts.parse(file)),/The cue ball differs/);
  const moved=Layouts.parse(file,{preserveSettledBalls:true});moved.layout.balls[0].x+=.01;
- assert.match(A.setupProblem(s,moved),/Restore the APA layout/);
+ assert.match(A.setupProblem(s,moved),/The cue ball differs/);
  const hand={...s,apa:{...s.apa,hand:'table'}};
  assert.match(A.setupProblem(hand,settled),/fully on the cloth/);
  moved.layout.balls[0].y=.2;
  assert.equal(A.setupProblem(hand,moved),null);
+});
+test('APA recovery uses the saved balls and physics while retaining legal ball in hand and stroke settings',()=>{
+ const s=layout(match('nine'),[1,2],{hand:'table'});
+ const original=structuredClone(s.snapshot),local=structuredClone(s.snapshot);
+ Object.assign(local.layout.balls[0],{x:.48,y:.52});
+ local.layout.balls[1].x+=.06;
+ local.layout.freeAim={x:1.2,y:.65};
+ local.state={...local.state,speed:2.25,sideSpin:.18};
+ assert.match(A.setupProblem(s,local),/Ball 1 differs/);
+ const fixed=A.recoverySnapshot(s,local);
+ assert.deepEqual(fixed.layout.balls.slice(1),original.layout.balls.slice(1));
+ assert.deepEqual(fixed.layout.balls[0],local.layout.balls[0]);
+ assert.deepEqual(fixed.layout.freeAim,local.layout.freeAim);
+ assert.equal(fixed.state.speed,2.25);
+ assert.equal(fixed.state.sideSpin,.18);
+ assert.equal(A.setupProblem(s,fixed),null);
+ assert.deepEqual(s.snapshot,original);
+ fixed.layout.balls[0].y=0;
+ assert.match(A.setupProblem(s,fixed),/fully on the cloth/);
+ assert.equal(A.recoverySnapshot(s,fixed),null,'an ordinary invalid in-hand placement still requires the player to place the cue');
 });
 test('playable APA lag places two balls behind the head string, then automatically racks for the winner',()=>{
  const s=lagTable();
@@ -137,7 +157,7 @@ test('normal play requires a legal rail or pocket, and only the cue can move whe
  assert.equal(played(s,{first:1}).lastOutcome,'foul');
  assert.equal(played(s,{first:1,rail:cushions([0])}).lastOutcome,'miss');
  const modified={...s.snapshot,layout:{...s.snapshot.layout,balls:s.snapshot.layout.balls.map(b=>b.id===1?{...b,x:b.x+.1}:b)}};
- assert.match(A.setupProblem(s,modified),/Only move the cue ball/);
+ assert.match(A.setupProblem(s,modified),/Ball 1 differs/);
  const moved={...s.snapshot,layout:{...s.snapshot.layout,balls:s.snapshot.layout.balls.map(b=>b.id===0?{...b,x:.75}:b)}};
  assert.match(A.setupProblem({...s,apa:{...s.apa,hand:'kitchen'}},moved),/head string/);
  assert.equal(A.setupProblem({...s,apa:{...s.apa,hand:'table'}},moved),null);

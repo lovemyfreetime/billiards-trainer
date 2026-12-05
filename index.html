@@ -11298,7 +11298,9 @@ body.phone-focus:not(.table-3d) #phoneSpeedRail>.tableSpeedControl{padding-top:6
     function animateShot(options={}) {
         if(animation)return;
         const liveTrainer=getLiveTrainer();
-        if(!options.liveRemote&&liveTrainer?.allowHostShot()===false){toast(liveTrainer.shotNotice?.()||'It isn’t your shot, or the other players are reconnecting.');return;}
+        if(!options.liveRemote&&liveTrainer?.allowHostShot()===false){
+            toast(liveTrainer.restoreBeforeShoot?.()||liveTrainer.shotNotice?.()||'It isn’t your shot, or the other players are reconnecting.');return;
+        }
         if (S.speed === 0) { toast('Raise shot speed above zero to shoot.'); return; }
         const preShot=cleanSnapshot(),sim=simulate(true,null,liveTrainer?.lagActive?.()===true,!isZenPage&&!isProjector&&!window.BilliardsShotRecorder?.replayingSession);
         if(!sim.frames.length){if(sim.cueBlocked)toast('No clear stroke at this aim. Change the aim or move the cue ball.');return;}

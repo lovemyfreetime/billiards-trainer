@@ -596,6 +596,18 @@ function shotNotice(){
  if(!active.canShoot())return 'Wait for both players and the table to be ready.';
  return Apa.setupProblem(s,bridge.checkpoint())||'';
 }
+function restoreBeforeShoot(){
+ const s=active?.state();
+ if(!s?.apa||preparing||replaying||previewing||deferred||!active.canShoot()||bridge.frame().moving)return '';
+ const restored=Apa.recoverySnapshot(s,bridge.checkpoint());
+ if(!restored)return '';
+ let message='Couldn’t restore the saved APA table. Open Cue Play and tap Refresh.';
+ try{
+  table(restored,{preserveSettledBalls:true});
+  if(!Apa.setupProblem(s,bridge.checkpoint()))message='Restored the saved APA layout. Check your aim, then shoot again.';
+ }catch{}
+ setStatus(message);return message;
+}
 const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTableEdit,shotNotice,leagueActive:()=>!!active?.state()?.apa,
  lessonPartner(){const s=active?.state();return s?.mode==='lesson'&&s.phase==='playing'&&view?.mine&&s.seats.length===2?s.seats.find(p=>p.id!==active.id)||null:null;},
  sendLessonNote:(to,data)=>active?.lessonSend(to,data),
@@ -603,7 +615,7 @@ const api=root.BilliardsTogetherUI={enabled,mount,mountGuest,shareBox,allowTable
  lagFaces:()=>renderedLagFaces,
  watchingAim,
  lagActive:()=>{const a=active?.state()?.apa;return a?.stage==='lag'&&!!a.lagPlay;},
- playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()&&!shotNotice()),
+ playing:()=>!!active||preparing,allowHostShot:()=>!preparing&&!previewing&&(!active||active.canShoot()&&!shotNotice()),restoreBeforeShoot,
  historyButtons:()=>{const s=active?.state();if(s?.apa)return {undo:false,redo:false};return s?.roomUx===1&&!previewing?{undo:!!s.undo.length&&active.canEdit(),redo:!!s.redo.length&&active.canEdit()}:null;}
 };
 })(globalThis);

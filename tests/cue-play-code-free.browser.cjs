@@ -646,7 +646,7 @@ test('Learning Lab records self notes, dictates text, and delivers a private aud
  }finally{await browser?.close();lab.close();}
 });
 
-test('settled APA pocket jaw positions do not block the next player from shooting',{timeout:65000},async()=>{
+test('settled APA pocket jaw positions resume and a stale object ball cannot trap the match',{timeout:65000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[];let browser;
  try{
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -689,6 +689,22 @@ test('settled APA pocket jaw positions do not block the next player from shootin
   await guest.waitForFunction(()=>window.cueMatch?.canShoot());
   assert.equal((await current(guest)).token,token,'resume the same match, not a new rack');
   assert.deepEqual(await check(guest),next);
+  const stale=await guest.evaluate(()=>{
+   const local=cueTable.checkpoint();
+   local.layout.balls.find(b=>b.id===2).x+=.008;
+   local.state.speed=1.25;
+   cueTable.restore(local,{preserveSettledBalls:true});
+   return BilliardsTogetherUI.shotNotice();
+  });
+  const drift=await check(guest);
+  assert.deepEqual(drift.local[0],drift.signed[0],'the cue ball was never moved');
+  assert.equal(drift.allowed,false,'an out-of-sync object ball may not be shot');
+  console.log('Stale object-ball warning:',stale);
+  const saved=(await current(guest)).confirmed;
+  await guest.locator('#animate').evaluate(e=>e.click());
+  assert.deepEqual(await check(guest),next,'the first Shoot press should recover the local layout');
+  assert.deepEqual((await current(guest)).confirmed,saved,'local recovery must not change the match');
+  assert.equal(await guest.evaluate(()=>cueTable.checkpoint().state.speed),1.25,'recovery keeps the power setting');
   await guest.evaluate(()=>{
    const s=cueTable.stroke(),angle=Math.PI/2;cueTable.aim({...s,angle,speed:1.25,follow:0,spin:0});
    document.getElementById('animate').click();
@@ -696,6 +712,6 @@ test('settled APA pocket jaw positions do not block the next player from shootin
   await Promise.all([host,guest].map(p=>p.waitForFunction(n=>cueMatch.state()?.seq===n+1,next.seq,{timeout:27000})));
   assert.deepEqual((await current(host)).confirmed,(await current(guest)).confirmed);
   assert.deepEqual(errors,[]);
-  console.log('PASS: exact resting positions survived resume, only the correct shooter could shoot, and both devices confirmed the next shot.');
+  console.log('PASS: exact resting positions survived resume, Shoot recovered a stale object ball with an untouched cue ball, and both devices confirmed the next shot.');
  }finally{await browser?.close();lab.close();}
 });

@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "2b2758da4922d72e7a28d554f3cda7dc20d802ad6aec5a7645b369c1de8016f5",
-  "sequence": 1796493369,
+  "version": "28ed2f66a5c3d9647df5b59e1f0b54c252b12ddce9a1cb9a9d91e0ebd6fe4dff",
+  "sequence": 1796494373,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -81,8 +81,8 @@
       "length": 22005
     },
     "cue-play-apa.js": {
-      "sha256": "445feb17199082b6947d6ed5b5cf23bbac466f385bc1d96717c9b1900081ec90",
-      "length": 22396
+      "sha256": "53c33f33ea51aee247f32125e2760d363f89857d2a1fa42a9378e38fe40c00bf",
+      "length": 23819
     },
     "cue-play-league-cloth.js": {
       "sha256": "58e0a78c161c280e10aac5fc6270dbbca432bc582ec994a716d77b417dd5fb94",
@@ -3817,8 +3817,8 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "e1028aa0fd822ea660978e28fd37387ef12a8b44b83c427a4045a81501573527",
-      "length": 1053577
+      "sha256": "f503bec91c93b0477bed00c51fee2b972441e8d5841fa6b9f9d9293b936552fb",
+      "length": 1053635
     },
     "install/android/index.html": {
       "sha256": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
@@ -3993,8 +3993,8 @@
       "length": 16306
     },
     "live-together-ui.js": {
-      "sha256": "6031cda9b7028ee4a1aa0ad8a6e1441bfe3bb6a0383ec67044f0c12e74267a0a",
-      "length": 38322
+      "sha256": "f5d7665496bee6d617632ae0c834ce6767cd1d2762143565ea07216d36cb8dd7",
+      "length": 38904
     },
     "live-trainer.js": {
       "sha256": "eba7be4b1f5e151e0121eb63caea5e580b1935794651f5bf747e1ae26e87be57",
@@ -4013,7 +4013,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "398f55d5c5fa93b407f3cd8cb8af787ee057ea486ef3e0caea3abda16134566c",
+      "sha256": "0aa0d04441e67e78d700576a38f6e37ec64955c549bee108a977ba94c5478fe3",
       "length": 161361
     },
     "phone-play.css": {
@@ -5317,7 +5317,7 @@
       "length": 3251
     },
     "service-worker.js": {
-      "sha256": "1bb4e12d96470ebcf080cdf673aaf834783614ad4b53e4f0105c63dbba694e3d",
+      "sha256": "3be4cae0bd2dc74941b234301eb99be78b1ebc6a39252e0fdebdcc663eefd5d7",
       "length": 8621
     },
     "shot-clock-dial.webp": {

@@ -1,5 +1,5 @@
 {
-  "version": "85fa56c5be487dbf",
+  "version": "07c3b82651b536fd",
   "files": {
     "ai_model/pool_ball_classifier.onnx": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
     "ai_model/pool_ball_detector.part1.bin": "4e65f0a9757e11558b8d4137f69a833ba7215a54d30f2c55c15348d96191e7af",
@@ -20,7 +20,7 @@
     "billiards-trainer-icon-original.png": "08c85554bd24ca7461e98ebfbfd0a7b1c446e04bfd677075ff0bf848eec24c94",
     "companion.html": "5de1ecd11ea063265fada4383585a3667c543d1ee34f99e4d8c7f84a3cf17533",
     "cue-chat-entry.js": "3e3e28796b03833d6baf11273090a59c9ee0b046e00b29c404c44728165d3e37",
-    "cue-play-apa.js": "445feb17199082b6947d6ed5b5cf23bbac466f385bc1d96717c9b1900081ec90",
+    "cue-play-apa.js": "53c33f33ea51aee247f32125e2760d363f89857d2a1fa42a9378e38fe40c00bf",
     "cue-play-league-cloth.js": "58e0a78c161c280e10aac5fc6270dbbca432bc582ec994a716d77b417dd5fb94",
     "cue-play-lobby.mjs": "33f60ed4fa8106f48acceaedc6d602f4982d86eda23b0cd9e59534201539a372",
     "cue-play-media.js": "26a65eae93a8770f230962e681f67f8fdfc3eb4c5aacb9be8dd34b1c71d53805",
@@ -954,7 +954,7 @@
     "icons/table-materials/walnut-rough.jpg": "5cb9d78ec685155d2b66a1db01abc61049d00953d783d0c78d829512de9ab0b4",
     "icons/trainer-original-execute-v2.svg": "eaf1f45d99634cdbe87582d857cc2dd6017439dadf9ce251136485422c127da4",
     "icons/zen-reference-table-v1.webp": "0d9352c54cccca69fbb78fd8bc7a173957424fad151950a3888f895069030da0",
-    "index.html": "e1028aa0fd822ea660978e28fd37387ef12a8b44b83c427a4045a81501573527",
+    "index.html": "f503bec91c93b0477bed00c51fee2b972441e8d5841fa6b9f9d9293b936552fb",
     "install/android/index.html": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
     "install/apple/index.html": "baad9dae78322db69bebb071456f37d83e9ba1a7ac849dbe70ef9a88480cf253",
     "install/assets/android-guide/Billiards_Trainer_Android_Installer_Screenshots/android-app-installed.jpg": "545867686776eb4a4ecae0b6d12e6c5df3c58623919fd7935c6c09530e9f7500",
@@ -998,7 +998,7 @@
     "live-together-network.js": "f2d900084032ee6687ac608bde27990d26df6bebe2313b64ea4565d1ef6f53e1",
     "live-together-play.js": "2b5aeb6e32f442340583050f6853f07a1c687e8123f7e2be9cd96933d243420c",
     "live-together-providers.js": "dab3fc4784c6fe3053ae355d91e532e38fc42bd9ac782a4a55fcae8fd7f637fe",
-    "live-together-ui.js": "6031cda9b7028ee4a1aa0ad8a6e1441bfe3bb6a0383ec67044f0c12e74267a0a",
+    "live-together-ui.js": "f5d7665496bee6d617632ae0c834ce6767cd1d2762143565ea07216d36cb8dd7",
     "live-trainer.js": "eba7be4b1f5e151e0121eb63caea5e580b1935794651f5bf747e1ae26e87be57",
     "local-session.css": "d4835a22628692d6f42047604ceefa59602a6a20196cd13e95de611927bb66df",
     "local-session.js": "5f452b23a2bd659c4f1d5595f3c85bd8837073e10ff135edccd3bc2dd2f13201",
