@@ -437,7 +437,7 @@ function paint(data){
  });
  const options=U.node('div','','cue-play-room-actions');options.append(leave);items.push(options);
  options.append(U.button('Refresh',refreshMine));
- if(active.media)options.append(U.button('Voice and video',e=>active?.media?.open(e.currentTarget)));
+ if(active.media)options.append(U.button('Voice and video',e=>active?.media?.open(e.currentTarget,{trainerSidebar:true})));
  if(data.leader){
   const end=U.button('End Match',()=>{end.disabled=true;void active.control({type:'end'}).then(ok=>{if(!ok)end.disabled=false;},()=>{end.disabled=false;});});
   end.disabled=!data.can||!!data.shot;options.append(end);

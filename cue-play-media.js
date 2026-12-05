@@ -5,6 +5,7 @@ const supported=()=>typeof root.RTCPeerConnection==='function'&&typeof root.Medi
 const validDescription=d=>!!d&&['offer','answer'].includes(d.type)&&typeof d.sdp==='string'&&d.sdp.length>0&&d.sdp.length<=24000;
 const label=kind=>kind==='audio'?'Microphone':'Camera';
 const audioStartFailures=['NotReadableError','AbortError','TrackStartError'];
+const cornerIcons={audio:'<rect x="9" y="2.7" width="6" height="12" rx="3"/><path d="M5.5 11.6v.8a6.5 6.5 0 0 0 13 0v-.8M12 19v2.5m-3 0h6"/>',video:'<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>'};
 function captureError(kind,error){
  const name=label(kind),code=/^[A-Za-z]{1,40}Error$/.test(error?.name||'')?' ('+error.name+')':'';
  if(['NotAllowedError','PermissionDeniedError','SecurityError'].includes(error?.name))return name+' access is blocked. Check device-wide '+name.toLowerCase()+' access and the app or browser permission.'+code;
@@ -16,7 +17,7 @@ function create({token,id,send}){
  const tracks=new Map(),pending=new Map(),captureProblems=new Map(),remote=new Map(),links=new Map();
  const resumeKey='cue-play-media-resume:'+token,d=root.document;
  let view,scene='',call='',panel,tiles,controls,summary,captureStatus,timer,activating=false,handoff=false,closed=false;
- let localTile,indicator,notice='',lastState=0,noteHolds=0;
+ let localTile,localPreview,indicator,corner,sidebarOpen=false,cornerEnabled=false,notice='',lastState=0,noteHolds=0;
  const seats=()=>view?.mine&&view.state?.phase!=='ended'?(view.state?.seats||[]).filter(p=>p.id!==id):[];
  const seat=peer=>seats().find(p=>p.id===peer);
  const forget=()=>{try{root.sessionStorage.removeItem(resumeKey);}catch{}};
@@ -39,13 +40,58 @@ function create({token,id,send}){
   return {tile,video,sound,caption};
  }
  function peersActive(){return [...links.values()].filter(x=>x.pc.connectionState==='connected').length;}
+ function cameraPreview(){
+  const track=tracks.get('video');
+  if(!track||track.readyState==='ended'){localPreview=null;return null;}
+  if(localPreview?.getVideoTracks()[0]!==track)localPreview=new root.MediaStream([track]);
+  return localPreview;
+ }
+ function makeCorner(stage){
+  const node=U.node('section','','cue-media-corner'),row=U.node('div','','cue-media-corner-actions');
+  const frame=U.node('figure','','cue-media-corner-frame'),video=U.node('video'),caption=U.node('figcaption');
+  const buttons={};
+  node.setAttribute('aria-label','Cue Play call controls');node.dataset.btgAllow='';node.hidden=true;
+  for(const kind of ['audio','video']){
+   const button=U.button('',()=>toggle(kind));button.dataset.mediaKind=kind;
+   button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+cornerIcons[kind]+'<path class="cue-media-corner-slash" d="m3 3 18 18"/></svg>';
+   row.append(button);buttons[kind]=button;
+  }
+  video.autoplay=true;video.playsInline=true;video.muted=true;frame.hidden=true;
+  frame.append(video,caption);node.append(row,frame);stage.append(node);
+  return {node,buttons,frame,video,caption};
+ }
+ function paintCorner(){
+  const trainer=d.body.classList.contains('trainer-workspace')&&scene.startsWith('trainer:');
+  const stage=trainer&&d.getElementById('stageWrap'),enabled=!!(stage&&call&&cornerEnabled);
+  d.body.classList.toggle('cue-media-corner-active',enabled);
+  if(!enabled||panel?.d.open){if(corner){corner.node.hidden=true;corner.video.srcObject=null;}return;}
+  if(!corner)corner=makeCorner(stage);
+  corner.node.hidden=false;
+  for(const [kind,button] of Object.entries(corner.buttons)){
+   const paused=kind==='audio'&&noteHolds>0,on=tracks.has(kind),starting=pending.has(kind);
+   const text=paused?'Microphone paused for note':starting?'Starting '+label(kind).toLowerCase():'Turn '+label(kind).toLowerCase()+(on?' off':' on');
+   button.setAttribute('aria-label',text);button.setAttribute('aria-pressed',String(on));
+   button.toggleAttribute('data-problem',captureProblems.has(kind));button.title=captureProblems.get(kind)||text;
+   button.disabled=paused||starting||!root.navigator.mediaDevices?.getUserMedia;
+  }
+  let feed=null,caption='';
+  for(const member of seats()){
+   const source=links.get(member.id)?.video.srcObject,track=source?.getVideoTracks()[0];
+   if(remote.get(member.id)?.camera&&track?.readyState==='live'&&!track.muted){feed=source;caption=member.name;break;}
+  }
+  if(!feed){feed=cameraPreview();caption='You';}
+  if(corner.video.srcObject!==feed)corner.video.srcObject=feed;
+  corner.frame.hidden=!feed;corner.caption.textContent=feed?caption:'';
+ }
  function paint(){
   if(indicator){
    const container=d.querySelector('.cue-play-session-tools')||d.querySelector('#playDialog[open]')||d.body;
    if(indicator.parentNode!==container)container.append(indicator);
-   indicator.hidden=!call;indicator.textContent=tracks.has('video')?'Camera on':micOn()?'Mic on':'In call';
+   indicator.hidden=!call;
+   const trainerCorner=cornerEnabled&&scene.startsWith('trainer:');
+   indicator.textContent=trainerCorner?'In call':tracks.has('video')?'Camera on':micOn()?'Mic on':'In call';
   }
-  if(!panel)return;
+  if(!panel){paintCorner();return;}
   const members=seats(),active=peersActive(),camera=tracks.get('video');
   summary.textContent=notice||(!members.length?'Wait for another player to join Cue Play.':!call?(remote.size?'Another player has joined the call.':'Join to listen, then turn on your microphone or camera.'):
    active?active+' '+(active===1?'player connected':'players connected')+'.':remote.size?'The other player joined. Connecting voice and video…':'Waiting for another player to join the call.');
@@ -59,8 +105,7 @@ function create({token,id,send}){
    button.disabled=paused||pending.has(k)||!root.navigator.mediaDevices?.getUserMedia;button.setAttribute('aria-pressed',String(on));
   }
   localTile.video.hidden=!camera;
-  if(camera&&localTile.video.srcObject?.getVideoTracks()[0]!==camera)localTile.video.srcObject=new root.MediaStream([camera]);
-  else if(!camera)localTile.video.srcObject=null;
+  const preview=cameraPreview();if(localTile.video.srcObject!==preview)localTile.video.srcObject=preview;
   localTile.tile.hidden=!call;
   localTile.caption.textContent='You'+(pending.has('audio')?' · Starting mic':tracks.get('audio')?.muted?' · Mic muted by device':micOn()?' · Mic on':' · Mic off');
   for(const [peer,p] of links){
@@ -69,19 +114,26 @@ function create({token,id,send}){
    p.video.hidden=!status?.camera||!p.video.srcObject;
    if(p.tile.parentNode!==tiles)tiles.append(p.tile);
   }
+  paintCorner();
  }
  function makePanel(){
   panel=U.panel('Cue Play voice and video',{dock:'call'});panel.d.classList.add('cue-media-panel');
   summary=U.node('p','','cue-media-status');summary.setAttribute('role','status');
   captureStatus=U.node('p','','cue-media-capture-status');captureStatus.setAttribute('role','status');captureStatus.hidden=true;
   const row=U.node('div','','cue-media-actions');
-  controls={join:U.button('Join call',join),mic:U.button('Microphone on',()=>toggle('audio')),camera:U.button('Camera on',()=>toggle('video')),
+  controls={join:U.button('Join call',()=>join(sidebarOpen)),mic:U.button('Microphone on',()=>toggle('audio')),camera:U.button('Camera on',()=>toggle('video')),
    audio:U.button('Play call audio',()=>{for(const p of links.values())if(p.sound.srcObject)void p.sound.play().catch(()=>{});}),leave:U.button('Leave call',()=>leave())};
   row.append(controls.join,controls.mic,controls.camera,controls.audio,controls.leave);
   tiles=U.node('div','','cue-media-tiles');localTile=makeTile('You',true);tiles.append(localTile.tile);
   panel.body.append(summary,row,captureStatus,tiles);
+  panel.d.addEventListener('close',paintCorner);
  }
- function open(trigger){if(!panel)makePanel();paint();panel.open({trigger,container:trigger?.closest('dialog:modal')});}
+ function open(trigger,{trainerSidebar=false}={}){
+  if(!panel)makePanel();
+  if(!panel.d.open||trainerSidebar)sidebarOpen=trainerSidebar;
+  if(call&&trainerSidebar)cornerEnabled=true;
+  panel.open({trigger,container:trigger?.closest('dialog:modal')});paint();
+ }
  function installIndicator(){
   if(indicator)return;
   indicator=U.button('In call',e=>open(e.currentTarget));indicator.className='cue-media-indicator';
@@ -96,6 +148,7 @@ function create({token,id,send}){
    const out=e.track.kind==='video'?p.video:p.sound;
    out.srcObject=new root.MediaStream([e.track]);
    if(e.track.kind==='audio')void out.play().catch(()=>{});
+   else for(const type of ['mute','unmute','ended'])e.track.addEventListener(type,()=>{if(links.get(peer)===p)paintCorner();});
    paint();
   };
   pc.onconnectionstatechange=()=>{p.last=Date.now();if(pc.connectionState==='connected')notice='';paint();};
@@ -175,16 +228,16 @@ function create({token,id,send}){
   }
   paint();
  }
- function join(){
+ function join(enableCorner=false){
   if(closed||call||!supported()||!seats().length)return;
-  handoff=false;forget();call=C.random();notice='';installIndicator();announce();
+  handoff=false;forget();call=C.random();cornerEnabled=enableCorner;notice='';installIndicator();announce();
   timer=setInterval(tick,2200);tick();paint();
  }
  function leave({keep=false,signal=true}={}){
   if(call&&signal)announce(false,call);
-  call='';handoff=false;notice='';clearInterval(timer);
+  call='';handoff=false;cornerEnabled=false;notice='';clearInterval(timer);
   for(const peer of [...links.keys()])closeLink(peer);
-  for(const track of tracks.values())track.stop();tracks.clear();
+  for(const track of tracks.values())track.stop();tracks.clear();localPreview=null;
   for(const request of pending.values())clearTimeout(request.timer);pending.clear();captureProblems.clear();
   if(!keep)forget();paint();
  }
@@ -249,7 +302,7 @@ function create({token,id,send}){
  }
  async function resume(rec){
   if(activating)return;activating=true;
-  join();
+  join(rec.corner===true);
   if(!call){activating=false;return;}
   let prompt=false;
   for(const kind of ['audio','video'])if(rec[kind]){
@@ -263,7 +316,7 @@ function create({token,id,send}){
  }
  function prepareNavigation(next=scene){
   if(!call||closed||!next)return false;
-  handoff=C.store('sessionStorage',resumeKey,{scene:next,expires:Date.now()+35000,audio:tracks.has('audio'),video:tracks.has('video')});
+  handoff=C.store('sessionStorage',resumeKey,{scene:next,expires:Date.now()+35000,audio:tracks.has('audio'),video:tracks.has('video'),corner:cornerEnabled});
   return handoff;
  }
  function update(data){
@@ -278,7 +331,7 @@ function create({token,id,send}){
   if(!call&&!activating&&rec&&rec.scene===next&&rec.expires>Date.now())void resume(rec);
   paint();
  }
- function close(){if(closed)return;closed=true;leave({keep:handoff,signal:false});panel?.d.close();panel?.d.remove();indicator?.remove();}
+ function close(){if(closed)return;closed=true;leave({keep:handoff,signal:false});panel?.d.close();panel?.d.remove();indicator?.remove();corner?.node.remove();}
  return {open,receive,update,close,pauseMicForNote,prepareNavigation};
 }
 root.BilliardsCueMedia={create,supported};

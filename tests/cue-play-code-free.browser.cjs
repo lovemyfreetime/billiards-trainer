@@ -611,6 +611,64 @@ async function openWhisper(p){
  return p.locator('.cue-learning-notes');
 }
 
+test('Cue Play side tab activates a corner call dock in 2D and 3D only for that call',{timeout:65000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:[...captureArgs,'--enable-unsafe-swiftshader']});
+  const [host,tablet]=await Promise.all([device(browser,true,{width:2048,height:1280},errors),device(browser,true,{width:844,height:390},errors)]);
+  await Promise.all([host,tablet].map(p=>captureProbe(p,{simulateIce:true})));
+  await pairedRoom(host,tablet,base,'open');
+  const dock=p=>p.getByRole('region',{name:'Cue Play call controls'});
+  const quick=(p,name)=>dock(p).getByRole('button',{name,exact:true});
+  const visibleInCorner=p=>p.waitForFunction(()=>{
+   const node=document.querySelector('.cue-media-corner'),stage=document.getElementById('stageWrap'),speed=document.getElementById('phoneSpeedRail');
+   if(!node||node.hidden)return false;
+   const a=node.getBoundingClientRect(),b=stage.getBoundingClientRect(),c=speed.getBoundingClientRect();
+   return a.width>0&&a.left>=b.right+4&&a.right<c.left-2&&a.top>=b.top&&a.top<b.top+18&&a.bottom<=innerHeight;
+  });
+  for(const p of [host,tablet])assert.equal(await dock(p).count(),0,'no corner controls just for joining a match');
+  // A call opened by another entry point, such as the cross-mode call
+  // panel, must not enable the Trainer dock without the sidebar action.
+  await tablet.evaluate(()=>cueMatch.media.open());
+  await cl(tablet,'Join call').click();
+  await cl(tablet,'Close Cue Play').click();
+  assert.equal(await dock(tablet).count(),0,'no corner dock without sidebar activation');
+  await button(host,'Voice and video').click();
+  assert.equal(await dock(host).count(),0,'opening the panel alone must not show the dock');
+  await cl(host,'Join call').click();
+  assert.equal(await dock(host).count(),0,'the mini controls do not duplicate an open full call panel');
+  await cl(host,'Close Cue Play').click();
+  await button(tablet,'Voice and video').click();
+  await cl(tablet,'Close Cue Play').click();
+  for(const p of [host,tablet]){
+   await button(p,'Back to table').click();await dock(p).waitFor();
+   assert.deepEqual(await p.evaluate(()=>cueCapture),[],'sidebar activation does not turn either device on');
+   await quick(p,'Turn camera on').click();await quick(p,'Turn camera off').waitFor();
+   await quick(p,'Turn microphone on').click();await quick(p,'Turn microphone off').waitFor();
+   assert.equal(await p.locator('.cue-media-indicator').textContent(),'In call');
+   const video=dock(p).locator('video');
+   await p.waitForFunction(()=>document.querySelector('.cue-media-corner video')?.videoWidth>0);
+   await visibleInCorner(p);
+   const camera=await video.evaluate(v=>v.srcObject.getVideoTracks()[0].id);
+   if(process.env.CUE_CORNER_CAPTURE_DIR&&p===host)await p.screenshot({path:path.join(process.env.CUE_CORNER_CAPTURE_DIR,'cue-play-corner-2d.png')});
+   await p.locator('#table3DToggle').click();
+   await p.waitForFunction(()=>Billiards3D.active);
+   await visibleInCorner(p);
+   await quick(p,'Turn microphone off').waitFor();
+   assert.equal(await video.evaluate(v=>v.srcObject.getVideoTracks()[0].id),camera,'3D preserves the same camera capture');
+   if(process.env.CUE_CORNER_CAPTURE_DIR&&p===host)await p.screenshot({path:path.join(process.env.CUE_CORNER_CAPTURE_DIR,'cue-play-corner-3d.png')});
+   await quick(p,'Turn camera off').click();await dock(p).locator('figure').waitFor({state:'hidden'});
+   await quick(p,'Turn microphone off').click();await quick(p,'Turn microphone on').waitFor();
+   await p.locator('.cue-media-indicator').click();await cl(p,'Leave call').click();
+   await dock(p).waitFor({state:'hidden'});
+   await p.waitForFunction(()=>!document.body.classList.contains('cue-media-corner-active')&&cueTracks.every(t=>t.readyState==='ended'));
+   assert.deepEqual(await p.evaluate(()=>cueCapture),[['video'],['audio']]);
+  }
+  assert.deepEqual(errors,[]);
+  console.log('PASS: explicit sidebar activation only, independent mic and camera, visible 2D/3D corner with preserved video, and cleanup on leave.');
+ }finally{await browser?.close();lab.close();}
+});
+
 test('Cue Play separates tablet microphone capture from duplicate call answers',{timeout:55000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[];let browser;
  try{
