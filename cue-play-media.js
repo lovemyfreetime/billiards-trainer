@@ -3,17 +3,25 @@
 const C=root.BilliardsTogether,U=root.BilliardsLiveUI;
 const supported=()=>typeof root.RTCPeerConnection==='function'&&typeof root.MediaStream==='function';
 const validDescription=d=>!!d&&['offer','answer'].includes(d.type)&&typeof d.sdp==='string'&&d.sdp.length>0&&d.sdp.length<=24000;
+const label=kind=>kind==='audio'?'Microphone':'Camera';
+const audioStartFailures=['NotReadableError','AbortError','TrackStartError'];
+function captureError(kind,error){
+ const name=label(kind),code=/^[A-Za-z]{1,40}Error$/.test(error?.name||'')?' ('+error.name+')':'';
+ if(['NotAllowedError','PermissionDeniedError','SecurityError'].includes(error?.name))return name+' access is blocked. Check device-wide '+name.toLowerCase()+' access and the app or browser permission.'+code;
+ if(['NotFoundError','DevicesNotFoundError'].includes(error?.name))return 'No '+name.toLowerCase()+' was found.'+code;
+ if(audioStartFailures.includes(error?.name))return name+' could not start. Close other apps using it, then try again.'+code;
+ return name+' did not start. Try again.'+code;
+}
 function create({token,id,send}){
- const tracks=new Map(),pending=new Set(),remote=new Map(),links=new Map();
+ const tracks=new Map(),pending=new Map(),captureProblems=new Map(),remote=new Map(),links=new Map();
  const resumeKey='cue-play-media-resume:'+token,d=root.document;
- let view,scene='',call='',panel,tiles,controls,summary,timer,activating=false,handoff=false,closed=false;
+ let view,scene='',call='',panel,tiles,controls,summary,captureStatus,timer,activating=false,handoff=false,closed=false;
  let localTile,indicator,notice='',lastState=0,noteHolds=0;
  const seats=()=>view?.mine&&view.state?.phase!=='ended'?(view.state?.seats||[]).filter(p=>p.id!==id):[];
  const seat=peer=>seats().find(p=>p.id===peer);
  const forget=()=>{try{root.sessionStorage.removeItem(resumeKey);}catch{}};
  const tx=(to,data)=>Promise.resolve(send(to,data)).catch(()=>false);
- const label=kind=>kind==='audio'?'Microphone':'Camera';
- const micOn=()=>tracks.get('audio')?.enabled===true;
+ const micOn=()=>{const track=tracks.get('audio');return track?.enabled===true&&track.readyState!=='ended'&&!track.muted;};
  function notify(value){notice=value;paint();}
  function announce(joined=!!call,stamp=call,to){
   lastState=Date.now();if(!stamp)return;
@@ -40,17 +48,21 @@ function create({token,id,send}){
   if(!panel)return;
   const members=seats(),active=peersActive(),camera=tracks.get('video');
   summary.textContent=notice||(!members.length?'Wait for another player to join Cue Play.':!call?(remote.size?'Another player has joined the call.':'Join to listen, then turn on your microphone or camera.'):
-   active?active+' '+(active===1?'player connected':'players connected')+'.':'Waiting for another player to join or connect.');
+   active?active+' '+(active===1?'player connected':'players connected')+'.':remote.size?'The other player joined. Connecting voice and video…':'Waiting for another player to join the call.');
+  captureStatus.textContent=[...captureProblems.values()].join(' ');
+  captureStatus.hidden=!captureProblems.size;
   controls.join.hidden=!!call;controls.join.disabled=!members.length||!supported();
   controls.leave.hidden=!call;controls.mic.hidden=controls.camera.hidden=controls.audio.hidden=!call;
   for(const [k,button] of [['audio',controls.mic],['video',controls.camera]]){
-   const paused=k==='audio'&&noteHolds>0,on=k==='audio'?micOn():tracks.has(k);button.textContent=paused?'Mic paused for note':label(k)+(on?' off':' on');
+   const paused=k==='audio'&&noteHolds>0,on=tracks.has(k);
+   button.textContent=paused?'Mic paused for note':pending.has(k)?'Starting '+label(k).toLowerCase()+'…':label(k)+(on?' off':' on');
    button.disabled=paused||pending.has(k)||!root.navigator.mediaDevices?.getUserMedia;button.setAttribute('aria-pressed',String(on));
   }
   localTile.video.hidden=!camera;
   if(camera&&localTile.video.srcObject?.getVideoTracks()[0]!==camera)localTile.video.srcObject=new root.MediaStream([camera]);
   else if(!camera)localTile.video.srcObject=null;
-  localTile.tile.hidden=!call;localTile.caption.textContent='You'+(micOn()?' · Mic on':' · Mic off');
+  localTile.tile.hidden=!call;
+  localTile.caption.textContent='You'+(pending.has('audio')?' · Starting mic':tracks.get('audio')?.muted?' · Mic muted by device':micOn()?' · Mic on':' · Mic off');
   for(const [peer,p] of links){
    const status=remote.get(peer),name=seat(peer)?.name||'Player';
    p.caption.textContent=name+(status?.mic?' · Mic on':' · Mic off');
@@ -61,12 +73,13 @@ function create({token,id,send}){
  function makePanel(){
   panel=U.panel('Cue Play voice and video',{dock:'call'});panel.d.classList.add('cue-media-panel');
   summary=U.node('p','','cue-media-status');summary.setAttribute('role','status');
+  captureStatus=U.node('p','','cue-media-capture-status');captureStatus.setAttribute('role','status');captureStatus.hidden=true;
   const row=U.node('div','','cue-media-actions');
   controls={join:U.button('Join call',join),mic:U.button('Microphone on',()=>toggle('audio')),camera:U.button('Camera on',()=>toggle('video')),
    audio:U.button('Play call audio',()=>{for(const p of links.values())if(p.sound.srcObject)void p.sound.play().catch(()=>{});}),leave:U.button('Leave call',()=>leave())};
   row.append(controls.join,controls.mic,controls.camera,controls.audio,controls.leave);
   tiles=U.node('div','','cue-media-tiles');localTile=makeTile('You',true);tiles.append(localTile.tile);
-  panel.body.append(summary,row,tiles);
+  panel.body.append(summary,row,captureStatus,tiles);
  }
  function open(trigger){if(!panel)makePanel();paint();panel.open({trigger,container:trigger?.closest('dialog:modal')});}
  function installIndicator(){
@@ -77,7 +90,7 @@ function create({token,id,send}){
  function link(peer,linkId,offerer){
   closeLink(peer);
   const pc=new root.RTCPeerConnection({iceServers:root.BILLIARDS_TOGETHER_CONFIG?.iceServers||[]});
-  const p={pc,...makeTile(seat(peer)?.name||'Player'),linkId,offerer,other:remote.get(peer).call,last:Date.now(),local:null};
+  const p={pc,...makeTile(seat(peer)?.name||'Player'),linkId,offerer,other:remote.get(peer).call,last:Date.now(),local:null,answerPending:false};
   if(offerer){pc.addTransceiver('audio',{direction:'sendrecv'});pc.addTransceiver('video',{direction:'sendrecv'});}
   pc.ontrack=e=>{
    const out=e.track.kind==='video'?p.video:p.sound;
@@ -85,7 +98,7 @@ function create({token,id,send}){
    if(e.track.kind==='audio')void out.play().catch(()=>{});
    paint();
   };
-  pc.onconnectionstatechange=()=>{p.last=Date.now();paint();};
+  pc.onconnectionstatechange=()=>{p.last=Date.now();if(pc.connectionState==='connected')notice='';paint();};
   links.set(peer,p);paint();return p;
  }
  async function attach(p){
@@ -111,8 +124,9 @@ function create({token,id,send}){
  }
  async function offer(peer){
   if(!call||!remote.has(peer)||id>=peer||links.has(peer)||!seat(peer))return;
-  try{const p=link(peer,C.random(),true);await attach(p);await description(peer,p,await p.pc.createOffer());}
-  catch{closeLink(peer);notify('Could not start a direct call. Try again from Voice and video.');}
+  let p;
+  try{p=link(peer,C.random(),true);await attach(p);await description(peer,p,await p.pc.createOffer());}
+  catch{if(links.get(peer)===p&&call){closeLink(peer);notify('Could not start a direct call. Try again from Voice and video.');}}
  }
  async function receive(peer,m){
   if(closed||!seat(peer)||!m||!C.fmt(m.call))return;
@@ -129,18 +143,23 @@ function create({token,id,send}){
   if(m.kind==='offer'&&peer<id){
    const existing=links.get(peer);
    if(existing?.linkId===m.link){if(existing.local)void tx(peer,existing.local);return;}
+   let p;
    try{
-    const p=link(peer,m.link,false);await p.pc.setRemoteDescription(m.desc);
+    p=link(peer,m.link,false);await p.pc.setRemoteDescription(m.desc);
     // An offer creates recvonly transceivers on the answering side. Negotiate
     // both directions even if both participants have left capture off.
     for(const t of p.pc.getTransceivers())t.direction='sendrecv';
     await attach(p);await description(peer,p,await p.pc.createAnswer());
    }
-   catch{closeLink(peer);notify('Could not answer the direct call.');}
+   catch{if(links.get(peer)===p&&call){closeLink(peer);notify('Could not answer the direct call.');}}
   }else if(m.kind==='answer'&&id<peer){
-   const p=links.get(peer);if(p?.linkId!==m.link||p.pc.signalingState!=='have-local-offer')return;
-   try{await p.pc.setRemoteDescription(m.desc);p.last=Date.now();paint();}
-   catch{closeLink(peer);notify('Could not finish the direct call.');}
+   const p=links.get(peer);if(p?.linkId!==m.link||p.answerPending||p.pc.signalingState!=='have-local-offer')return;
+   // The same answer can arrive over more than one room path while the
+   // first setRemoteDescription is still queued inside the browser.
+   p.answerPending=true;
+   try{await p.pc.setRemoteDescription(m.desc);if(links.get(peer)===p){p.last=Date.now();paint();}}
+   catch{if(links.get(peer)===p){closeLink(peer);notify('Could not finish the direct call.');}}
+   finally{p.answerPending=false;}
   }
  }
  function tick(){
@@ -165,26 +184,58 @@ function create({token,id,send}){
   if(call&&signal)announce(false,call);
   call='';handoff=false;notice='';clearInterval(timer);
   for(const peer of [...links.keys()])closeLink(peer);
-  for(const track of tracks.values())track.stop();tracks.clear();pending.clear();
+  for(const track of tracks.values())track.stop();tracks.clear();
+  for(const request of pending.values())clearTimeout(request.timer);pending.clear();captureProblems.clear();
   if(!keep)forget();paint();
+ }
+ function applyTrack(kind){
+  const stamp=call,track=tracks.get(kind);
+  for(const [peer,p] of links)void attach(p).catch(()=>{
+   if(track&&call===stamp&&links.get(peer)===p&&tracks.get(kind)===track)notify(label(kind)+' started here, but could not be attached to the call. Try leaving and rejoining the call.');
+  });
+  announce();paint();
+ }
+ async function capture(kind,current){
+  const devices=root.navigator.mediaDevices;
+  // Keep camera and microphone permission requests independent on Android.
+  try{return await devices.getUserMedia(kind==='audio'?{audio:true}:{video:{facingMode:'user'}});}
+  catch(e){
+   if(kind!=='audio'||!current()||!audioStartFailures.includes(e?.name))throw e;
+   // A capture startup error can occur after permission has been granted.
+   // Retry the microphone only, without the browser's audio processing.
+   return devices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }
  }
  async function toggle(kind){
   if(!call||pending.has(kind)||kind==='audio'&&noteHolds)return;
-  const stamp=call;notice='';pending.add(kind);paint();
+  captureProblems.delete(kind);
+  if(tracks.has(kind)){
+   const track=tracks.get(kind);tracks.delete(kind);track.stop();applyTrack(kind);return;
+  }
+  const stamp=call,request={timer:0},current=()=>!closed&&call===stamp&&pending.get(kind)===request;
+  pending.set(kind,request);paint();
+  request.timer=setTimeout(()=>{
+   if(!current())return;
+   pending.delete(kind);captureProblems.set(kind,label(kind)+' did not start in time. Check for a permission prompt, then try again.');paint();
+  },15000);
   try{
-   if(tracks.has(kind)){tracks.get(kind).stop();tracks.delete(kind);}
-   else{
-    // Android WebView handles camera and mic as separate permission requests.
-    const stream=await root.navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:true}:{video:{facingMode:'user'}});
-    const track=stream.getTracks().find(t=>t.kind===kind);
-    if(stamp!==call||closed||!track){stream.getTracks().forEach(t=>t.stop());return;}
-    if(kind==='audio'&&noteHolds)track.enabled=false;
-    tracks.set(kind,track);
-    track.onended=()=>{if(tracks.get(kind)===track){tracks.delete(kind);announce();paint();}};
-   }
-   await Promise.allSettled([...links.values()].map(attach));announce();
-  }catch{if(stamp===call)notice=label(kind)+' is not available or permission was not granted.';}
-  finally{pending.delete(kind);paint();}
+   const stream=await capture(kind,current),all=stream.getTracks();
+   const track=current()?all.find(t=>t.kind===kind&&t.readyState==='live'):null;
+   for(const t of all)if(t!==track)t.stop();
+   if(!current())return;
+   if(!track){captureProblems.set(kind,label(kind)+' did not return a live input. Try again.');return;}
+   if(kind==='audio'&&noteHolds)track.enabled=false;
+   tracks.set(kind,track);
+   track.onmute=track.onunmute=()=>{if(tracks.get(kind)===track){announce();paint();}};
+   track.onended=()=>{
+    if(tracks.get(kind)!==track)return;
+    tracks.delete(kind);captureProblems.set(kind,label(kind)+' stopped on this device. Turn it on again when ready.');applyTrack(kind);
+   };
+   // Local status and the ability to turn the mic off must not wait for ICE
+   // or a peer's replaceTrack operation to finish.
+   applyTrack(kind);
+  }catch(e){if(current())captureProblems.set(kind,captureError(kind,e));}
+  finally{clearTimeout(request.timer);if(current())pending.delete(kind);paint();}
  }
  function pauseMicForNote(){
   noteHolds++;

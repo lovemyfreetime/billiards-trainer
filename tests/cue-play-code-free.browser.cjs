@@ -610,6 +610,54 @@ async function openWhisper(p){
  if(p.viewportSize().width<900)await notes.tap();else await notes.click();
  return p.locator('.cue-learning-notes');
 }
+
+test('Cue Play separates tablet microphone capture from duplicate call answers',{timeout:55000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:captureArgs});
+  const [host,tablet]=await Promise.all([device(browser,true,{width:1280,height:720},errors),device(browser,true,{width:844,height:390},errors)]);
+  await Promise.all([host,tablet].map(p=>captureProbe(p,{simulateIce:true})));
+  await pairedRoom(host,tablet,base,'open');
+  for(const p of [host,tablet]){
+   await button(p,'Voice and video').click();
+   await p.evaluate(()=>{
+    const panel=document.querySelector('.cue-media-panel'),summary=panel.querySelector('.cue-media-status');
+    window.cueCallNotices=[];window.cueDuplicateAnswers=0;
+    new MutationObserver(()=>cueCallNotices.push(summary.textContent)).observe(summary,{childList:true,subtree:true,characterData:true});
+    const media=cueMatch.media,receive=media.receive;
+    media.receive=(from,frame)=>{
+     const first=receive(from,frame);
+     if(frame.kind==='answer'&&cueDuplicateAnswers===0){cueDuplicateAnswers++;return Promise.all([first,receive(from,frame)]);}
+     return first;
+    };
+   });
+  }
+  for(const p of [host,tablet])await cl(p,'Join call').click();
+  await Promise.all([host,tablet].map(p=>directMedia(p,'connection')));
+  const traces=await Promise.all([host,tablet].map(p=>p.evaluate(()=>({answers:cueDuplicateAnswers,notices:cueCallNotices}))));
+  assert.equal(traces.reduce((n,x)=>n+x.answers,0),1,'delivered a duplicate answer during negotiation');
+  assert(!traces.some(x=>x.notices.includes('Could not finish the direct call.')),'a duplicate answer must not tear down a successful call');
+  await tablet.evaluate(()=>{
+   const before=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices),reject=['NotAllowedError','NotReadableError'];
+   window.cueAudioRequests=[];
+   navigator.mediaDevices.getUserMedia=async constraints=>{
+    if(constraints.audio){cueAudioRequests.push(constraints.audio);if(reject.length)throw new DOMException('Tablet audio fixture',reject.shift());}
+    return before(constraints);
+   };
+  });
+  await cl(tablet,'Camera on').click();
+  await cl(tablet,'Camera off').waitFor();
+  await cl(tablet,'Microphone on').click();
+  await callPanel(tablet).getByText(/microphone access is blocked/i).waitFor();
+  assert.deepEqual(await tablet.evaluate(()=>cueAudioRequests),[true],'a denial does not retry or change settings');
+  await cl(tablet,'Microphone on').click();
+  await callPanel(tablet).getByText('You · Mic on',{exact:true}).waitFor();
+  await cl(tablet,'Camera off').waitFor();
+  assert.deepEqual(await tablet.evaluate(()=>cueAudioRequests),[true,true,{echoCancellation:false,noiseSuppression:false,autoGainControl:false}]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: duplicate answer tolerated, denied microphone stays off, audio-only startup retries and working video stays on.');
+ }finally{await browser?.close();lab.close();}
+});
 test('Learning Lab records self notes, dictates text, and delivers a private audio note to the lesson partner',{timeout:85000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[];let browser;
  try{

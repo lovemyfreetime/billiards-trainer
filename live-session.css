@@ -120,6 +120,7 @@ body.trainer-workspace #workspaceTopActions #trainerLiveTogether.cue-play-icon-o
 }
 .live-session-panel.cue-media-panel[data-cue-nested][open]{position:absolute;inset:8% 1% auto auto;max-height:90%}
 .cue-media-status{min-height:1.3em;color:#bce6ee}
+.cue-media-capture-status{color:#ffd29e;overflow-wrap:anywhere}
 .cue-media-actions,.cue-media-tiles{display:flex;flex-wrap:wrap;gap:6px}
 .cue-media-actions button{min-height:32px}
 .cue-media-actions button[aria-pressed=true]{border-color:#8aebaa;background:#27513d}
