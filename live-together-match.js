@@ -215,7 +215,7 @@ async function match(args={}){
    else args.gameMessage?.(m.from,data);
   }
  }
- async function message(m,packet){
+ async function message(m,packet,source){
   if(m.type==='peek'&&meta&&mine()){await send('intro',{to:m.from,manifest},{to:m.from,both:true});return;}
   if(m.type==='intro'&&!meta){await takeManifest(m.manifest);if(accepted)ask(true);return;}
   if(m.type==='seek'&&mine()){
@@ -251,7 +251,7 @@ async function match(args={}){
   if(m.type==='lesson-key'||m.type==='lesson-data'){await privateMessage(m,true);return;}
   if(m.type==='cue-media'){
    const s=active();
-   if(m.to===device.id&&s.phase!=='ended'&&C.seat(s,m.from))void media?.receive(m.from,m.media).catch(()=>{});
+  if(m.to===device.id&&s.phase!=='ended'&&C.seat(s,m.from))void media?.receive(m.from,m.media,nearby?'nearby':source).catch(()=>{});
    return;
   }
   if(m.type==='host-request'&&leader()&&m.base===journal.tip&&can()&&!shot){
@@ -315,12 +315,12 @@ async function match(args={}){
  net=await N.open(token,{error:tell,status(s){networkState=s;report();},peer(id){
   report();if(!mine())ask();else if(C.seat(active(),id)){send('tip',{to:id,tip:journal.tip,seq:active().seq},{to:id,both:true});ask();}
  },
-  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p)),
+  ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p,source)=>set(()=>message(m,p,source)),
   hasAim:()=>!!currentAim(),aimBeacon(){const aim=currentAim();return aim?{base:aim.base,stroke:aim.stroke,sample:++aimSample}:null;}
  },{host:starting||restoringHost,nearby,publicRoom,direct:()=>!!meta&&meta.capacity<=4});
- if(root.BilliardsCueMedia?.supported())media=root.BilliardsCueMedia.create({token,id:device.id,async send(to,data,{redundant=false}={}){
+ if(root.BilliardsCueMedia?.supported())media=root.BilliardsCueMedia.create({token,id:device.id,async send(to,data,{redundant=false,matchMedia=false,relayOnly=false}={}){
   if(closed||!mine()||!C.seat(active(),to)||to===device.id||active().phase==='ended')return false;
-  try{await net.send('cue-media',{to,media:data},{to,cloud:true,both:redundant});return true;}catch{return false;}
+  try{await net.send('cue-media',{to,media:data},{to,cloud:!matchMedia||redundant,cloudOnly:relayOnly,both:redundant&&!matchMedia});return true;}catch{return false;}
  }});
  if(manifest)await takeManifest(manifest);
  if(starting){

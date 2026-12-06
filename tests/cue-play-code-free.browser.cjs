@@ -45,6 +45,37 @@ async function device(browser,direct,viewport,errors,virtual){
  const p=await ctx.newPage();p.setDefaultTimeout(25000);p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(({direct})=>{
   if(!direct)window.RTCPeerConnection=undefined;
+  if(direct==='blocked-media'){
+   // The adopted match still uses its real encrypted room transport. Only
+   // the WebRTC media and game peer routes are replaced by an unavailable one.
+   const links=[];let directRestored=false;
+   window.cueFakeRestore=value=>{directRestored=value;for(const pc of links)pc.onconnectionstatechange?.();};
+   const started=AudioBufferSourceNode.prototype.start;
+   window.cueBackupPlayback=0;
+   AudioBufferSourceNode.prototype.start=function(...args){window.cueBackupPlayback++;return started.apply(this,args);};
+   window.RTCPeerConnection=class{
+    constructor(){this.transceivers=[];this.closed=false;this.iceGatheringState='complete';this.signalingState='stable';this.rtp=0;links.push(this);}
+    get connectionState(){return this.closed?'closed':directRestored&&this.transceivers.length&&this.remoteDescription?'connected':'disconnected';}
+    addTransceiver(kind){this.transceivers.push({receiver:{track:{kind}},sender:{track:null,async replaceTrack(track){this.track=track;}}});}
+    getTransceivers(){return this.transceivers;}
+    createDataChannel(label){return Object.assign(new EventTarget(),{label,readyState:'connecting',close(){this.readyState='closed';}});}
+    async createOffer(){return {type:'offer',sdp:this.transceivers.length?'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n':'v=0\r\n'};}
+    async createAnswer(){return {type:'answer',sdp:this.remoteDescription.sdp};}
+    async setLocalDescription(desc){this.localDescription={...desc,toJSON:()=>desc};this.signalingState=desc.type==='offer'?'have-local-offer':'stable';}
+    async setRemoteDescription(desc){
+     this.remoteDescription=desc;
+     if(desc.type==='offer'&&desc.sdp.includes('m=audio')&&!this.transceivers.length){this.addTransceiver('audio');this.addTransceiver('video');}
+     this.signalingState=desc.type==='offer'?'have-remote-offer':'stable';
+    }
+    async getStats(){return new Map([
+     ['transport',{type:'transport',selectedCandidatePairId:'pair'}],['pair',{localCandidateId:'here',remoteCandidateId:'there'}],
+     ['here',{address:'192.168.50.1'}],['there',{address:'192.168.50.2'}],
+     ['sound',{type:'inbound-rtp',kind:'audio',packetsReceived:++this.rtp}]
+    ]);}
+    async addIceCandidate(){}
+    close(){this.closed=true;}
+   };
+  }
   window.BILLIARDS_TOGETHER_CONFIG={iceServers:[]};
   const channels=new Set();
   let offline=sessionStorage.getItem('cue-test-offline')==='1';
@@ -544,6 +575,66 @@ test('every player can refresh and a stale returning host catches up from a gues
 
 const callPanel=p=>p.locator('.cue-media-panel');
 const cl=(p,name)=>callPanel(p).getByRole('button',{name,exact:true});
+test('Cue Play sends photos and layouts and plays backup voice with the direct path blocked, then switches back',{timeout:55000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:captureArgs});
+  const [pc,tablet]=await Promise.all([device(browser,'blocked-media',{width:1280,height:800},errors),device(browser,'blocked-media',{width:844,height:390},errors)]);
+  await pairedRoom(pc,tablet,base,'open');
+  const beforeSharing=(await current(pc)).confirmed.snapshot;
+  for(const p of [pc,tablet]){
+   await button(p,'Voice and video').click();
+   await cl(p,'Join call').click();
+  }
+  const read=(p,value,timeout=10000)=>p.waitForFunction(s=>document.querySelector('.cue-media-routes')?.textContent.includes(s),value,{timeout});
+  await Promise.all([pc,tablet].map(p=>read(p,'Standby · Internet / match relay verified')));
+  await cl(tablet,'Camera on').click();
+  await cl(tablet,'Microphone on').click();
+  await read(pc,'Audio · Backup · Internet / match relay');
+  await read(pc,'Video · Waiting for video');
+  assert.ok(await pc.evaluate(()=>cueBackupPlayback>0),'the backup decoded and scheduled actual audio bytes');
+  if(!await callPanel(tablet).isVisible())await tablet.locator('.cue-media-indicator').click();
+  await cl(tablet,'Photos, videos and layouts').click();
+  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jlrkAAAAASUVORK5CYII=','base64');
+  await callPanel(tablet).locator('input[type=file]').setInputFiles({name:'Test photo.png',mimeType:'image/png',buffer:image});
+  assert.ok(await cl(tablet,'Send file').isEnabled(),'voice and video do not have to connect to send a photo');
+  await cl(tablet,'Send file').click();
+  await pc.waitForFunction(()=>document.querySelector('.cue-media-shared-card img')?.naturalWidth===1,null,{timeout:8500});
+  const size=await tablet.evaluate(async ()=>{
+   const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=850;
+   const ctx=canvas.getContext('2d'),data=ctx.createImageData(canvas.width,canvas.height);
+   let seed=42;
+   for(let i=0;i<data.data.length;i+=4){
+    for(let c=0;c<3;c++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data.data[i+c]=seed>>>24;}
+    data.data[i+3]=255;
+   }
+   ctx.putImageData(data,0,0);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.97));
+   const input=document.querySelector('.cue-media-share input[type=file]'),d=new DataTransfer();
+   d.items.add(new File([blob],'Large photo.jpg',{type:'image/jpeg'}));
+   input.files=d.files;input.dispatchEvent(new Event('change',{bubbles:true}));return blob.size;
+  });
+  assert.ok(size>256*1024,'exercise the large-JPEG fallback on the device that sends it');
+  await cl(tablet,'Send file').click();
+  await pc.waitForFunction(()=>{const img=document.querySelector('.cue-media-shared-card img');return img?.alt==='Large photo.jpg'&&img.naturalWidth>100;},null,{timeout:15000});
+  await cl(tablet,'Send current table layout').click();
+  await pc.waitForFunction(()=>[...document.querySelectorAll('.cue-media-shared-card strong')].some(el=>el.textContent.startsWith('Table layout from')),null,{timeout:8500});
+  await cl(tablet,'Send file').evaluate(el=>{if(el.disabled)throw Error('Photos not available after layout');});
+  await pc.evaluate(()=>cueFakeRestore(true));
+  await read(pc,'Audio · Receiving · Local / private network');
+  const before=await pc.evaluate(()=>cueBackupPlayback);
+  await new Promise(resolve=>setTimeout(resolve,1100));
+  assert.equal(await pc.evaluate(()=>cueBackupPlayback),before,'backup playback stopped when direct audio was verified');
+  await pc.evaluate(()=>cueFakeRestore(false));
+  await read(pc,'Audio · Backup · Internet / match relay');
+  await pc.evaluate(()=>window.setCueTestOffline(true));
+  await pc.waitForFunction(()=>cueNetwork&&!cueNetwork.primary);
+  await pc.evaluate(()=>{window.setCueTestOffline(false);window.dispatchEvent(new Event('online'));});
+  await pc.waitForFunction(()=>cueNetwork?.primary&&cueMatch?.quorum(),null,{timeout:8500});
+  assert.deepEqual((await current(pc)).confirmed.snapshot,beforeSharing,'sharing must not apply a layout or change the table');
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();lab.close();}
+});
 async function directMedia(p,kind){
  if(kind!=='video'&&kind!=='audio')return p.waitForFunction(()=>cueCallLinks.some(x=>x.connectionState==='connected'),null,{timeout:14000});
  // evaluate awaits the stats poll. An async predicate in waitForFunction

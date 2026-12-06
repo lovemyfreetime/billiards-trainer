@@ -60,9 +60,9 @@ async function open(token,events={},options={}){
   const wire=await C.encrypt(ctx.key,packet,ctx.room);
   const ids=mode.to?[mode.to]:live();
   let n=0;
-  if(type!=='rtc')for(const [id,pipe] of pipes)if((!mode.to||id===mode.to)&&write(pipe,wire))n++;
+  if(type!=='rtc'&&!mode.cloudOnly)for(const [id,pipe] of pipes)if((!mode.to||id===mode.to)&&write(pipe,wire))n++;
   if(mode.directOnly){if(!n)throw Error('Waiting for a direct connection.');return;}
-  if(mode.cloud||!ids.length||n!==ids.length){
+  if(mode.cloud||mode.cloudOnly||!ids.length||n!==ids.length){
    try{await cloud(wire,!!mode.both);}catch(e){if(!n)throw e;}
   }
  }
@@ -169,8 +169,10 @@ async function open(token,events={},options={}){
    else if(source==='primary'&&remote?.backup?.standby){remote.backup.wake();lastPing=0;}}});
  if(options.nearby&&!nearby())throw Error('Open this nearby invitation in the updated Android app.');
  remote=options.nearby?{primary:nativeNearby(params('primary'))}:P.create(params);
+ const networkReturned=()=>{if(!options.nearby)reconnect(true);};
  function start(){
   if(heartbeat||closed)return;
+  root.addEventListener?.('online',networkReturned);
   for(const p of Object.values(remote))Promise.resolve(p.start()).catch(()=>{});
   heartbeat=setInterval(()=>{
    if(closed||options.lobby)return;
@@ -182,6 +184,7 @@ async function open(token,events={},options={}){
  }
  function close(){
   closed=true;clearInterval(heartbeat);
+  root.removeEventListener?.('online',networkReturned);
   for(const p of Object.values(remote))p.close();
   for(const id of [...pipes.keys()])bye(id);
  }

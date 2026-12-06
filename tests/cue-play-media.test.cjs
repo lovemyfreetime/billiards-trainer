@@ -265,7 +265,7 @@ test('plays a remote camera in the corner and retries paused audio as the mic tu
 test('the route badge uses the selected candidate pair, updates on rerouting, and never displays IP addresses',async()=>{
  const a=endpoint('a');
  try{
-  await join(a.media,'b','b-call',true);
+  await a.media.receive('b',{kind:'state',call:'b-call',joined:true,fastIce:true,mic:true,camera:true});
   await settle();
   const pc=a.peers[0],candidate=(address,candidateType='host')=>({address,candidateType});
   pc.stats=new Map([
@@ -279,18 +279,24 @@ test('the route badge uses the selected candidate pair, updates on rerouting, an
   ]);
   pc.connectionState='connected';pc.onconnectionstatechange();
   await settle();
-  const route=a.nodes.find(n=>n.children.some(c=>c.textContent==='Local / private network · audio received'));
+  const route=a.nodes.find(n=>n.children.some(c=>c.textContent==='Audio · Receiving · Local / private network'));
   assert.ok(route,'use the selected private route, not a nominated unused relay');
+  assert.equal(route.children[1].textContent,'Video · Waiting for video','do not infer video from an audio packet');
   pc.stats.set('b',candidate('198.51.100.9','srflx'));
+  pc.stats.get('audio').packetsReceived++;
   a.advance(2200);await settle();
-  assert.equal(route.children[0].textContent,'Internet / public address · audio received');
+  assert.equal(route.children[0].textContent,'Audio · Receiving · Internet / public address');
   assert.ok(!JSON.stringify([route.children[0].textContent,route.children[0].title]).includes('198.51.100'));
   pc.stats.set('b',candidate('198.51.100.9','relay'));
+  pc.stats.get('audio').packetsReceived++;
   a.advance(2200);await settle();
-  assert.equal(route.children[0].textContent,'Relay server · audio received');
+  assert.equal(route.children[0].textContent,'Audio · Receiving · Relay server');
   pc.stats.delete('b');
+  pc.stats.get('audio').packetsReceived++;
   a.advance(2200);await settle();
-  assert.equal(route.children[0].textContent,'Route unknown · audio received');
+  assert.equal(route.children[0].textContent,'Audio · Receiving · Route unknown');
+  a.advance(5500);await settle();
+  assert.equal(route.children[0].textContent,'Audio · Waiting for audio','old packets no longer claim a working stream');
  }finally{a.media.close();}
 });
 

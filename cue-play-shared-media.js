@@ -1,4 +1,4 @@
-/* Photo, video, and optional shared playback over a Cue Play peer's data channel. */
+/* Direct Cue Play sharing and a bounded match fallback for photos and layouts. */
 (function(root){'use strict';
 const C=root.BilliardsTogether,U=root.BilliardsLiveUI;
 const channelLabel='cue-play-files-v1',chunkSize=16*1024,maxBytes=64*1024*1024;
@@ -25,7 +25,7 @@ async function readLayout(blob){
  return root.BilliardsLayoutFiles.create(parsed.layout);
 }
 
-function wire(channel,{asset=()=>{},status=()=>{},message=()=>{},ready=()=>{},makeId=()=>C.random(),busy=()=>false,wait=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+function wire(channel,{asset=()=>{},status=()=>{},message=()=>{},ready=()=>{},makeId=()=>C.random(),busy=()=>false,usable=()=>true,wait=ms=>new Promise(r=>setTimeout(r,ms))}={}){
  let incoming=null,outgoing=null,closed=false,preparing=false;
  channel.binaryType='arraybuffer';
  const open=()=>!closed&&channel.readyState==='open';
@@ -37,7 +37,7 @@ function wire(channel,{asset=()=>{},status=()=>{},message=()=>{},ready=()=>{},ma
   if(closed)return;
   closed=true;
   if(incoming)status('received','Connection dropped. Ask for the file again.');
-  if(outgoing){message({t:'asset-failed',id:outgoing.id});status('sent','Connection dropped. Send the file again after reconnecting.');}
+  if(outgoing){message({t:'asset-failed',id:outgoing.id});status('sent','The direct transfer stopped. Try Send again.');}
   incoming=outgoing=null;ready();
  }
  function cancel(){
@@ -86,7 +86,7 @@ function wire(channel,{asset=()=>{},status=()=>{},message=()=>{},ready=()=>{},ma
   }else if(m.t==='playback'||m.t==='take')message(m);
  }
  async function sendFile(file){
-  if(!open()||outgoing||preparing)return false;
+  if(!open()||!usable()||outgoing||preparing)return false;
   const kind=mediaType(file);
   if(!kind||!mediaSize(file.size,kind)){status('sent','Choose a supported photo, clip or Billiards Trainer table layout.');return false;}
   let layout=null;
@@ -127,8 +127,139 @@ function wire(channel,{asset=()=>{},status=()=>{},message=()=>{},ready=()=>{},ma
  }
  channel.addEventListener('message',receive);channel.addEventListener('open',ready);channel.addEventListener('close',end);
  channel.addEventListener('error',end);
- return {sendFile,post,cancel,canSend:()=>open()&&!outgoing&&!preparing,isOpen:open,sending:()=>!!outgoing,close(){end();channel.close();}};
+ return {sendFile,post,cancel,canSend:()=>open()&&usable()&&!outgoing&&!preparing,isOpen:()=>open()&&usable(),
+  sending:()=>!!outgoing||preparing,close(){end();channel.close();}};
 }
+
+const matchPhotoLimit=256*1024;
+const matchKind=kind=>kind===layoutType||types.has(kind)&&kind.startsWith('image/');
+const matchSize=(size,kind)=>matchKind(kind)&&Number.isSafeInteger(size)&&size>0&&size<=(kind===layoutType?maxLayout:matchPhotoLimit);
+async function compactPhoto(file){
+ const image=await root.createImageBitmap(file);
+ try{
+  const canvas=root.document.createElement('canvas');
+  let scale=Math.min(1,1440/Math.max(image.width,image.height));
+  for(let pass=0;pass<5;pass++,scale*=.72){
+   canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+   const ctx=canvas.getContext('2d',{alpha:false});
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   for(const quality of [.84,.66]){
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+    if(blob&&blob.size<=matchPhotoLimit)return new root.File([blob],file.name.replace(/\.[^.]*$/,'')+'.jpg',{type:'image/jpeg'});
+   }
+  }
+ }finally{image.close();}
+ throw Error('Photo could not be reduced for the match connection.');
+}
+// The match path is best-effort. Acknowledge each bounded piece so a lost
+// room event cannot silently damage a file or report an incomplete send.
+function matchWire(send,{asset=()=>{},status=()=>{},ready=()=>{},makeId=()=>C.random(),compact=compactPhoto,timeout=4500}={}){
+ let incoming=null,outgoing=null,closed=false;
+ const finished=new Map();
+ const emit=(packet,retry=false)=>Promise.resolve().then(()=>send(packet,retry)).catch(()=>false);
+ const clear=item=>{if(item?.done)item.done(false);};
+ function cancel(){
+  if(!outgoing)return;
+  const item=outgoing;outgoing=null;clear(item);void emit({t:'cancel',id:item.id},true);
+  status('sent','Transfer canceled.');ready();
+ }
+ function piece(item,frame){
+  return new Promise(resolve=>{
+   let tries=0,timer;
+   const done=ok=>{clearTimeout(timer);item.done=null;resolve(ok);};
+   item.part=frame.i;item.done=done;
+   const attempt=()=>{
+    if(closed||outgoing!==item||tries===3){done(false);return;}
+    const retry=tries++>0;
+    timer=setTimeout(attempt,timeout);void emit(frame,retry);
+   };
+   attempt();
+  });
+ }
+ async function sendFile(file){
+  if(closed||outgoing)return false;
+  let kind=mediaType(file);
+  if(!matchKind(kind)||!mediaSize(file.size,kind)){
+   status('sent',kind?.startsWith('video/')?'Video clips need the direct call connection.':'Choose a supported photo or Trainer layout.');return false;
+  }
+  const item={id:makeId()};outgoing=item;ready();
+  let layout=null;
+  try{
+   if(kind===layoutType){layout=await readLayout(file);file=layoutFile(layout.layout);}
+   else if(file.size>matchPhotoLimit){
+    status('sent','Sizing the photo for the match connection…');file=await compact(file);kind=mediaType(file);
+   }
+   if(closed||outgoing!==item)return false;
+   if(!matchSize(file.size,kind))throw Error('File too large');
+   const name=cleanName(file.name),blob=file.type===kind?file:file.slice(0,file.size,kind);
+   const parts=Math.ceil(file.size/chunkSize);
+   for(let i=0;i<parts;i++){
+    const bytes=new Uint8Array(await file.slice(i*chunkSize,(i+1)*chunkSize).arrayBuffer());
+    if(closed||outgoing!==item)return false;
+    status('sent','Sending '+name+' via the match · '+Math.floor(i*100/parts)+'%');
+    const ok=await piece(item,{t:'part',id:item.id,kind,name,size:file.size,i,b:root.btoa(String.fromCharCode(...bytes))});
+    if(closed||outgoing!==item)return false;
+    if(!ok)throw Error('No acknowledgment');
+   }
+   asset({id:item.id,name,blob,layout,outgoing:true,isReady:true});
+   status('sent','Sent '+name+'.');return true;
+  }catch{
+   if(!closed&&outgoing===item){
+    void emit({t:'cancel',id:item.id},true);
+    status('sent','Could not send through the match connection. Try again.');
+   }
+   return false;
+  }finally{if(outgoing===item){outgoing=null;ready();}}
+ }
+ async function receive(m){
+  if(closed||!validId(m?.id))return;
+  if(m.t==='ack'||m.t==='reject'){
+   if(m.id===outgoing?.id&&m.i===outgoing.part)outgoing.done?.(m.t==='ack');
+   return;
+  }
+  if(m.t==='cancel'){if(incoming?.id===m.id)incoming=null;return;}
+  if(m.t!=='part'||!matchSize(m.size,m.kind)||!Number.isSafeInteger(m.i)||m.i<0||
+     m.i>=Math.ceil(m.size/chunkSize)||typeof m.name!=='string'||m.name.length>130||
+     typeof m.b!=='string'||m.b.length!==4*Math.ceil(Math.min(chunkSize,m.size-m.i*chunkSize)/3)||!/^[A-Za-z0-9+/]+={0,2}$/.test(m.b))return;
+  const ack=(retry=false)=>void emit({t:'ack',id:m.id,i:m.i},retry);
+  if(finished.has(m.id)){if(m.i<=finished.get(m.id))ack(true);return;}
+  if(incoming&&Date.now()-incoming.at>20000)incoming=null;
+  if(!incoming){
+   if(m.i!==0)return;
+   incoming={id:m.id,name:cleanName(m.name),size:m.size,kind:m.kind,parts:[],at:Date.now(),validating:false};
+  }
+  const item=incoming;
+  if(item.id!==m.id||item.size!==m.size||item.kind!==m.kind||item.name!==cleanName(m.name))return;
+  if(item.validating)return;
+  if(m.i<item.parts.length){ack(true);return;}
+  if(m.i!==item.parts.length)return;
+  let bytes;
+  try{bytes=Uint8Array.from(root.atob(m.b),c=>c.charCodeAt(0));}catch{return;}
+  if(bytes.length!==Math.min(chunkSize,m.size-m.i*chunkSize))return;
+  item.parts.push(bytes);item.at=Date.now();
+  const total=Math.ceil(m.size/chunkSize);
+  if(item.parts.length<total){
+   status('received','Receiving '+item.name+' · '+Math.floor(item.parts.length*100/total)+'%');ack();return;
+  }
+  item.validating=true;
+  const blob=new root.Blob(item.parts,{type:item.kind});
+  let layout=null;
+  try{if(item.kind===layoutType)layout=await readLayout(blob);}
+  catch{
+   if(incoming===item){incoming=null;void emit({t:'reject',id:m.id,i:m.i},true);status('received','This is not a valid Trainer layout.');}
+   return;
+  }
+  if(closed||incoming!==item)return;
+  incoming=null;finished.set(m.id,m.i);
+  if(finished.size>8)finished.delete(finished.keys().next().value);
+  asset({id:item.id,name:item.name,blob,layout,outgoing:false,isReady:true});
+  status('received','Received '+item.name+'.');ack();
+ }
+ return {sendFile,receive,cancel,sending:()=>!!outgoing,isOpen:()=>!closed,canSend:()=>!closed&&!outgoing,
+  close(){if(closed)return;closed=true;clear(outgoing);incoming=outgoing=null;ready();}};
+}
+
 function playback(outgoing){
  let mine=outgoing,independent=false,epoch=0,latest=null;
  return {
@@ -150,25 +281,36 @@ function playback(outgoing){
  };
 }
 function create({seat,busy,fullscreen,dismiss,layout}){
- const peers=new Map(),cards=new Map(),progress=new Map();
+ const peers=new Map(),matchPeers=new Map(),cards=new Map(),progress=new Map();
  let ui;
+ function route(peer,file){
+  const direct=peers.get(peer),match=matchPeers.get(peer);
+  if(direct?.sending()||match?.sending())return null;
+  if(direct?.isOpen())return direct;
+  return match?.isOpen()&&(!file||matchKind(mediaType(file)))?match:null;
+ }
  function paint(){
   if(!ui)return;
-  const before=ui.target.value,online=[...peers].filter(([,wire])=>wire.isOpen());
-  const idList=JSON.stringify(online.map(([peer])=>[peer,seat(peer)]));
+  const before=ui.target.value,online=[...new Set([...peers.keys(),...matchPeers.keys()])]
+   .filter(peer=>peers.get(peer)?.isOpen()||matchPeers.get(peer)?.isOpen());
+  const idList=JSON.stringify(online.map(peer=>[peer,seat(peer)]));
   if(ui.target.dataset.peers!==idList){
    ui.target.dataset.peers=idList;
-   ui.target.replaceChildren(...online.map(([id])=>{const o=U.node('option',seat(id));o.value=id;return o;}));
-   if(online.some(([id])=>id===before))ui.target.value=before;
+   ui.target.replaceChildren(...online.map(id=>{const o=U.node('option',seat(id));o.value=id;return o;}));
+   if(online.includes(before))ui.target.value=before;
   }
   ui.targetLabel.hidden=online.length<2;
-  const selected=peers.get(ui.target.value);
-  ui.send.disabled=!selected?.canSend()||!ui.pick.files?.length;
+  const peer=ui.target.value,file=ui.pick.files?.[0];
+  ui.send.disabled=!file||!route(peer,file)?.canSend();
   ui.table.hidden=!layout?.()||!root.BilliardsLayoutFiles;
-  ui.table.disabled=!selected?.canSend();
-  ui.cancel.hidden=![...peers.values()].some(p=>p.sending());
+  ui.table.disabled=!route(peer)?.canSend();
+  ui.cancel.hidden=![...peers.values(),...matchPeers.values()].some(p=>p.sending());
   ui.status.textContent=[...progress.values()].filter(Boolean).join(' ');
-  ui.wait.hidden=!!online.length;
+  const direct=peers.get(peer)?.isOpen(),alternate=matchPeers.get(peer)?.isOpen();
+  ui.wait.hidden=!!direct;
+  ui.wait.textContent=alternate?
+   'Photos and layouts can send through the match connection. Large photos are resized. Video clips need a direct call.':
+   'Waiting for a file connection. Both players need to join the call on the updated app.';
  }
  function clearCard(item){
   if(!item)return;
@@ -274,11 +416,20 @@ function create({seat,busy,fullscreen,dismiss,layout}){
  function closePeer(peer){
   const old=peers.get(peer);if(!old)return;peers.delete(peer);old.close();paint();
  }
- function bind(peer,channel){
+ function bind(peer,channel,usable){
   closePeer(peer);
-  peers.set(peer,wire(channel,{asset:data=>addAsset(peer,data),busy,ready:paint,message:m=>onMessage(peer,m),
+  peers.set(peer,wire(channel,{asset:data=>addAsset(peer,data),busy,usable,ready:paint,message:m=>onMessage(peer,m),
    status:(dir,msg)=>{progress.set(peer+':'+dir,msg);paint();}}));
   paint();
+ }
+ function closeMatch(peer){
+  const old=matchPeers.get(peer);if(!old)return;
+  matchPeers.delete(peer);old.close();paint();
+ }
+ function bindMatch(peer,send){
+  closeMatch(peer);
+  const wire=matchWire(send,{asset:data=>addAsset(peer,data),ready:paint,status:(dir,msg)=>{progress.set(peer+':'+dir,msg);paint();}});
+  matchPeers.set(peer,wire);paint();return wire;
  }
  function mount(container){
   const d=U.node('section','','cue-media-share'),body=U.node('div','','cue-media-share-body'),pick=U.node('input');
@@ -290,15 +441,15 @@ function create({seat,busy,fullscreen,dismiss,layout}){
   const targetLabel=U.node('label','Send to'),target=U.node('select');
   pick.type='file';pick.accept=[...types,'.billiards.json','.json'].join(',');pick.setAttribute('aria-label','Photo, video or table layout to share');
   targetLabel.append(target);
-  const send=U.button('Send file',()=>{const link=peers.get(target.value),file=pick.files?.[0];if(link&&file)void link.sendFile(file);});
+  const send=U.button('Send file',()=>{const file=pick.files?.[0],link=route(target.value,file);if(link&&file)void link.sendFile(file);});
   const table=U.button('Send current table layout',()=>{
-   const selected=peers.get(target.value),saved=layout?.();
+   const selected=route(target.value),saved=layout?.();
    if(!selected||!saved)return;
    try{void selected.sendFile(layoutFile(saved));}
    catch{status.textContent='The current table layout could not be shared.';}
   });
-  const cancel=U.button('Cancel transfer',()=>{for(const link of peers.values())link.cancel();});
-  const wait=U.node('p','File sharing becomes available when both players have joined the call on the updated app.');
+  const cancel=U.button('Cancel transfer',()=>{for(const link of [...peers.values(),...matchPeers.values()])link.cancel();});
+  const wait=U.node('p','','cue-media-share-status');
   const status=U.node('p','','cue-media-share-status'),assets=U.node('div','','cue-media-shared-assets');
   status.setAttribute('role','status');
   body.append(targetLabel,pick,send,table,cancel,U.node('p','Photos and clips up to 64 MB, or a Trainer layout file.','cue-media-share-status'),wait,status,assets);
@@ -309,12 +460,13 @@ function create({seat,busy,fullscreen,dismiss,layout}){
  }
  function reset(){
   for(const p of [...peers.keys()])closePeer(p);
+  for(const p of [...matchPeers.keys()])closeMatch(p);
   for(const item of cards.values())clearCard(item);
   cards.clear();progress.clear();
   if(ui){ui.pick.value='';ui.body.hidden=true;ui.heading.textContent=titleText;ui.heading.setAttribute('aria-expanded','false');paint();}
  }
  function active(value){if(ui){ui.d.hidden=!value;if(value)paint();}}
- return {mount,active,reset,bind,closePeer};
+ return {mount,active,reset,bind,closePeer,bindMatch,closeMatch};
 }
-root.BilliardsCueFiles={channelLabel,create,wire,playback};
+root.BilliardsCueFiles={channelLabel,create,wire,matchWire,playback};
 })(globalThis);

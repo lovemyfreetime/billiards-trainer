@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "358578aa65e3c4dbc4c5b5dc8f668629bec4bb63cba506836d01e3fd63c00649",
-  "sequence": 1796545909,
+  "version": "d0a3d6c83affdd13d1c0c7fa9a2140bfd22705590ba91288c232b60c824531c3",
+  "sequence": 1796551000,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -84,6 +84,10 @@
       "sha256": "53c33f33ea51aee247f32125e2760d363f89857d2a1fa42a9378e38fe40c00bf",
       "length": 23819
     },
+    "cue-play-backup-voice.js": {
+      "sha256": "5718abc94bf58583932ef003a328813982dd57670f27631406b2a9b0d17fef7a",
+      "length": 5400
+    },
     "cue-play-league-cloth.js": {
       "sha256": "58e0a78c161c280e10aac5fc6270dbbca432bc582ec994a716d77b417dd5fb94",
       "length": 3500
@@ -93,12 +97,12 @@
       "length": 10089
     },
     "cue-play-media.js": {
-      "sha256": "b154ba503d0020d7d83e689ab5271c39cf98219b33f3c7d6700101b24a4219e2",
-      "length": 36959
+      "sha256": "025a6afddecef0fae1c39f075b4ff0bff59f13974dd501bc09d08ea5820ae3ef",
+      "length": 43060
     },
     "cue-play-shared-media.js": {
-      "sha256": "93d4b9c2a861bde02bd248d4b942bd49cc14e008151ad166e23ca35be27f5c02",
-      "length": 17028
+      "sha256": "c828edda53b58786c21ad8437d456509287cca79934a5861c86fbf106eac5eee",
+      "length": 24500
     },
     "cue-play-trainer-status.js": {
       "sha256": "db2305bb1adc9eb1220952602ff66bb8c6efa5df53d4fb756234f1265a761f91",
@@ -3821,8 +3825,8 @@
       "length": 78650
     },
     "index.html": {
-      "sha256": "a219061d605afb30fb2838a62c9a5b5120a37f15143558870ad1128cbfa36230",
-      "length": 1053686
+      "sha256": "1366290248d1be1ab519261e4e5b1ee91acfcef5ca21e597004a2b3ffd8c8ba3",
+      "length": 1053737
     },
     "install/android/index.html": {
       "sha256": "5af2961b4386233b6f9206577ee2acdd6b08068620c3f60c57b176c471ca3681",
@@ -3937,8 +3941,8 @@
       "length": 6730
     },
     "live-join.html": {
-      "sha256": "b3e17c8cc2baf431f51e5fea818e8af755f0f0815942b8b81eb9b8d8c5d0d91f",
-      "length": 1704
+      "sha256": "8622d445ba8dde6ffd1503e93c1570eb71e84ba3dc23d9d5f5d51fb8272bdde8",
+      "length": 1761
     },
     "live-join.js": {
       "sha256": "ccb3e4eb7a54e4d81aff369812da8e129a5275c02671aeea619307037c8dd612",
@@ -3981,12 +3985,12 @@
       "length": 7325
     },
     "live-together-match.js": {
-      "sha256": "0a8d37ab8736af549520f84a7bcdcd4fbc486ed9db6ac28c07ee01dd2aeba3d2",
-      "length": 29029
+      "sha256": "9cb3b6c216e8b1d236f1eec78da72417b88c12b89eed302b91ac3c26805c2776",
+      "length": 29156
     },
     "live-together-network.js": {
-      "sha256": "f2d900084032ee6687ac608bde27990d26df6bebe2313b64ea4565d1ef6f53e1",
-      "length": 10649
+      "sha256": "d99a9a42e0059a98cd5d5ba68d0725fc093fa303ce3bf2d8c0a33ec6f5a90b4c",
+      "length": 10857
     },
     "live-together-play.js": {
       "sha256": "2b5aeb6e32f442340583050f6853f07a1c687e8123f7e2be9cd96933d243420c",
@@ -4017,8 +4021,8 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "2016427a6e47f0c1a8ce4dc61cd14eaee21da945bb290764e96da8fa01064cb6",
-      "length": 161461
+      "sha256": "0aeea3394b6f210c3687cea290a6f0d093e0233db5ab48d59d02f3532c4cd6ed",
+      "length": 161561
     },
     "phone-play.css": {
       "sha256": "1fd4fef9087b628ceef7127a1c1d1458962c36286d0fcf530c6e13bb44580386",
@@ -5317,11 +5321,11 @@
       "length": 1248
     },
     "play.html": {
-      "sha256": "9f66aa0324edbb95d38bd2a101f1dbfb63ba8010c6bfcbedfccac4a99e5cb1b2",
-      "length": 3471
+      "sha256": "128508522d04172a7ec5b0b6051f0f953ba6495d32e4854baf3dd675238826ce",
+      "length": 3528
     },
     "service-worker.js": {
-      "sha256": "141333514fd9933783d5d7c67c42091d041b690e2080645fdd83e0e50551cefe",
+      "sha256": "1c2e70c668f5f01306aa3737bbf0bc11675f810282ab468061579c81b100c7ba",
       "length": 8621
     },
     "shot-clock-dial.webp": {

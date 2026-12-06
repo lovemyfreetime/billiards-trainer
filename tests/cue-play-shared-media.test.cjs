@@ -3,9 +3,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const context={Blob,File,BilliardsLayoutFiles:require('../trainer-layout-files.js')};
+const context={Blob,File,btoa,atob,setTimeout,clearTimeout,BilliardsLayoutFiles:require('../trainer-layout-files.js')};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../cue-play-shared-media.js'),'utf8'),context);
-const {wire,playback}=context.BilliardsCueFiles;
+const {wire,matchWire,playback}=context.BilliardsCueFiles;
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 function pair(){
@@ -98,4 +98,26 @@ test('sender leads by default, independent mode is local, and either player can 
  const returnControl=sender.take();
  assert.equal(receiver.accept(returnControl),true);
  assert.equal(receiver.accept(sender.change(17,true)),true);
+});
+test('the match file path retransmits lost pieces and acknowledgments, without duplicate or truncated delivery',async()=>{
+ const got=[],routes=[];
+ let a,b,missing=true,lostAck=true,i=0;
+ a=matchWire((p,retry)=>{
+  routes.push([p.t,p.i,retry]);if(p.t==='part'&&p.i===0&&missing){missing=false;return;}
+  return b.receive(p);
+ },{makeId:()=>String(++i),timeout:15});
+ b=matchWire(p=>{
+  if(p.t==='ack'&&p.i===2&&lostAck){lostAck=false;return;}
+  return a.receive(p);
+ },{asset:x=>got.push(x)});
+ try{
+  const bytes=Uint8Array.from({length:40000},(_,i)=>i%251);
+  assert.equal(await a.sendFile(new File([bytes],'photo.jpg',{type:'image/jpeg'})),true);
+  assert.equal(got.length,1);
+  assert.deepEqual(new Uint8Array(await got[0].blob.arrayBuffer()),bytes);
+  assert.ok(routes.some(([kind,part,retry])=>kind==='part'&&part===0&&retry));
+  assert.ok(routes.some(([kind,part,retry])=>kind==='part'&&part===2&&retry));
+  assert.equal(await a.sendFile(new File(['clip'],'clip.mp4',{type:'video/mp4'})),false);
+  assert.equal(got.length,1);
+ }finally{a.close();b.close();}
 });
