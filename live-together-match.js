@@ -318,9 +318,9 @@ async function match(args={}){
   ready(){ask(true);if(mine())void send('tip',{tip:journal.tip,seq:active().seq},{both:true});},message:(m,p)=>set(()=>message(m,p)),
   hasAim:()=>!!currentAim(),aimBeacon(){const aim=currentAim();return aim?{base:aim.base,stroke:aim.stroke,sample:++aimSample}:null;}
  },{host:starting||restoringHost,nearby,publicRoom,direct:()=>!!meta&&meta.capacity<=4});
- if(root.BilliardsCueMedia?.supported())media=root.BilliardsCueMedia.create({token,id:device.id,async send(to,data){
+ if(root.BilliardsCueMedia?.supported())media=root.BilliardsCueMedia.create({token,id:device.id,async send(to,data,{redundant=false}={}){
   if(closed||!mine()||!C.seat(active(),to)||to===device.id||active().phase==='ended')return false;
-  try{await net.send('cue-media',{to,media:data},{to,cloud:true});return true;}catch{return false;}
+  try{await net.send('cue-media',{to,media:data},{to,cloud:true,both:redundant});return true;}catch{return false;}
  }});
  if(manifest)await takeManifest(manifest);
  if(starting){

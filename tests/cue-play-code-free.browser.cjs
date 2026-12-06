@@ -8,10 +8,15 @@ const button=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:t
 const current=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),sessionKey);
 const phase=(p,expected)=>p.waitForFunction(([key,value])=>JSON.parse(localStorage.getItem(key)||'null')?.confirmed?.phase===value,[sessionKey,expected]);
 
-function relay(){
+function relay({mediaFixture=false}={}){
  const subscribers=new Map(),traffic={primary:0,backup:0};
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost'),route=/^\/test\/(primary|backup)\/([\w-]{43})$/.exec(url.pathname);
+  if(mediaFixture&&url.pathname==='/test-media-fixture'){
+   res.setHeader('Content-Type','text/html; charset=utf-8');
+   res.end('<!doctype html><title>Shared media test</title><link rel="stylesheet" href="/live-session.css"><script src="/live-together-core.js" defer></script><script src="/live-session-ui.js" defer></script><script src="/trainer-layout-files.js" defer></script><script src="/cue-play-shared-media.js" defer></script>');
+   return;
+  }
   if(route){
    let room=subscribers.get(url.pathname);
    if(!room){room=new Set();subscribers.set(url.pathname,room);}
@@ -626,6 +631,86 @@ test('Cue Play plays a remote source in the corner with autoplay off and restart
   throw e;
  }finally{await browser?.close();lab.close();}
 });
+
+test('Cue Play photos, layouts and sender-led video playback work in the browser, with takeover and local replay',{timeout:45000},async()=>{
+ const lab=relay({mediaFixture:true}),base=await lab.listen(),errors=[];let browser;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:captureArgs});
+  const p=await device(browser,false,{width:1280,height:800},errors);
+  await p.goto(base+'/test-media-fixture',{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>window.BilliardsCueFiles);
+  await p.evaluate(()=>{
+   const area=document.createElement('main');
+   Object.assign(area.style,{position:'fixed',inset:'0',zIndex:'9000',background:'#152830',color:'#fff',padding:'20px',display:'grid',gridTemplateColumns:'1fr 1fr',overflow:'auto'});
+   document.body.append(area);
+   const [first,second]=['Alice','Bob'].map(name=>{
+    const section=document.createElement('section');section.id='testMedia'+name;area.append(section);
+    const layout=()=>({name:'Break practice',tableL:2.54,tableW:1.27,ballR:.028575,balls:[{id:0,x:.4,y:.6},{id:1,x:1.8,y:.4}]});
+    return {name,section,files:BilliardsCueFiles.create({seat:other=>other,busy:()=>false,fullscreen(){},layout})};
+   });
+   const pair=new MessageChannel();
+   function link(port){
+    const channel=new EventTarget();
+    channel.readyState='open';channel.bufferedAmount=0;channel.send=data=>port.postMessage(data);
+    channel.close=()=>{channel.readyState='closed';port.close();channel.dispatchEvent(new Event('close'));};
+    port.onmessage=e=>channel.dispatchEvent(new MessageEvent('message',{data:e.data}));
+    return channel;
+   }
+   first.files.mount(first.section);second.files.mount(second.section);
+   first.files.bind(second.name,link(pair.port1));second.files.bind(first.name,link(pair.port2));
+  });
+  const first=p.locator('#testMediaAlice'),second=p.locator('#testMediaBob');
+  for(const participant of [first,second])await participant.getByRole('button',{name:'Photos, videos and layouts',exact:true}).click();
+  await p.evaluate(()=>{window.BilliardsSavedFiles={async remember(file){window.cueSavedTestLayout=file;}};});
+  await first.getByRole('button',{name:'Send current table layout'}).click();
+  await second.getByText('Table layout from Alice · Break practice',{exact:true}).waitFor({timeout:8000});
+  assert.equal(await p.evaluate(()=>window.cueSavedTestLayout??null),null,'receiving it must not save or load the layout');
+  await second.getByRole('button',{name:'Save table layout'}).click();
+  await second.getByText('Saved under Saved Files on This Device.',{exact:true}).waitFor();
+  assert.deepEqual(await p.evaluate(()=>cueSavedTestLayout.layout.balls.map(b=>b.x)),[.4,1.8]);
+  const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jlrkAAAAASUVORK5CYII=','base64');
+  await second.locator('input[type=file]').setInputFiles({name:'table.png',mimeType:'image/png',buffer:pixel});
+  await second.getByRole('button',{name:'Send file'}).click();
+  await first.getByText(/Received table\.png\./).waitFor({timeout:5000});
+  await p.waitForFunction(()=>document.querySelector('#testMediaAlice img')?.naturalWidth===1);
+
+  await p.evaluate(async ()=>{
+   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=36;
+   const ctx=canvas.getContext('2d'),stream=canvas.captureStream(12);
+   const recorder=new MediaRecorder(stream,{mimeType:'video/webm'}),parts=[];
+   recorder.ondataavailable=e=>parts.push(e.data);
+   const complete=new Promise(resolve=>recorder.onstop=resolve);
+   recorder.start();
+   const timer=setInterval(()=>{ctx.fillStyle=ctx.fillStyle==='#1455aa'?'#19846c':'#1455aa';ctx.fillRect(0,0,64,36);},50);
+   await new Promise(resolve=>setTimeout(resolve,3800));
+   recorder.stop();await complete;clearInterval(timer);stream.getTracks().forEach(t=>t.stop());
+   const transfer=new DataTransfer();
+   transfer.items.add(new File(parts,'cue drill.webm',{type:'video/webm'}));
+   const input=document.querySelector('#testMediaAlice input[type=file]');input.files=transfer.files;
+   input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await first.getByRole('button',{name:'Send file'}).click();
+  await first.getByText(/Sent cue drill\.webm\./).waitFor({timeout:8000});
+  await second.getByRole('button',{name:'Open video'}).click();
+  await first.getByText('You control both players’ playback',{exact:true}).waitFor();
+  await second.getByText('Following Alice',{exact:true}).waitFor();
+  const firstVideo=first.locator('video'),secondVideo=second.locator('video');
+  await firstVideo.evaluate(v=>{v.loop=true;return v.play();});
+  await p.waitForFunction(()=>{const v=document.querySelector('#testMediaBob video');return v&&!v.paused&&v.videoWidth===64;});
+  await second.getByRole('button',{name:'Take playback control'}).click();
+  await first.getByText('Following Bob',{exact:true}).waitFor();
+  await second.getByText('You control both players’ playback',{exact:true}).waitFor();
+  await secondVideo.evaluate(v=>v.pause());
+  await p.waitForFunction(()=>document.querySelector('#testMediaAlice video').paused);
+  await first.getByRole('button',{name:'Play independently'}).click();
+  await firstVideo.evaluate(v=>v.play());
+  assert.ok(await secondVideo.evaluate(v=>v.paused));
+  await first.getByRole('button',{name:'Follow shared playback'}).click();
+  await p.waitForFunction(()=>document.querySelector('#testMediaAlice video').paused);
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();lab.close();}
+});
+
 test('Cue Play voice and video resume with the same group across Billiards Play games',{timeout:90000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[];let browser,devices;
  const real=process.env.CUE_PLAY_REAL_MEDIA==='1';

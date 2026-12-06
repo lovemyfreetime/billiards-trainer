@@ -54,5 +54,5 @@ async function share(raw){
  return fallback(file,url);
 }
 function fromHash(hash){if(!hash.startsWith('#table='))return null;const text=hash.slice(7);if(text.length>6000000)throw Error('Shared layout is too large.');return root.BilliardsLayoutFiles.parse(decodeURIComponent(text));}
-const api={share,link,fromHash,compactLink,readHash,filename};if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsLayoutSharing=api;
+const api={share,link,fromHash,compactLink,readHash,filename,download};if(typeof module==='object'&&module.exports)module.exports=api;else root.BilliardsLayoutSharing=api;
 })(typeof window==='object'?window:globalThis);
