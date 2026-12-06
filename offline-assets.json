@@ -1,5 +1,5 @@
 {
-  "version": "d59fa2116cc855ec",
+  "version": "9ded31083d7e8c1f",
   "files": {
     "ai_model/pool_ball_classifier.onnx": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
     "ai_model/pool_ball_detector.part1.bin": "4e65f0a9757e11558b8d4137f69a833ba7215a54d30f2c55c15348d96191e7af",
@@ -23,7 +23,7 @@
     "cue-play-apa.js": "53c33f33ea51aee247f32125e2760d363f89857d2a1fa42a9378e38fe40c00bf",
     "cue-play-league-cloth.js": "58e0a78c161c280e10aac5fc6270dbbca432bc582ec994a716d77b417dd5fb94",
     "cue-play-lobby.mjs": "33f60ed4fa8106f48acceaedc6d602f4982d86eda23b0cd9e59534201539a372",
-    "cue-play-media.js": "26383e59d34354b74cd3fc8bc3dc19171c25ba46c1ae08f4bb291b9a5ceeccb4",
+    "cue-play-media.js": "e13d95ad7b7ae17926b9bd93b69130871ab4e36c9216fa31a68d104640038c03",
     "cue-play-trainer-status.js": "db2305bb1adc9eb1220952602ff66bb8c6efa5df53d4fb756234f1265a761f91",
     "experience-menu.css": "bf58302b7e8305294602870053b690219f4eaacf0e369773c65040fbfbd63401",
     "experience-menu.js": "bf74c50eec5efcf754892674126d711716a8ec276289970f4396185d58f3d8b6",

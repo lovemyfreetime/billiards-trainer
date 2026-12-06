@@ -114,9 +114,20 @@ async function device(browser,direct,viewport,errors,virtual){
  }
  return p;
 }
-async function captureProbe(page,{dictation=false,simulateIce=false}={}){
- await page.addInitScript(({dictation,simulateIce})=>{
+async function captureProbe(page,{dictation=false,simulateIce=false,blockVideoAutoplay=false}={}){
+ await page.addInitScript(({dictation,simulateIce,blockVideoAutoplay})=>{
   window.cueCapture=[];window.cueTracks=[];window.cueCallLinks=[];
+  if(blockVideoAutoplay){
+   const attr=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'autoplay');
+   Object.defineProperty(HTMLMediaElement.prototype,'autoplay',{...attr,set(value){
+    attr.set.call(this,this instanceof HTMLVideoElement?false:value);
+   }});
+   const src=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'srcObject');
+   Object.defineProperty(HTMLMediaElement.prototype,'srcObject',{...src,set(stream){
+    src.set.call(this,stream);
+    if(stream&&this instanceof HTMLVideoElement)this.pause();
+   }});
+  }
   const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia=async constraints=>{
    cueCapture.push(Object.keys(constraints));const stream=await capture(constraints);cueTracks.push(...stream.getTracks());return stream;
@@ -133,7 +144,7 @@ async function captureProbe(page,{dictation=false,simulateIce=false}={}){
    start(){setTimeout(()=>{const result=[{transcript:'Keep the cue level.'}];result.isFinal=true;this.onresult({resultIndex:0,results:[result]});this.onend();},30);}
    stop(){this.onend();}
   };
- },{dictation,simulateIce});
+ },{dictation,simulateIce,blockVideoAutoplay});
 }
 async function pairedRoom(host,guest,base,queue){
  await Promise.all([host,guest].map(p=>p.goto(base+'/?train=1',{waitUntil:'domcontentloaded'})));
@@ -528,15 +539,93 @@ test('every player can refresh and a stale returning host catches up from a gues
 
 const callPanel=p=>p.locator('.cue-media-panel');
 const cl=(p,name)=>callPanel(p).getByRole('button',{name,exact:true});
-function directMedia(p,kind){
- return p.waitForFunction(kind=>{
-  const link=cueCallLinks.find(x=>x.connectionState==='connected');
-  if(!link)return false;
-  if(kind==='video')return [...document.querySelectorAll('.cue-media-tile video:not([hidden])')].some(v=>v.videoWidth>0&&!v.paused);
-  if(kind==='audio')return [...document.querySelectorAll('.cue-media-tile audio')].some(a=>a.srcObject&&a.readyState>=2&&!a.paused);
-  return true;
- },kind,{timeout:14000});
+async function directMedia(p,kind){
+ if(kind!=='video'&&kind!=='audio')return p.waitForFunction(()=>cueCallLinks.some(x=>x.connectionState==='connected'),null,{timeout:14000});
+ // evaluate awaits the stats poll. An async predicate in waitForFunction
+ // would accept the Promise itself without checking whether it is true.
+ assert.ok(await p.evaluate(async kind=>{
+  const until=performance.now()+14000;
+  do{
+   const pc=cueCallLinks.find(x=>x.connectionState==='connected');
+   if(pc){
+    const remote=pc.getReceivers().map(r=>r.track);
+    const playing=[...document.querySelectorAll('.cue-media-tile '+kind)].some(out=>
+     out.srcObject?.getTracks().some(t=>remote.includes(t))&&!out.paused&&
+     (kind==='video'?out.videoWidth>0:out.readyState>=2));
+    if(playing&&[...(await pc.getStats()).values()].some(s=>s.type==='inbound-rtp'&&s.kind===kind&&s.packetsReceived>0))return true;
+   }
+   await new Promise(resolve=>setTimeout(resolve,150));
+  }while(performance.now()<until);
+  return false;
+ },kind),`No incoming ${kind} packets reached the player`);
 }
+test('Cue Play plays a remote source in the corner with autoplay off and restarts its audio when the mic comes back',{timeout:50000},async()=>{
+ const lab=relay(),base=await lab.listen(),errors=[];let browser,pc,tablet;
+ try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:captureArgs});
+  [pc,tablet]=await Promise.all([device(browser,true,{width:1280,height:720},errors),device(browser,true,{width:844,height:390},errors)]);
+  await captureProbe(pc,{simulateIce:true,blockVideoAutoplay:true});
+  await captureProbe(tablet,{simulateIce:true});
+  await pairedRoom(pc,tablet,base,'open');
+  const quick=(p,name)=>p.locator('.cue-media-corner').getByRole('button',{name,exact:true});
+  for(const p of [pc,tablet]){
+   await button(p,'Voice and video').click();
+   await cl(p,'Join call').click();
+   await cl(p,'Close Cue Play').click();
+   await button(p,'Back to table').click();
+  }
+  await Promise.all([pc,tablet].map(p=>directMedia(p,'connection')));
+  // Feed real media elements a deterministic received stream. The loopback
+  // test environment cannot enumerate network interfaces for real ICE.
+  await pc.evaluate(async ()=>{
+   const link=cueCallLinks.find(x=>x.connectionState==='connected');
+   const canvas=document.createElement('canvas');canvas.width=32;canvas.height=18;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#28d97d';ctx.fillRect(0,0,32,18);
+   const [video]=canvas.captureStream(10).getVideoTracks();
+   setInterval(()=>ctx.fillRect(0,0,32,18),100);
+   const ac=new AudioContext(),sink=ac.createMediaStreamDestination(),osc=ac.createOscillator(),vol=ac.createGain();
+   vol.gain.value=.01;osc.connect(vol).connect(sink);osc.start();await ac.resume();
+   const [audio]=sink.stream.getAudioTracks();
+   window.cueReceivedVideo=video;
+   link.ontrack({track:video});link.ontrack({track:audio});
+  });
+  await quick(tablet,'Turn microphone on').click();
+  await quick(tablet,'Turn camera on').click();
+  await callPanel(pc).getByText('Second Seat · Mic on',{exact:true}).waitFor({state:'attached'});
+  await quick(tablet,'Turn microphone off').click();
+  await pc.waitForFunction(()=>{
+   const tile=[...document.querySelectorAll('.cue-media-tile')].find(x=>x.textContent==='Second Seat · Mic off');
+   const audio=tile?.querySelector('audio');if(!audio?.srcObject)return false;
+   audio.autoplay=false;audio.pause();return true;
+  },null,{timeout:7000});
+  await quick(tablet,'Turn microphone on').click();
+  await pc.waitForFunction(()=>{
+   const tile=[...document.querySelectorAll('.cue-media-tile')].find(x=>x.textContent==='Second Seat · Mic on');
+   const audio=tile?.querySelector('audio');return audio?.srcObject&&!audio.paused&&audio.readyState>=2;
+  });
+  await pc.waitForFunction(()=>{
+   const corner=document.querySelector('.cue-media-corner:not([hidden])');
+   const video=corner?.querySelector('video');
+   const track=video?.srcObject?.getVideoTracks()[0];
+   if(!track||!video.videoWidth||video.paused||corner.querySelector('figcaption')?.textContent!=='Second Seat')return false;
+   if(track!==cueReceivedVideo)return false;
+   const sample=document.createElement('canvas');sample.width=32;sample.height=18;
+   const ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,32,18);
+   return ctx.getImageData(0,0,32,18).data.some((n,i)=>i%4!==3&&n>10);
+  },null,{timeout:12000});
+  assert.deepEqual(errors,[]);
+ }catch(e){
+  if(pc&&tablet)console.log('Media diagnostic',JSON.stringify(await Promise.all([pc,tablet].map(p=>p.evaluate(()=>({
+   call:document.querySelector('.cue-media-status')?.textContent,
+   linkStates:cueCallLinks.map(c=>[c.connectionState,c.iceGatheringState,c.signalingState]),
+   tiles:[...document.querySelectorAll('.cue-media-tile')].map(t=>({
+    label:t.textContent,
+    feeds:[...t.querySelectorAll('video,audio')].map(x=>[x.tagName,!!x.srcObject,x.paused,x.readyState])
+   }))
+  })).catch(()=>null))),null,2));
+  throw e;
+ }finally{await browser?.close();lab.close();}
+});
 test('Cue Play voice and video resume with the same group across Billiards Play games',{timeout:90000},async()=>{
  const lab=relay(),base=await lab.listen(),errors=[];let browser,devices;
  const real=process.env.CUE_PLAY_REAL_MEDIA==='1';

@@ -1,8 +1,8 @@
 {
   "format": 1,
   "minimumProtocol": 1,
-  "version": "0b822c15a132431d21295b788419ce72dfe21cc43a08210a661600af8c697c91",
-  "sequence": 1796497844,
+  "version": "5bf310494ee809a57e2bdf27746e784eda5f674da0b1c45701842b72fd95294e",
+  "sequence": 1796542645,
   "files": {
     "ai_model/pool_ball_classifier.onnx": {
       "sha256": "1d47963498bc88d3955d6f15fa0ebee7404d2ec9b4ac1f15ecaeab1243815193",
@@ -93,8 +93,8 @@
       "length": 10089
     },
     "cue-play-media.js": {
-      "sha256": "26383e59d34354b74cd3fc8bc3dc19171c25ba46c1ae08f4bb291b9a5ceeccb4",
-      "length": 19625
+      "sha256": "e13d95ad7b7ae17926b9bd93b69130871ab4e36c9216fa31a68d104640038c03",
+      "length": 23948
     },
     "cue-play-trainer-status.js": {
       "sha256": "db2305bb1adc9eb1220952602ff66bb8c6efa5df53d4fb756234f1265a761f91",
@@ -4013,7 +4013,7 @@
       "length": 790
     },
     "offline-assets.json": {
-      "sha256": "167e8b0472835e00146d280b2438fa5aba8621ee865b92f5b50fd888ea0564b1",
+      "sha256": "0628f0d5eb111423c20f75e8aafeb895ff14730c898ddc0e0cceaa11511d98ef",
       "length": 161361
     },
     "phone-play.css": {
@@ -5317,7 +5317,7 @@
       "length": 3251
     },
     "service-worker.js": {
-      "sha256": "a1161582be9c8c1bc077a67057df919fc73febb72d1ed55a196ca50cce06ea1b",
+      "sha256": "4e5bc40c3230d7a4fab8d180822823e8e87cb22da49c62f7be084e0a8157b4a3",
       "length": 8621
     },
     "shot-clock-dial.webp": {
